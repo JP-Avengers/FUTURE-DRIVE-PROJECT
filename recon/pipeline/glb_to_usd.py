@@ -1,6 +1,7 @@
 """Polycam 등 사진 텍스처 메쉬 (GLB · glTF) → Isaac Sim 용 USD. 키프레임 · 자세 없이 메쉬 하나만 받았을 때.
 
     python recon/pipeline/glb_to_usd.py --config recon/configs/<장소>.yaml [--out $OUT]
+    python recon/pipeline/glb_to_usd.py --config <보정 설정> --patch-only   # 이미 만든 빌드에 바닥 구멍 판(FloorPatch)만 더함
     (run.py 가 input.format: glb 이면 build 단계에서 이걸 부름)
 
 1) 불러오기: 노드 변환 적용, Y-up → Z-up (glTF 규약), 단위 m (input.scale 로 바꿀 수 있음)
@@ -8,7 +9,8 @@
 3) 보이는 부분: GLB 의 부분(primitive)마다 Visual<k> prim — UV · 사진 텍스처 그대로 (정점 색만 있으면 정점 색)
 4) 충돌: 합친 메쉬를 정리 · 줄이고, 스캔 바닥 대신 평평한 바닥 한 장 + 경계벽 (겹친 바닥 = PhysX 멈춤)
 5) 주행 경로가 없으므로 바닥 빈 곳의 뼈대(skeleton)를 따라 가상 경로 → drive_path.json (visibility · 미리보기용)
-출력: <out>/usd/<name>_scene.usda · _mesh.usdc · textures/, visual.ply (점검용), transform.json, report.json, drive_path.json
+출력: <out>/usd/<name>_scene.usda · _mesh.usdc · textures/, visual.ply (점검용), transform.json, report.json, drive_path.json,
+      floor_samples.npz (보이는 바닥 정점 xy · 색 — 받침 바닥 색과 --patch-only 의 판 색)
 """
 import argparse
 import json
@@ -370,9 +372,9 @@ def scan_ground(mesh, c):
     return g
 
 
-def floor_color(visuals, materials, band, ground=None):
-    """보이는 바닥 색 (중앙값): 부분마다 위를 향한 바닥 높이 정점의 정점 색, 텍스처 부분은 그 정점 UV 자리의 텍스처 색."""
-    cols = []
+def floor_samples(visuals, materials, band, ground=None):
+    """보이는 바닥 정점의 xy 와 색: 부분마다 위를 향한 바닥 높이 정점의 정점 색, 텍스처 부분은 그 정점 UV 자리의 텍스처 색. → (N,2), (N,3)"""
+    pts, cols = [], []
     for name, m in visuals.items():
         v, n = np.asarray(m.vertices), np.asarray(m.vertex_normals)
         sel = (n[:, 2] > 0.9) & (np.abs(v[:, 2] - (ground.height(v[:, :2]) if ground else 0.0)) < band)
@@ -384,7 +386,88 @@ def floor_color(visuals, materials, band, ground=None):
             cols.append(im[((1 - uv[:, 1]) * (im.shape[0] - 1)).astype(int), (uv[:, 0] * (im.shape[1] - 1)).astype(int)])
         elif m.has_vertex_colors():
             cols.append(np.asarray(m.vertex_colors)[sel])
-    return np.median(np.vstack(cols), axis=0) if cols else np.array([0.5, 0.5, 0.5])
+        else:
+            continue
+        pts.append(v[sel, :2])
+    return (np.vstack(pts), np.vstack(cols)) if cols else (np.zeros((0, 2)), np.zeros((0, 3)))
+
+
+def floor_color(visuals, materials, band, ground=None):
+    """보이는 바닥 색 (중앙값)."""
+    cols = floor_samples(visuals, materials, band, ground)[1]
+    return np.median(cols, axis=0) if len(cols) else np.array([0.5, 0.5, 0.5])
+
+
+def floor_patch_from_mask(path, ground, depth, pts, cols, k=64, wide=1024, blend_m=0.15):
+    """보정 단계(scan2sim correct)가 고른 '보이는 바닥 구멍' 칸을 덮는 바닥 판 (FloorPatch prim, 통합 기록 R9). 충돌에는 안 넣음.
+    path = npz (mask[H, W] = Nav2 지도 칸, 행 0 이 위쪽 · origin · cell). 높이 = 바닥 − depth (테두리에서 스캔 바닥과 겹친 곳은 스캔 바닥이 보이게).
+    색 = 스캔 바닥에서 blend_m 안은 가까운 정점 k 개 색의 중앙값(이음매가 안 보이게), 더 안쪽은 wide 개 중앙값(둘레 평균 색)으로 넘어감 —
+    가까운 색만 끌어오면 무늬 있는 바닥(타일)에서 옆 칸 색이 구멍 안으로 번짐. → (메쉬, 칸 수)"""
+    z = np.load(path)
+    mask, (ox, oy), c = z["mask"], z["origin"], float(z["cell"])
+    iy, ix = np.nonzero(mask)
+    if len(ix) == 0 or len(pts) == 0:
+        return o3d.geometry.TriangleMesh(), 0
+    i, j = ix, mask.shape[0] - 1 - iy                          # 열 → x, 아래에서 센 행 → y
+    corners = np.stack([np.c_[i, j], np.c_[i + 1, j], np.c_[i + 1, j + 1], np.c_[i, j + 1]], axis=1)
+    keys, inv = np.unique(corners.reshape(-1, 2), axis=0, return_inverse=True)
+    q = inv.reshape(-1, 4)
+    xy = np.c_[ox + keys[:, 0] * c, oy + keys[:, 1] * c]
+    m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.c_[xy, (ground or Ground()).height(xy) - depth]),
+                                  o3d.utility.Vector3iVector(np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])))   # 위에서 봐서 반시계 → 법선 +Z
+    tree = cKDTree(pts)
+    d, nn = tree.query(xy, k=min(k, len(pts)))
+    nw = tree.query(xy, k=min(wide, len(pts)))[1]
+    w = np.clip(1 - d.reshape(len(xy), -1)[:, 0] / blend_m, 0, 1)[:, None]
+    m.vertex_colors = o3d.utility.Vector3dVector(w * np.median(cols[nn.reshape(len(xy), -1)], axis=1) + (1 - w) * np.median(cols[nw.reshape(len(xy), -1)], axis=1))
+    m.compute_vertex_normals()
+    return m, len(ix)
+
+
+def save_floor_samples(path, pts, cols):
+    """보이는 바닥 정점 xy · 색을 저장 (float32). 전체 빌드와 --patch-only 가 같은 값으로 판 색을 정하도록 둘 다 이 값을 씀. → (pts, cols)"""
+    pts, cols = np.asarray(pts, np.float32), np.asarray(cols, np.float32)
+    np.savez(path, pts=pts, cols=cols)
+    return pts.astype(np.float64), cols.astype(np.float64)
+
+
+def patch_only(cfg, here, out):
+    """이미 만든 빌드에 보이는 바닥 구멍 판(FloorPatch)만 더함 (scan2sim 보정 단계, 통합 기록 R16).
+    판은 보이는 부분이고 충돌 · 바닥 높이 · 경로는 그대로라, 전체를 다시 만든 결과와 판 prim 의 순서만 다름 (복도 왕복 촬영본: 전체 다시 190초).
+    쓰는 것: report.json · floor_samples.npz · ground.npz(있으면) · 메쉬 .usdc. 없으면 SystemExit(2) — 부른 쪽이 전체 빌드로 감."""
+    from pxr import Usd
+    from usd_utils import add_mesh
+    t0 = time.time()
+    rp, sp, fpc = os.path.join(out, "report.json"), os.path.join(out, "floor_samples.npz"), cfg.get("floor_patch") or {}
+    if not (os.path.exists(rp) and os.path.exists(sp) and fpc.get("mask_file")):
+        print("      판만 더할 수 없음 (report.json · floor_samples.npz · floor_patch.mask_file 중 없는 것이 있음) — 전체를 다시 만들 것")
+        raise SystemExit(2)
+    report = json.load(open(rp, encoding="utf-8"))
+    mesh_path, scene_path = report["usd"]["mesh"], report["usd"]["scene"]
+    gp = os.path.join(out, "ground.npz")
+    ground = Ground.load(gp) if os.path.exists(gp) else None
+    z = np.load(sp)
+    pts, cols = z["pts"].astype(np.float64), z["cols"].astype(np.float64)
+    patch, n = floor_patch_from_mask(os.path.join(here, fpc["mask_file"]), ground, fpc.get("depth_m", 0.005), pts, cols)
+    pp = os.path.join(out, "floor_patch.ply")
+    if os.path.exists(pp):
+        os.remove(pp)
+    st = Usd.Stage.Open(mesh_path)
+    path = st.GetDefaultPrim().GetPath().AppendChild("FloorPatch")
+    if st.GetPrimAtPath(path):
+        st.RemovePrim(path)
+    if n:
+        add_mesh(st, path, patch, double_sided=True)            # 전체 빌드에서도 보이는 부분은 모두 양면
+        o3d.io.write_triangle_mesh(pp, patch)
+    st.GetRootLayer().Save()
+    report["floor_patch"] = dict(cells=n, color_samples=len(pts), depth_m=fpc.get("depth_m", 0.005), patch_only=True)
+    problems, counts = verify_scene(scene_path, mesh_path)
+    report["usd"].update(mesh_mb=round(os.path.getsize(mesh_path) / 1e6, 2), problems=problems, prims=counts)
+    report["patch_seconds"] = round(time.time() - t0, 1)
+    json.dump(report, open(rp, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
+    print(f"      보이는 바닥 구멍 판만 더함: 칸 {n:,} · {report['patch_seconds']}s | {'검증 통과' if not problems else '문제: ' + '; '.join(problems)}")
+    if problems:
+        raise SystemExit(1)
 
 
 def free_space(mesh, c):
@@ -453,9 +536,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--out")
+    ap.add_argument("--patch-only", action="store_true", help="이미 만든 빌드에 floor_patch 판만 더함 (충돌 · 지도는 그대로)")
     args = ap.parse_args()
     cfg = config.load(args.config)
     out = os.path.expanduser(args.out or cfg["out"])
+    if args.patch_only:
+        return patch_only(cfg, os.path.dirname(os.path.abspath(args.config)), out)
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
     inp = cfg["input"]
@@ -588,6 +674,9 @@ def main():
             col = col.simplify_vertex_clustering(pre, contraction=o3d.geometry.SimplificationContraction.Average)
             col.remove_degenerate_triangles()
             col.remove_duplicated_triangles()
+            # 정점을 모으면 한 변에 세 면 넘게 붙는 자리(비다양체 변)가 생기고, quadric 은 그 둘레를 못 접어 목표 전에 멈춤:
+            # 복도 왕복 촬영본은 모은 뒤 257만 · 비다양체 변 72,847개 → 목표 10만 · 15만 모두 192,336 에서 멈췄음 (B 11.26). 그 변의 면을 먼저 지움
+            col.remove_non_manifold_edges()
             col.remove_unreferenced_vertices()
         if len(col.triangles) > cc["tris"]:
             col = col.simplify_quadric_decimation(target_number_of_triangles=cc["tris"])
@@ -600,10 +689,22 @@ def main():
     fp, free = free_space(flat, fs_cfg)
     floor_fp = Footprint(np.vstack([np.asarray(whole.vertices)[:, :2], base_xy]), cc.get("floor_cell_m", 0.1), margin=cc.get("floor_margin_m", 0.3))
     colliders["Collision"] = col + floor_fp.plane(0.0, ground=ground) if cc.get("flat_floor", True) else col
+    # 보이는 바닥 정점 xy · 색: 받침 바닥 색 · 구멍 판 색. 저장해 두어 보정 단계가 판만 더할 때(--patch-only) 같은 값을 씀 (통합 기록 R16)
+    pts, cols = save_floor_samples(os.path.join(out, "floor_samples.npz"), *floor_samples(visuals, materials, cc.get("floor_band_m", 0.03), ground))
     if cc.get("floor_fill", True):                              # 보이는 바닥 받침: 스캔 바닥 아래 한 장 (스캔 가장자리 · 벽 밑 틈 · 바닥 구멍이 하얗게 비치지 않게)
         fill = floor_fp.plane(-cc.get("floor_fill_depth_m", 0.02), ground=ground)   # 스캔 바닥이 몇 mm 출렁여도 뚫고 나오지 않게 2 cm 아래
-        fill.paint_uniform_color(floor_color(visuals, materials, cc.get("floor_band_m", 0.03), ground))
+        fill.paint_uniform_color(np.median(cols, axis=0) if len(cols) else np.array([0.5, 0.5, 0.5]))   # = floor_color
         visuals["FloorFill"] = fill
+    fpc, pp = cfg.get("floor_patch") or {}, os.path.join(out, "floor_patch.ply")
+    if os.path.exists(pp):                                      # 전에 만든 판이 다음 진단에 섞이지 않게
+        os.remove(pp)
+    if fpc.get("mask_file"):                                    # 보이는 바닥 구멍을 둘레 바닥 색 판으로 (scan2sim 보정 단계가 칸을 고름, 통합 기록 R9). 충돌은 그대로
+        patch, n = floor_patch_from_mask(os.path.join(here, fpc["mask_file"]), ground, fpc.get("depth_m", 0.005), pts, cols)
+        if n:
+            visuals["FloorPatch"] = patch
+            o3d.io.write_triangle_mesh(pp, patch)              # 진단이 보이는 바닥으로 셈
+        report["floor_patch"] = dict(cells=n, color_samples=len(pts), depth_m=fpc.get("depth_m", 0.005))
+        print(f"      보이는 바닥 구멍 판: 칸 {n:,} (바닥 {fpc.get('depth_m', 0.005) * 100:.1f} cm 아래 · 색 = 둘레 스캔 바닥 정점 {len(pts):,}개에서)")
     if cc.get("boundary_height_m", 2.0) > 0:
         colliders["Boundary"] = floor_fp.walls(cc.get("boundary_height_m", 2.0), ground=ground, below=0.5 if ground is not None else 0.0)
     report["collision"] = dict(object_tris=len(col.triangles), scan_floor_tris_removed=int(scan_floor.sum()) if cc.get("flat_floor", True) else 0,

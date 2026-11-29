@@ -353,6 +353,7 @@ def main():
     ap.add_argument("--dirs", default="cw,ccw", help="--route 가 이미 있는 .csv 일 때 맵 판정에 쓸 두 방향 이름(열린 경로면 fwd,back)")
     ap.add_argument("--group", help="씬 루트를 둘 sim/scenes/ 아래 폴더(기본: 장소 이름) — parking_polycam_v1 을 sim/scenes/parking/ 에 둘 때처럼")
     ap.add_argument("--keepout", help="sim/nav2/make_map.py --keepout 에 넘길 yaml(가운데 섬을 채운 경로 계획 지도도 만듦)")
+    ap.add_argument("--scene-root", help="씬 루트로 쓸 scan2sim 묶음의 scene_root_sim.usda (안 주면 패키지 안의 것을 찾음). 맵 경로만 <이름> 으로 바꿔 씀")
     ap.add_argument("--dest", default=REPO, help="제자리(기본: 이 레포)")
     ap.add_argument("--work", help="작업 폴더(기본: <dest>/logs/add_site/<이름>)")
     ap.add_argument("--no-install", action="store_true", help="제자리에 놓지 않고 만들어 보고 대조만")
@@ -500,7 +501,23 @@ def main():
         scene_t = os.path.join(T, rel_scene)
         os.makedirs(os.path.dirname(scene_t))
         sug = os.path.join(pkg_t, "scene_suggestion", f"{stem}.usda")
-        if os.path.isfile(sug):
+        # scan2sim 묶음의 팀 시뮬 배치용 씬 루트 — 출발 자세와 (천장이 있는 맵이면) 그림자 설정이 들어 있음. 새로 쓰는 루트에는 그 설정이 없어 화면이 검게 나옴 (C12)
+        if a.scene_root and not os.path.isfile(a.scene_root):
+            raise Stop(f"--scene-root 파일이 없음: {a.scene_root}")
+        bsim, btxt = a.scene_root or os.path.join(pkg_t, "scene_root_sim.usda"), None
+        if os.path.isfile(bsim) and (a.scene_root or not os.path.isfile(sug)):
+            import re
+            btxt, n = re.subn(r"@\.\./\.\./\.\./data/usd/[^/@]+/usd/[^/@]+@", f"@../../../data/usd/{stem}/usd/{os.path.basename(scene_usdas[0])}@", open(bsim, encoding="utf-8").read())
+            if n != 1:
+                R.add("scene", "warn", f"묶음의 씬 루트({os.path.basename(bsim)})에서 맵 경로 줄을 {n}개 찾음(1개여야 함) — 쓰지 않고 새로 씀")
+                btxt = None
+        if btxt:
+            with open(scene_t, "w", encoding="utf-8", newline="\n") as f:
+                f.write(btxt)
+            shadow = btxt.count("doNotCastShadows = 1")
+            info["scene"] = dict(source="bundle scene_root_sim", shadow_prims=shadow)
+            R.add("scene", "ok", f"{rel_scene} — 묶음의 씬 루트를 맵 경로만 data/usd/{stem}/ 로 바꿔 씀 · 그림자 설정 prim {shadow}개")
+        elif os.path.isfile(sug):
             shutil.copy(sug, scene_t)
             info["scene"] = dict(source="package scene_suggestion")
             R.add("scene", "ok", f"{rel_scene} — 패키지의 씬 루트 제안 그대로")
@@ -540,7 +557,7 @@ def main():
                     mt = re.search(r"xformOp:translate = \(([-0-9.e]+), ([-0-9.e]+),", txt)
                     mr = re.search(r"xformOp:rotateZ = ([-0-9.e]+)", txt)
                     st = dict(x=float(mt.group(1)), y=float(mt.group(2)), yaw_deg=float(mr.group(1)) if mr else 0.0)
-                cmd += ["--start", f"{st['x']},{st['y']},{st['yaw_deg']}"]
+                cmd += [f"--start={st['x']},{st['y']},{st['yaw_deg']}"]      # 한 덩어리로 — 나눠 주면 x 가 음수일 때 argparse 가 값을 옵션으로 읽어 맵 판정이 멈춤
             env = dict(FD_GATE_THREADS=os.environ.get("FD_GATE_THREADS", "4"), OMP_NUM_THREADS=os.environ.get("FD_GATE_THREADS", "4"))
             rc, o = R.sh(cmd, "gate.log", env=env, nice=True)
             rc2, o2 = R.sh([a.recon_py, os.path.join(gd, "gate_verdict.py"), stem], "gate.log", env=dict(env, FD_GATE_OUT=gout))
@@ -551,8 +568,11 @@ def main():
                 v = json.load(open(vp, encoding="utf-8"))
                 bad = [i for i in v.get("items", []) if i.get("level") != "통과"]
                 info["gate"] = dict(verdict=v["verdict"], items=bad)
+                # 이 판정은 "이 맵에서 주행이 될지"를 말함 — 맵이 깨졌다는 뜻이 아님. 웹앱(scan2sim)의 판정은 맵 상태만 말하고 주행 공간은 따로 한 줄로 보임 (C13)
+                fails = [i for i in bad if i.get("level") == "실패 예상"]
+                room = " · 맵은 만들어졌고 로봇이 돌 자리가 좁은 장소임(책상이 촘촘한 방 등) — 다시 찍을 일은 아님" if fails and all(i.get("what") == "주행 공간" for i in fails) else ""
                 R.add("gate", {"통과": "ok", "주의": "warn"}.get(v["verdict"], "fail"),
-                      f"{v['verdict']}" + (" — " + " / ".join(f"{i.get('level')}: {i.get('what')} {i.get('value')}" for i in bad[:6]) if bad else ""))
+                      f"주행 판정: {v['verdict']}" + (" — " + " / ".join(f"{i.get('level')}: {i.get('what')} {i.get('value')}" for i in bad[:6]) if bad else "") + room)
 
         # ── place
         arts = [("dir", rel_usd), ("dir", rel_nav), ("file", rel_scene)]
