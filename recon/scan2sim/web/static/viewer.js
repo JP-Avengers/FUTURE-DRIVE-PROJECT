@@ -1,3 +1,4 @@
+import { hasSceneCenter } from "./defect-location.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -18,6 +19,7 @@ export function createViewer(onSelect) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 5, 2); scene.add(sun);
   const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
   const markers = new THREE.Group(); scene.add(markers);
+  let patchVisible = false;
   let model = null, bounds = null, generation = 0;
   const toView = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 
@@ -45,6 +47,7 @@ export function createViewer(onSelect) {
     release(markers);
     markers.clear();
     model = bounds = null;
+    patchVisible = false;
   }
   async function load(url, ceiling) {
     clear();
@@ -52,13 +55,23 @@ export function createViewer(onSelect) {
     const g = await new GLTFLoader().loadAsync(url);
     if (token !== generation) { release(g.scene); return false; }
     model = g.scene;
+    const originals = new Set();
     model.traverse(o => {
       if (!o.isMesh) return;
-      for (const material of [].concat(o.material)) {
-        material.side = THREE.DoubleSide;
-        material.clippingPlanes = [clipPlane];
+      const patch = o.userData.name === "FloorPatch" || o.name === "FloorPatch";
+      patchVisible ||= patch;
+      function unlit(old) {
+        originals.add(old);
+        const settings = { side: THREE.DoubleSide, clippingPlanes: [clipPlane] };
+        if (patch) return new THREE.MeshBasicMaterial({ ...settings, color: 0x14b8a6 });
+        if (old.map) return new THREE.MeshBasicMaterial({ ...settings, map: old.map });
+        if (o.geometry.hasAttribute("color")) return new THREE.MeshBasicMaterial({ ...settings, vertexColors: true });
+        o.geometry.computeVertexNormals();
+        return new THREE.MeshLambertMaterial({ ...settings, color: 0xc4cad6 });
       }
+      o.material = Array.isArray(o.material) ? o.material.map(unlit) : unlit(o.material);
     });
+    for (const original of originals) original.dispose();
     scene.add(model);
     bounds = new THREE.Box3().setFromObject(model);
     $("clip").value = ceiling ? 55 : 100;
@@ -93,21 +106,28 @@ export function createViewer(onSelect) {
     markers.clear();
     if (!model) return;
     for (const d of defects) {
-      const col = d.severity === "fail" ? 0xe5323e : 0xe39a1c, sel = selected === d.id, r = d.radius_m;
+      if (!hasSceneCenter(d)) continue;
+      const col = d.severity === "fail" ? 0xe5323e : 0xe39a1c, sel = selected === d.id, r = Math.max(0.25, Number(d.radius_m) || 0);
       const g = new THREE.Group(); g.userData = { id: d.id, sel };
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, sel ? 0.5 : 0.06, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: sel ? 0.5 : 0.15, depthTest: false, depthWrite: false }));
-      disc.position.y = sel ? 0.25 : 0.03;
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r, sel ? 0.05 : 0.025, 8, 48), new THREE.MeshBasicMaterial({ color: col, depthTest: false, depthWrite: false }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.04;
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, sel ? 2.2 : 1.0, 8), new THREE.MeshBasicMaterial({ color: col, depthTest: false, depthWrite: false }));
-      pin.position.y = (sel ? 2.2 : 1.0) / 2;
-      g.add(disc, ring, pin); g.renderOrder = 10;
+      if (d.type === "path_blocked") {
+        g.add(ring);
+      } else {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, sel ? 0.5 : 0.06, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: sel ? 0.5 : 0.15, depthTest: false, depthWrite: false }));
+        disc.position.y = sel ? 0.25 : 0.03;
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, sel ? 2.2 : 1.0, 8), new THREE.MeshBasicMaterial({ color: col, depthTest: false, depthWrite: false }));
+        pin.position.y = (sel ? 2.2 : 1.0) / 2;
+        g.add(disc, ring, pin);
+      }
+      g.renderOrder = 10;
       g.position.copy(toView(d.center_scene));
       markers.add(g);
     }
   }
   function focusDefect(d) {
-    const p = toView(d.center_scene), r = Math.max(d.radius_m, 1.5);
+    if (!hasSceneCenter(d)) return;
+    const p = toView(d.center_scene), r = Math.max(Number(d.radius_m) || 0, 1.5);
     controls.target.copy(p);
     camera.position.set(p.x + r * 1.6, p.y + r * 2.6, p.z + r * 1.6);
   }
@@ -141,5 +161,5 @@ export function createViewer(onSelect) {
     onSelect(ordered[(ordered.indexOf(active) + 1) % ordered.length].userData.id);
   });
 
-  return { clear, load, drawMarkers, focusDefect };
+  return { clear, load, drawMarkers, focusDefect, hasPatch: () => patchVisible };
 }

@@ -32,12 +32,15 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
   .note { color: var(--sub); font-size: 12.5px; margin-top: 6px; }
   ol.steps { list-style: none; margin: 0; padding: 0; }
-  ol.steps > li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  ol.steps > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: start; }
   ol.steps > li:last-child { border-bottom: 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--line); }
   .pass .dot { background: var(--pass); } .warn .dot { background: var(--warn); } .fail .dot { background: var(--fail); } .skip .dot { background: var(--skip); }
   .running .dot { background: var(--accent); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
+  .steps, .defect, .verdict { overflow-wrap: anywhere; }
+  .hud { max-width: calc(100% - 28px); }
+  #patchKey { border-left: 5px solid #14b8a6; padding-left: 5px; }
   .steps .sum { color: var(--sub); font-size: 12.5px; }
   .steps .sec { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
   .steps ul { margin: 4px 0 0; padding-left: 16px; color: var(--sub); font-size: 12.5px; }
@@ -127,6 +130,8 @@
       <label>위쪽 자르기 <input type="range" id="clip" min="0" max="100" value="100"> <span id="clipV"></span></label>
       <button id="fit">전체 보기</button>
       <button id="topv">위에서 보기</button>
+      <button id="mapToggle" aria-pressed="true" hidden>Nav2 지도 숨기기</button>
+      <span id="patchKey" hidden>청록색 = 보정판 (FloorPatch) · 촬영된 바닥 아님</span>
       <span class="note">표식을 눌러 결함 확인 · 겹친 표식은 다시 눌러 전환</span>
     </div>
     <div class="mapbox" id="mapbox"><img id="mapimg" alt="Nav2 지도"><br><span>Nav2 지도 (흰색 = 빈 바닥)</span></div>
@@ -138,16 +143,18 @@
 { "imports": { "three": "/static/vendor/three/build/three.module.min.js", "three/addons/": "/static/vendor/three/examples/jsm/" } }
 </script>
 <script type="module">
+import { hasSceneCenter } from "/static/defect-location.js";
 const $ = (id) => document.getElementById(id);
-const CHUNK = 8 * 1024 * 1024;
+const CHUNK = 8 * 1024 * 1024, RETRIES = 8;
 const MARK = { pass: "통과", warn: "주의", fail: "실패", skip: "건너뜀", running: "진행 중", pending: "" };
+let retryAuth = false;
 let file = null, jobId = null, job = null, phase = "before", selected = null;
 
 // ── 서버 ─────────────────────────────────────────────────────────────
 const headers = () => ($("code").value ? { "X-Code": $("code").value } : {});
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { ...headers(), ...(opt.headers || {}) } });
-  if (r.status === 401) { $("code").hidden = false; throw new Error("접속 코드를 넣어야 함"); }
+  if (r.status === 401) { $("code").hidden = false; const error = new Error("접속 코드를 넣어야 함"); error.status = 401; throw error; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
   return j;
@@ -176,9 +183,23 @@ $("go").onclick = async () => {
   try {
     const { id } = await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: file.name, size: file.size }) });
     jobId = id;
-    for (let off = 0; off < file.size; off += CHUNK) {              // 큰 파일은 조각으로 나눠 보냄
-      await api(`/api/jobs/${id}/chunk?offset=${off}`, { method: "PUT", body: file.slice(off, off + CHUNK) });
-      const p = Math.min(1, (off + CHUNK) / file.size);
+    let off = 0, tries = 0;
+    while (off < file.size) {                                       // 큰 파일은 조각으로 나눠 보냄
+      try {
+        off = (await api(`/api/jobs/${id}/chunk?offset=${off}`, { method: "PUT", body: file.slice(off, off + CHUNK) })).received;
+        tries = 0;
+      } catch (e) {                                                 // 끊기면 서버가 받은 자리부터 이어 올림 (화면을 껐다 켜거나 통신이 잠깐 끊긴 경우)
+        if (/접속 코드/.test(e.message) || ++tries > RETRIES) throw e;
+        $("note").textContent = `연결이 끊김 — 다시 시도 ${tries}/${RETRIES}`;
+        await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** (tries - 1))));
+        try {
+          const j = await api(`/api/jobs/${id}`);
+          if (j.status !== "uploading") throw new Error(j.error || "서버가 이 작업을 더 받지 않음");
+          off = j.received;
+        } catch (e2) { if (/더 받지 않음/.test(e2.message)) throw e2; }   // 서버에 아직 안 닿으면 같은 자리로 다시 시도
+        continue;
+      }
+      const p = Math.min(1, off / file.size);
       $("bar").firstElementChild.style.width = `${100 * p}%`;
       $("note").textContent = `올리는 중 ${(100 * p).toFixed(0)}%`;
     }
@@ -195,8 +216,9 @@ async function poll(id = jobId) {
   try {
     const result = await api(`/api/jobs/${id}`);
     if (id !== jobId) return;
+    retryAuth = false;
     job = result;
-  } catch (e) { if (id === jobId) $("note").textContent = e.message; return; }
+  } catch (e) { if (id === jobId) { retryAuth = e.status === 401; $("note").textContent = e.message; } return; }
   $("progress").hidden = false; $("bar").hidden = true;
   renderSteps();
   if (job.status === "queued") $("note").textContent = `작업 번호 ${jobId} · 앞에 ${job.queue_ahead}건 기다리는 중`;
@@ -229,7 +251,11 @@ function finish() {
   $("note").textContent = `작업 번호 ${jobId} · ${job.status === "done" ? "끝남" : "실패"} (${Math.round(job.finished - job.started)}초)`;
   const v = job.verdict || "fail", el = $("verdict");
   el.className = `verdict ${v}`;
-  el.textContent = { pass: "시뮬레이션에 올릴 수 있음", warn: "올릴 수 있으나 주의 항목이 있음", fail: "쓸 수 없음 — 실패한 단계를 볼 것" }[v] || v;
+  const failedStage = job.stages.some(stage => stage.status === "fail");
+  const blocked = job.defects_before?.defects?.some(d => d.type === "path_blocked");
+  const reason = failedStage ? "실패한 단계를 볼 것" : blocked ? "촬영자가 걸어간 길이 지도에서 막혀 있음" :
+    job.error || "진단 보고서에서 판정 근거를 확인하세요";
+  el.textContent = { pass: "시뮬레이션에 올릴 수 있음", warn: "올릴 수 있으나 주의 항목이 있음", fail: "쓸 수 없음 — " + reason }[v] || v;
   const sm = document.createElement("small"); sm.textContent = "정적 진단 기준 (주행 검증 전)"; el.append(sm);
   const hasAfter = !!job.defects_after;
   $("seg").hidden = !hasAfter;
@@ -283,7 +309,9 @@ function renderDefects() {
     const ti = document.createElement("span"); ti.textContent = `${d.id} · ${d.title}`;
     top.append(tag, ti);
     const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = `장면 좌표 (x, y, z) = (${d.center_scene.map(v => v.toFixed(2)).join(", ")}) m · 범위 약 ${d.extent_m} m · ${d.fixable ? "자동 보정 대상" : "보정 안 함"}`;
+    const locationText = hasSceneCenter(d)
+      ? `장면 좌표 (x, y, z) = (${d.center_scene.map(v => v.toFixed(2)).join(", ")}) m` : "위치 정보 없음";
+    meta.textContent = `${locationText} · 범위 약 ${d.extent_m} m · ${d.fixable ? "자동 보정 대상" : "보정 안 함"}`;
     const more = document.createElement("div"); more.className = "more";
     for (const [k, v] of [["판정 근거", d.basis], ["처리", d.action]]) { const p = document.createElement("p"); const b = document.createElement("b"); b.textContent = k + " "; p.append(b, v); more.append(p); }
     el.append(top, meta, more);
@@ -306,12 +334,24 @@ function selectDefect(id) {
 
 let viewer, viewerReady;
 let viewVersion = 0;
+// Nav2 지도 상자: 불러왔고(mapReady) 켜 둔(mapOn) 때만 보임. 켜고 끈 것은 다음 작업에도 그대로
+let mapReady = false, mapOn = true;
+function showMap() {
+  $("mapbox").style.display = mapReady && mapOn ? "block" : "none";
+  $("mapToggle").hidden = !mapReady;
+  $("mapToggle").textContent = mapOn ? "Nav2 지도 숨기기" : "Nav2 지도 보기";
+  $("mapToggle").setAttribute("aria-pressed", String(mapOn));
+}
+$("mapToggle").onclick = () => { mapOn = !mapOn; showMap(); };
+
+
 function clearScene() {
   ++viewVersion;
   selected = null;
   viewer?.clear();
   $("hud").hidden = true;
-  $("mapbox").style.display = "none";
+  mapReady = false; showMap();
+  $("patchKey").hidden = true;
   $("mapimg").removeAttribute("src");
   $("hint").hidden = false;
   $("hint").firstElementChild.textContent = "진단이 끝나면 여기에 3D 지도가 표시됩니다.";
@@ -325,17 +365,18 @@ async function loadScene() {
   }
   hint.textContent = "3D 지도를 불러오는 중입니다.";
   const img = $("mapimg");
-  img.onload = () => { if (version === viewVersion) $("mapbox").style.display = "block"; };
+  img.onload = () => { if (version === viewVersion) { mapReady = true; showMap(); } };
   img.src = withCode(`/api/jobs/${jobId}/map.png`);
   try {
     viewerReady ??= import("/static/viewer.js").then(m => m.createViewer(selectDefect));
     viewer = await viewerReady;
     if (version !== viewVersion) return;
-    const ceiling = job.stages.some(s => s.name === "diagnose" && s.messages?.some(m => m.includes("천장이 있음")));
+    const ceiling = job.metrics?.before?.has_ceiling === true;
     if (!await viewer.load(withCode(`/api/jobs/${jobId}/preview.glb`), ceiling)) return;
     if (version !== viewVersion) return;
     $("hint").hidden = true;
     $("hud").hidden = false;
+    $("patchKey").hidden = !viewer.hasPatch();
     viewer.drawMarkers(currentDefects(), selected);
     const active = currentDefects().find(d => d.id === selected);
     if (active) viewer.focusDefect(active);
@@ -347,6 +388,13 @@ async function loadScene() {
 // 주소에 작업 번호가 있으면 그 결과를 다시 엶
 function openFromHash() { if (/^#[0-9a-f]{12}$/.test(location.hash) && location.hash.slice(1) !== jobId) { jobId = location.hash.slice(1); clearScene(); $("result").hidden = true; $("progress").hidden = true; poll(); } }
 addEventListener("hashchange", openFromHash);
+const entryUrl = new URL(location.href);
+if (entryUrl.searchParams.has("code")) $("code").value = entryUrl.searchParams.get("code");
+function retryWithCode() {
+  if (retryAuth && jobId && $("code").value) { retryAuth = false; poll(); }
+}
+$("code").addEventListener("change", retryWithCode);
+$("code").addEventListener("keydown", event => { if (event.key === "Enter") retryWithCode(); });
 api("/api/info").catch(() => {}).finally(openFromHash);
 </script>
 </body>
