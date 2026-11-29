@@ -1,4 +1,3 @@
-import { hasSceneCenter } from "./defect-location.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -22,6 +21,8 @@ export function createViewer(onSelect) {
   let patchVisible = false;
   let model = null, bounds = null, generation = 0;
   const toView = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
+  // 결함에 장면 좌표가 없으면 표식 · 카메라 이동을 건너뜀 (목록 쪽 index.html 과 같은 기준)
+  const hasSceneCenter = (d) => Array.isArray(d?.center_scene) && d.center_scene.length === 3 && d.center_scene.every(Number.isFinite);
 
   function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / Math.max(h, 1); camera.updateProjectionMatrix(); }
   new ResizeObserver(resize).observe(view); resize();
