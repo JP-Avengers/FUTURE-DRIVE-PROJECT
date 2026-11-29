@@ -58,7 +58,7 @@
   .defect:hover { border-color: var(--accent); }
   .defect.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
   .defect .top { display: flex; gap: 8px; align-items: center; font-weight: 700; }
-  .tag { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 6px; color: #fff; }
+  .tag { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 6px; color: #fff; flex: none; white-space: nowrap; }
   .tag.fail { background: var(--fail); } .tag.warn { background: var(--warn); }
   .defect .meta { color: var(--sub); font-size: 12px; margin-top: 2px; }
   .defect .more { display: none; font-size: 12.5px; margin-top: 8px; color: var(--ink); }
@@ -81,7 +81,17 @@
   .mapbox img { display: block; max-width: 220px; max-height: 220px; image-rendering: pixelated; }
   .mapbox span { font-size: 11px; color: var(--sub); }
   input[type=text] { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); margin-bottom: 8px; }
-  @media (max-width: 700px) { .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height: auto; } aside { border-right: 0; border-bottom: 1px solid var(--line); } main { height: 60vh; } }
+  @media (max-width: 700px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height: auto; } aside { border-right: 0; border-bottom: 1px solid var(--line); } main { height: 60vh; }
+    /* 좁은 화면: 도구줄과 Nav2 지도가 3D 지도를 덮지 않게 줄임 */
+    .hud { left: 8px; top: 8px; gap: 4px 6px; padding: 6px 8px; max-width: calc(100% - 16px); font-size: 12px; }
+    .hud button { padding: 4px 8px; }
+    .hud input[type=range] { width: 96px; }
+    .hud .note { display: none; }
+    .mapbox { right: 8px; bottom: 8px; padding: 4px; }
+    .mapbox img { max-width: 112px; max-height: 112px; }
+    .mapbox span { font-size: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -154,9 +164,9 @@ let file = null, jobId = null, job = null, phase = "before", selected = null;
 const headers = () => ($("code").value ? { "X-Code": $("code").value } : {});
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { ...headers(), ...(opt.headers || {}) } });
-  if (r.status === 401) { $("code").hidden = false; const error = new Error("접속 코드를 넣어야 함"); error.status = 401; throw error; }
+  if (r.status === 401) { const error = new Error($("code").value ? "접속 코드가 맞지 않음 — 다시 넣을 것" : "접속 코드를 넣어야 함"); $("code").hidden = false; error.status = 401; throw error; }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
+  if (!r.ok) { const error = new Error(j.error || `서버 오류 ${r.status}`); error.status = r.status; throw error; }
   return j;
 }
 const withCode = (u) => ($("code").value ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent($("code").value)}` : u);
@@ -218,7 +228,7 @@ async function poll(id = jobId) {
     if (id !== jobId) return;
     retryAuth = false;
     job = result;
-  } catch (e) { if (id === jobId) { retryAuth = e.status === 401; $("note").textContent = e.message; } return; }
+  } catch (e) { if (id === jobId) { retryAuth = e.status === 401 || e.status === 429; if (retryAuth) $("code").hidden = false; $("note").textContent = e.message; } return; }
   $("progress").hidden = false; $("bar").hidden = true;
   renderSteps();
   if (job.status === "queued") $("note").textContent = `작업 번호 ${jobId} · 앞에 ${job.queue_ahead}건 기다리는 중`;

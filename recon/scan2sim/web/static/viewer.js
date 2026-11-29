@@ -27,7 +27,7 @@ export function createViewer(onSelect) {
   new ResizeObserver(resize).observe(view); resize();
   function bg() { renderer.setClearColor(getComputedStyle(document.documentElement).getPropertyValue("--view").trim() || "#e9ecf1"); }
   bg(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", bg);
-  (function loop() { requestAnimationFrame(loop); controls.update(); const t = performance.now() / 400; for (const m of markers.children) if (m.userData.sel) m.children[0].material.opacity = 0.35 + 0.25 * Math.sin(t); renderer.render(scene, camera); })();
+  (function loop() { requestAnimationFrame(loop); controls.update(); const t = performance.now() / 400; for (const m of markers.children) if (m.userData.sel && !m.userData.ring) m.children[0].material.opacity = 0.35 + 0.25 * Math.sin(t); renderer.render(scene, camera); })();
 
   function release(group) {
     if (!group) return;
@@ -112,6 +112,7 @@ export function createViewer(onSelect) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r, sel ? 0.05 : 0.025, 8, 48), new THREE.MeshBasicMaterial({ color: col, depthTest: false, depthWrite: false }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.04;
       if (d.type === "path_blocked") {
+        g.userData.ring = r;                                    // 고리만 그림 — 누를 자리는 아래 pointerup 에서 반경으로 잡음
         g.add(ring);
       } else {
         const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, sel ? 0.5 : 0.06, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: sel ? 0.5 : 0.15, depthTest: false, depthWrite: false }));
@@ -150,6 +151,16 @@ export function createViewer(onSelect) {
     raycaster.setFromCamera(mouse, camera);
     const hits = raycaster.intersectObjects(markers.children, true);
     const groups = [...new Set(hits.map(hit => hit.object.parent))];
+    // 고리만 있는 표식은 선이 가늘어 폰에서 누르기 어려움 — 고리 안쪽과 선 바깥 약 12px 까지 누른 것으로 봄 (작은 고리 먼저)
+    const ground = new THREE.Vector3(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const pixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / rect.height;
+    groups.push(...markers.children.filter(group => {
+      if (!group.userData.ring || groups.includes(group)) return false;
+      floor.constant = -group.position.y;
+      if (!raycaster.ray.intersectPlane(floor, ground)) return false;
+      const slack = 12 * pixel * ground.distanceTo(camera.position);
+      return Math.hypot(ground.x - group.position.x, ground.z - group.position.z) <= group.userData.ring + slack;
+    }).sort((a, b) => a.userData.ring - b.userData.ring));
     if (!groups.length) return;
     const active = groups.find(group => group.userData.sel);
     if (!active) {
