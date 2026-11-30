@@ -10,8 +10,9 @@
 **고침 11/26 낮 (`6bdab12`, main `9706eee` 를 합친 것):** C 의 `ecaae53` (충돌 물체 삼각형 15만) · `29a05ba` (R16 판만 더하기) · `9706eee` (C12 · C13 닫음), D 의 `6ad7114` (R17 · R21 — 끝난 작업 표시 · `offset` 400 · `--keep` 도움말 · `S2S_KEEP`) · `6e88feb` (`sim/add_site.py` 가 묶음의 `scene_root_sim.usda` 를 받음)를 반영했다 (2-1 · 2-4 · 4장 · 5-4 · 8장). 고친 곳의 `web/server.py` · `stages.py` 줄 번호만 `6bdab12` 기준이다.
 **고침 11/26 오후 (`07f96f6`, main `1edee5e` 를 합친 것):** D 의 `1edee5e` (접속 코드 틀린 횟수 제한 · `autostart.sh`) · `482c589` (Isaac Sim 주행 확인 C8 · `add_site.py` 판정 문구)를 반영했다 (2-4 · 4장 · 4-1). `1edee5e` 가 `web/server.py` 의 `gate` 앞에 줄을 더해, 그 뒤의 `web/server.py:줄` 은 약 35줄 앞을 가리킬 수 있다 — 함수 이름으로 찾을 것.
 **고침 11/28 (main `b072be6` 을 합친 것):** C 의 `ddc3686` (큰 촬영본의 충돌 줄이기 고침) · `b9b3e7b` (`no_visible_floor` 문구 — 충돌 바닥 범위), D 의 `b93e0c2` · `2e479e9` (`/api/health` 의 `addr_header`, `X-Forwarded-For` 안 봄) · `1b241ad` (`settings.env`) 를 반영했고 (1장 4번 · 4장 · 4-1 · 4-2 · 5-4 · 7장), B 의 새 시험 `tests/patch_only.py` 를 적었다.
+**고침 11/30 (main `ee01cee` 를 합친 것):** A 의 R18 화면 (`c9d8089` · `e70be82` · `1519747` — 주소의 `?code=` 읽기 · 판정 이유 · 천장을 `metrics` 로, `defect-location.js` 는 없어지고 좌표 바꾸기는 `viewer.js` 로)을 반영했다 (1장 · 3-5 · 4장 · 4-1 · 4-2 · 4-3 · 7장 · 8-3 의 2 · 10 · 12 · 13번). **`web/static/index.html` 의 줄 번호는 이제 `1519747` 기준이다.** D 의 `ee01cee` (C16 다시 달리기)는 `docs/isaac_check.md` 만 바꿔 약속에 닿지 않는다.
 
-작성 2026-11-23 · B · 고침 2026-11-24 (C · D 의 11/24 변경 반영 · B 의 Stray 깊이 규칙 · 자세 보정) · 고침 2026-11-25 (C · D 의 11/25 변경 반영) · 고침 2026-11-25 저녁 (D 의 서버 보호 · `bundle.zip` 구조) · 고침 2026-11-26 (C 의 `13d1c4d`) · 고침 2026-11-26 낮 (C · D 의 11/26 오전 변경) · 고침 2026-11-28 (C · D 의 11/27 변경 · B 의 시험 patch_only)
+작성 2026-11-23 · B · 고침 2026-11-24 (C · D 의 11/24 변경 반영 · B 의 Stray 깊이 규칙 · 자세 보정) · 고침 2026-11-25 (C · D 의 11/25 변경 반영) · 고침 2026-11-25 저녁 (D 의 서버 보호 · `bundle.zip` 구조) · 고침 2026-11-26 (C 의 `13d1c4d`) · 고침 2026-11-26 낮 (C · D 의 11/26 오전 변경) · 고침 2026-11-28 (C · D 의 11/27 변경 · B 의 시험 patch_only) · 고침 2026-11-30 (A 의 R18 화면)
 
 - 이 문서는 **지금 코드가 하는 일**을 적는다. 계획(`docs/implementation.md` 5장)과 다른 곳과 버그로 보이는 것은 8장에 모았다.
 - 근거 표시: 코드 위치는 `파일:줄`. 경로는 `recon/scan2sim/` 기준이고, `pipeline/` · `tools/` · `configs/` 는 `recon/` 아래다. 코드를 읽지 않고 짐작한 것은 **[추정]** 이라고 적었다.
@@ -29,7 +30,7 @@
 1. API 경로 · 응답 필드, 작업 폴더의 파일 이름, 결함 목록의 필드를 **바꾸거나 없앨 때**는 먼저 팀 채팅에 알린다.
 2. 그 변경과 **같은 커밋**에서 이 파일을 고친다.
 3. **필드를 더하는 것은 자유**다(알리지 않아도 됨). 대신 화면 · 시험 · 다른 도구는 모르는 필드를 무시해야 한다.
-   - 화면은 모르는 결함 `type` 이 와도 목록에 보여 줘야 한다. 지금 화면은 `type` 을 보지 않고 `severity` · `title` 로 그린다 (`web/static/index.html:270-289`).
+   - 화면은 모르는 결함 `type` 이 와도 목록에 보여 줘야 한다. 지금 화면은 `type` 을 보지 않고 `severity` · `title` 로 그린다 (`web/static/index.html:310-341` `renderDefects`). 장면 좌표(`center_scene`)가 없거나 숫자 3개가 아니면 목록 · 상세만 보이고 표식 · 카메라 이동은 건너뛴다 (`:158` `hasSceneCenter`, `viewer.js:25`, A `c9d8089`).
 4. `tests/` 의 시험이 이 약속을 검사한다. 시험이 깨지면 바꾼 사람이 그날 안에 고친다.
    - `tests/e2e.py`: 서버를 띄워 API 로 올리고 상태 · 결함 필드 · 결과 파일 4개를 검사.
      검사하는 키는 `tests/e2e.py:35-38` (`JOB_KEYS` · `DONE_KEYS` · `STAGE_KEYS` · `DEFECT_KEYS`).
@@ -56,7 +57,7 @@
   - **엔진**이 `preview.glb` 를 쓸 때: `preview.py:111`. 정점을 `(x, z, −y)` 로 바꿔 씀.
     서버는 이 파일을 주기만 하고, 파일이 없거나 USD 보다 오래됐을 때만 같은 엔진 함수(`preview.write`)를 부른다 (`web/server.py:483-490`).
     11/23 까지는 서버가 직접 변환했다. 11/24 에 엔진으로 옮겨졌다 (C `2a6e89f`, D `ed7220e`).
-  - **화면**이 결함 표시를 놓을 때: `web/static/index.html:307` `toView = (p) => (p[0], p[2], -p[1])`.
+  - **화면**이 결함 표시를 놓을 때: `web/static/viewer.js:23` `toView = (p) => new THREE.Vector3(p[0], p[2], -p[1])` (11/25 A 브랜치부터 `index.html` 에서 `viewer.js` 로 옮김).
 - 거꾸로(화면 → 장면)는 `장면 (x, y, z) = 화면 (x, −z, y)`.
 - Nav2 지도(`bundle/nav2/map.pgm`)는 장면 좌표의 위에서 본 그림이다.
   - `map.yaml` 의 `origin` 은 그림 왼쪽 아래 칸 모서리의 장면 (x, y).
@@ -180,7 +181,7 @@
 | `finished` | 실수 | 처리 끝 | 서버가 `bundle.zip` 을 미리 만든 **뒤에** 씀 (`:411-415`, 4-3). 입력 검사에 걸릴 때 · 두 번째로 끊겨 `failed` 가 될 때도 씀 (4-3) |
 | `timed_out` | 참 | 처리 제한 시간에 걸렸을 때만 | `true` (D `9b2c95f`, `:402`) |
 | `restarts` | 정수 | 서버를 다시 켜서 줄에 다시 넣었을 때 | 다시 넣은 횟수. 지금은 1 까지 (D `533bffe`, `web/server.py:97-101`) |
-| `error` | 문자열 | 서버 쪽 실패일 때만 | 서버 쪽 예외 (`"TypeError: …"`) · 입력 검사 문장 (4-2) · 처리 제한 시간 문장 `"처리가 20분을 넘어 멈춤 — 촬영본이 너무 길거나 넓을 수 있음. 더 짧게 나눠 찍어 다시 올릴 것"` (`:403`, 분은 `--timeout-min`) · `"서버가 다시 켜져서 끊김 (두 번째)"` · `"서버가 다시 켜져서 끊김"` (4-3). 엔진 단계가 실패한 `failed` 에는 없음. **지금 화면은 이 필드를 보여 주지 않는다** — 11/26 부터 이런 작업의 `verdict` 는 `"fail"` 이라 판정 칸에 "pending" 은 안 나오지만, 이유는 여전히 안 보인다 (8-3 의 2번, A) |
+| `error` | 문자열 | 서버 쪽 실패일 때만 | 서버 쪽 예외 (`"TypeError: …"`) · 입력 검사 문장 (4-2) · 처리 제한 시간 문장 `"처리가 20분을 넘어 멈춤 — 촬영본이 너무 길거나 넓을 수 있음. 더 짧게 나눠 찍어 다시 올릴 것"` (`:403`, 분은 `--timeout-min`) · `"서버가 다시 켜져서 끊김 (두 번째)"` · `"서버가 다시 켜져서 끊김"` (4-3). 엔진 단계가 실패한 `failed` 에는 없음. **11/30 (A `1519747`) 부터 화면은 판정 `fail` 의 이유로 이 필드를 맨 먼저 보인다** (`index.html:275`, 4-4 `verdict`, 8-3 의 2번) — 11/29 까지는 이 필드를 결과에 쓰지 않았다 |
 
 실제 `job.json` (`room`):
 
@@ -399,7 +400,7 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 
 ### 3-5. 단계별 `metrics` 의 키 (지금 코드)
 
-약속은 "있으면 이 이름" 이다. 화면이 쓰는 것은 `diagnose` 의 `samples` · `floor_single_pct` · `floor_double` · `visible_floor_missing_pct` 뿐 (`index.html:258-261` `renderCompare`).
+약속은 "있으면 이 이름" 이다. 화면이 쓰는 것은 `diagnose` 의 `samples` · `floor_single_pct` · `floor_double` · `visible_floor_missing_pct` 뿐 (`index.html:298-307` `renderCompare`).
 
 | 단계 | 키 |
 |---|---|
@@ -482,7 +483,7 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 - **접속 코드를 늘 준다.**
   - 처음 켤 때 6자리 숫자를 만들어 `~/scan2sim_run/code` (권한 600)에 두고 계속 쓴다. `S2S_CODE=<코드>` 로 정할 수 있다 (`deploy/start.sh:19-21`).
   - 주소 · 코드는 `deploy/status.sh` 가 보여 준다. 11/25 (D `bef9cda`) 부터 코드가 든 링크 `<터널 주소>/?code=<코드>` 와 그 QR (터미널 + `~/scan2sim_run/qr.png`, `segno`, `S2S_QR=0` 이면 끔), `GET /api/health` 로 읽은 기다리는 작업 수 · 처리 중인지, 예시 파일 수, 디스크 여유와 기준도 보여 준다.
-  - **화면은 아직 주소의 `?code=` 를 읽지 않는다** — `fetch` 머리말과 `withCode()` 모두 입력칸의 코드만 쓴다 (`index.html:149`, `:157`). 링크로 들어와도 첫 API 요청이 401 이 되어 코드 입력칸이 나온다 (A).
+  - **화면은 주소의 `?code=` 를 읽는다** (A `c9d8089`, 11/30 `1519747` 부터 읽은 뒤 지움): 그 값을 코드 입력칸에 넣고 `history.replaceState` 로 주소에서 뺀다 (`index.html:409-414`) — 결과 링크(`#<작업 번호>`)를 남에게 줄 때 코드가 같이 가지 않고, 틀린 코드가 든 링크를 새로 고쳐도 다시 보내지 않게. 서버가 받아 준 코드만 이 탭의 `sessionStorage` (`scan2sim-code`)에 남겨 새로 고쳐도 다시 넣지 않아도 되고, 401 이 오면 지운다 (`:166-175`). 주소에 코드가 없으면 그 값을 쓴다. 11/29 까지는 읽지 않아 링크로 들어와도 첫 요청이 401 이었다. [B 확인 11/30, 실제 Chrome, `e70be82`] 코드가 든 링크로 들어가 코드를 넣지 않고 결과가 열림 · 틀린 코드 안내 · 코드 다시 넣기. 주소에서 지우기 · `sessionStorage` 는 `1519747` 에서 들어와 코드로만 봄.
 - 밖에서는 Cloudflare 임시 터널(`cloudflared tunnel --url http://127.0.0.1:<포트>`, `deploy/start.sh:64`)로 들어온다.
   - 주소 `https://<이름>.trycloudflare.com` 은 켤 때마다 바뀐다. `S2S_TUNNEL=0` 이면 터널 없이 이 컴퓨터에서만.
 - 서버가 죽으면 2초 뒤 다시 켠다 (`deploy/start.sh:42-48`). 그때 기다리던 · 처리 중이던 작업은 줄에 다시 들어가 처음부터 돈다 (작업마다 한 번, 4-3).
@@ -495,14 +496,14 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
   - 없거나 틀리면 `401` `{"error": "접속 코드가 맞지 않음"}`. 비교는 `hmac.compare_digest`.
   - **틀린 횟수 제한** (11/26 D `1edee5e`, `web/server.py` `gate` · `client`): 같은 주소에서 10분 안에 틀린 코드를 `--code-tries`(기본 30)번 보내면 그 주소의 `/api/` 요청을 5분 동안 `429` `{"error": "접속 코드를 여러 번 틀림 — N분 뒤에 다시 해 볼 것"}` 로 막는다 — **막힌 동안은 맞는 코드도 429**. 코드를 아예 안 보낸 요청은 세지 않는다(화면이 처음에 코드 없이 `/api/info` 를 물음). `0` 이면 세지 않음.
   - 주소: 이 컴퓨터(127.0.0.1 · ::1)에서 들어온 요청이면 터널이 적어 준 `CF-Connecting-IP` 를 쓰고(쉼표가 있으면 맨 끝 값), 없으면(이 컴퓨터의 브라우저) 127.0.0.1 로 따로 센다. `X-Forwarded-For` 는 보지 않는다 — waitress 3 이 믿는 프록시를 정하지 않으면 지우고, 보낸 쪽이 지어낼 수 있어서 (11/27 D `2e479e9`). 어느 헤더로 셌는지는 `/api/health` 의 `addr_header`. [D 확인 11/27] 실제 터널(ThinkPad)에서 `CF-Connecting-IP` 가 붙어 와 주소별로 셈. **같은 와이파이의 사람들은 밖에서 한 주소라 함께 세고 함께 막힌다.**
-  - 화면과의 관계 [코드로 봄]: 화면은 코드를 저장하지 않고, 401 · 429 를 받으면 조회(`poll`)와 조각 다시 보내기를 멈춘다(오류 문장에 "접속 코드"가 들어 있어 다시 시도하지 않음). 그래서 화면이 틀린 코드로 자동으로 횟수를 쌓지는 않는다 — 사람이 틀린 코드로 누를 때마다 하나씩 센다.
+  - 화면과의 관계 [코드로 봄, `1519747`]: 화면은 서버가 받아 준 코드만 이 탭에 기억하고(위), 401 · 429 를 받으면 조회(`poll`)와 조각 다시 보내기를 멈춘다(조각은 오류 문장에 "접속 코드"가 들어 있으면 다시 시도하지 않음 — 401 · 틀린 횟수 429 둘 다 해당, `:207`). 코드 입력칸에서 값을 바꾸거나 Enter 를 누르면 멈춘 조회를 다시 시작한다 (`retryWithCode`, `:415-419`). 그래서 화면이 틀린 코드로 자동으로 횟수를 쌓지는 않는다 — 사람이 틀린 코드를 넣을 때마다 하나씩 센다.
   - `GET /` 와 `/static/…` 은 코드를 보지 않는다.
-  - 화면은 `fetch` 에는 머리말을 (`index.html:149`), `<img>` · GLB 로더 · 내려받기 링크에는 `?code=` 를 붙인다 (`index.html:157`).
-- **오류 응답:** 400 · 401 · 409 · 429 · 507 은 JSON `{"error": "문장", …}`. 화면은 `error` 문장을 그대로 `"실패: <문장>"` 으로 보인다 (`index.html:154`, `:205`).
+  - 화면은 `fetch` 에는 머리말을 (`index.html:165`), `<img>` · GLB 로더 · 내려받기 링크에는 `?code=` 를 붙인다 (`index.html:177` `withCode`).
+- **오류 응답:** 400 · 401 · 409 · 429 · 507 은 JSON `{"error": "문장", …}`. 화면은 올리기 중의 `error` 문장을 그대로 `"실패: <문장>"` 으로 보인다 (`index.html:173`, `:225`). 끝난 작업의 `error` 는 판정 이유로 보인다 (4-4).
   - **404 는 JSON 이 아니라 Flask 기본 HTML** 이다 (`abort(404)`). 클라이언트는 상태 코드만 보고 판단한다.
   - 작업 번호가 `^[0-9a-f]{12}$` 가 아니거나(`web/server.py:64-65`), 그 작업이 메모리에도 `job.json` 에도 없으면 404 (`:75-76`). 청소(2-1)로 지운 작업도 404.
   - **500 도 HTML** 이다. 알려진 경우는 없다 — 조각의 `offset` 이 숫자가 아닐 때의 500 은 11/26 에 400 으로 고침 (D `6ad7114`, 8-3 의 5번).
-- **진행 상태는 화면이 `GET /api/jobs/<id>` 를 1.5초마다 불러서 본다** (`index.html:216`). SSE · WebSocket 없음.
+- **진행 상태는 화면이 `GET /api/jobs/<id>` 를 1.5초마다 불러서 본다** (`index.html:244`). SSE · WebSocket 없음. 11/30 (A `1519747`) 부터 조회에 세대 번호(`pollRun`)를 붙여, 작업을 빨리 바꿔도 한 작업을 한 줄로만 조회한다 (`:229-232`).
 - 응답 JSON 의 키 순서는 알파벳 순이다 (Flask 기본). 순서에 기대지 않는다.
 
 ### 4-2. 경로
@@ -584,20 +585,20 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 - `out/bundle.zip` 이 있으면 **다시 만들지 않는다** (`web/server.py:525`). 그래서 `bef9cda` 전에 만들어진 `bundle.zip` 은 예전 구조 그대로다. 예: 11/25 B 가 A 에게 준 작업 묶음 `scan2sim_devjobs_1125.zip` (main `c9c5e8a`) — 안의 `bundle.zip` 3개 모두 맨 위에 `report.md` 가 있다 [B 확인]. 새 구조로 보려면 그 작업의 `out/bundle.zip` 을 지우면 다음 요청 때 다시 만든다.
 - `room` 실제 (예전 구조): 파일 11개 (`bundle/` 9개 + `report.md` + `defects_before.json`). 새 구조면 11개가 모두 `bundle/` 아래다 [코드로만 봄]. [D 측정, `docs/isaac_check.md`] 새 구조로 가상의 방 13개 · 실제 촬영본 12개.
 
-**올리기 순서 (화면이 하는 것, `index.html:179-201`)**
+**올리기 순서 (화면이 하는 것, `index.html:195-226`)**
 
 1. `POST /api/jobs {name, size}` → `id`
-2. `offset = 0` 부터 `PUT …/chunk?offset=…`, 다음 `offset` 은 응답의 `received`. 조각 크기 8 MiB (`index.html:144`)
+2. `offset = 0` 부터 `PUT …/chunk?offset=…`, 다음 `offset` 은 응답의 `received`. 조각 크기 8 MiB (`index.html:159`)
 3. `POST …/start`
 4. 주소에 `#<id>` 를 붙이고 `GET /api/jobs/<id>` 를 1.5초마다 부름. `done` · `failed` 면 멈춤
 
-- 1 이 429 · 507 이면 올리지 않고 그 문장을 `"실패: …"` 로 보인다. 3 이 입력 검사로 400 이면 같은 식으로 보이고, 주소에 `#<id>` 를 붙이지 않는다 (`index.html:201-205`).
+- 1 이 429 · 507 이면 올리지 않고 그 문장을 `"실패: …"` 로 보인다. 3 이 입력 검사로 400 이면 같은 식으로 보이고, 주소에 `#<id>` 를 붙이지 않는다 (`index.html:221-225`).
 - 예시 파일로는 1~3 대신 `POST /api/samples/<name>/jobs` 한 번 → `id` → 4. 화면에는 아직 없다 (A).
 
 - **이어 올리기** (D `533bffe`)
   - 서버: 조각마다 파일을 `received` 바이트로 먼저 자르고 붙인다 (`web/server.py:326`). 앞 요청이 도중에 끊겨 받다 만 바이트가 남아도, 같은 `offset = received` 로 다시 보내면 된다. `received` 는 409 응답 · 상태 응답에 들어 있다.
   - 서버를 다시 켜도 된다. `uploading` 작업은 읽을 때 `received` 를 올린 파일의 크기로 되찾는다 (4-3).
-  - 화면 (`index.html:182-195`): 조각이 실패하면 1 · 2 · 4 … 초(최대 30초) 기다렸다가 `GET /api/jobs/<id>` 의 `received` 부터 다시 보낸다. 8번까지 (`RETRIES`). 접속 코드 오류는 다시 시도하지 않고, 작업이 `uploading` 이 아니면 멈춘다. 서버에 닿지 않으면 같은 `offset` 으로 다시 시도한다.
+  - 화면 (`index.html:202-216`): 조각이 실패하면 1 · 2 · 4 … 초(최대 30초) 기다렸다가 `GET /api/jobs/<id>` 의 `received` 부터 다시 보낸다. 8번까지 (`RETRIES`). 접속 코드 오류는 다시 시도하지 않고, 작업이 `uploading` 이 아니면 멈춘다. 서버에 닿지 않으면 같은 `offset` 으로 다시 시도한다.
   - 화면은 같은 페이지 안에서만 이어 올린다. 페이지를 다시 열면 파일을 다시 골라 새 작업으로 올린다.
   - [D 측정, `533bffe` 커밋 설명] 실제 촬영본 540 MB(융복 2층 `6bc1ae021f` 에 D 가 풀어 둔 `rgb/` 를 더 넣은 zip — 11/26 D 답)를 3 MB 에서 끊고 서버를 죽인 뒤 이어 올려 md5 같음. 화면의 다시 시도는 브라우저에서 돌려 보지 않았다.
 - `deploy/check.py` 도 같은 순서다. 조각 크기는 `--chunk-mb` 로 바꿀 수 있다 (기본 8).
@@ -1138,11 +1139,11 @@ B 측정 (기준 촬영본, 통합 기록 11/24 저녁 · R10): 자세 보정 �
 
 | 항목 | 값 | 위치 |
 |---|---|---|
-| 받는 확장자 | `.zip` · `.glb` (대소문자 무시). 화면도 같은 검사. 예시 파일도 같음 | `web/server.py:51`, `:301-303`, `:236` · `index.html:95`, `:162` |
+| 받는 확장자 | `.zip` · `.glb` (대소문자 무시). 화면도 같은 검사. 예시 파일도 같음 | `web/server.py:51`, `:301-303`, `:236` · `index.html:108`, `:182` |
 | 파일 크기 | 1 바이트 ~ `MAX_BYTES` = 4 × 1024³ = 4,294,967,296 바이트. `/api/info` 의 `max_bytes` | `web/server.py:52`, `:304-305`, `:254` |
-| 조각 크기 | 화면이 8 MiB(8,388,608 바이트)로 나눔. 서버는 조각 크기를 제한하지 않고 1 MiB 씩 읽음. `waitress` 의 요청 본문 한도도 4 GiB | `index.html:144` · `web/server.py:328`, `:582` |
-| 조각 다시 보내기 (화면) | 8번까지, 1 · 2 · 4 … 초 (최대 30초) 기다림 | `index.html:144`, `:187-189` |
-| 작업 번호 | `^[0-9a-f]{12}$` | `web/server.py:64` · `index.html:372` |
+| 조각 크기 | 화면이 8 MiB(8,388,608 바이트)로 나눔. 서버는 조각 크기를 제한하지 않고 1 MiB 씩 읽음. `waitress` 의 요청 본문 한도도 4 GiB | `index.html:159` · `web/server.py:328`, `:582` |
+| 조각 다시 보내기 (화면) | 8번까지, 1 · 2 · 4 … 초 (최대 30초) 기다림 | `index.html:159`, `:207-209` |
+| 작업 번호 | `^[0-9a-f]{12}$` | `web/server.py:64` · `index.html:407` |
 | 파일 이름 저장 길이 | 앞 120자 | `web/server.py:311` |
 | 예시 파일 이름 | `[A-Za-z0-9][A-Za-z0-9._-]{0,79}` (80자까지). 맞지 않는 파일은 목록에서 빠짐 | `web/server.py:54`, `:236` |
 | 동시 처리 | 처리 스레드 **하나** (한 번에 한 작업, 나머지는 줄). 요청 받기는 `waitress` 스레드 16 · 쉬는 연결 300초 (`channel_timeout`), 없거나 `--dev` 면 Flask 내장 서버 `threaded=True` | `web/server.py:572`, `:582`, `:584` |
@@ -1155,7 +1156,7 @@ B 측정 (기준 촬영본, 통합 기록 11/24 저녁 · R10): 자세 보정 �
 | 청소 (`--ttl-hours`) | 끝난 지 24시간 · 마지막 조각 뒤 24시간 멈춘 올리다 만 작업의 폴더를 통째로 지움. 켤 때 · 작업 끝 · 10분마다. 0 이면 끔 (2-1) | `web/server.py:57`, `:132-164`, `:426`, `:558` |
 | 기본 주소 | `127.0.0.1:8000`. 밖에 열 때는 `--code` 를 줄 것. 배포 스크립트는 늘 127.0.0.1 + 터널 + 접속 코드 (4장) | `web/server.py:549-550` · `deploy/start.sh:45` |
 | 결함 수 | 파일마다 최대 30 | `stages.py:184` |
-| 화면 폴링 | 1.5초 | `index.html:216` |
+| 화면 폴링 | 1.5초 | `index.html:244` |
 | 화면용 GLB | 정점 색 삼각형 30만 · 텍스처 긴 변 2048 화소 | `preview.py:46` |
 | Stray 키프레임 | 최대 2,000장 (넘으면 간격을 넓힘) | `stray.MAX_KEYFRAMES` |
 | Stray 깊이 거리 | 신뢰도 2 는 5 m · 신뢰도 1 은 3 m (`hf`). 엔진 메쉬도 5 m 까지 (R10) | `stray.convert` 기본값 · `stray_mesh.build` 기본값 |
@@ -1234,7 +1235,7 @@ B 측정 (기준 촬영본, 통합 기록 11/24 저녁 · R10): 자세 보정 �
 | # | 위치 | 내용 | 상태 |
 |---|---|---|---|
 | 1 | `core.py:53` + `pipeline/glb_to_usd.py:66`, `:88` (`detect.profile_glb` 경유, `detect.py:42-44`) | 단계가 `except Exception` 만 잡아서 `SystemExit` 이 새어 나간다. 이때 단계 파일도 `report.md` 도 없이 엔진이 끝난다. 그러면 서버 상태는 `failed`, 그 단계부터는 모두 `pending`, `verdict` 는 `"pending"` (#2) 이 된다. 예: 바닥을 못 찾는 GLB. **11/24 부터 Stray 도 해당한다** — 입력 단계가 형상 메쉬에 `profile_glb` 를 부르므로, 형상 메쉬에 위 향한 면이 거의 없으면 같은 길로 죽는다 [추정: 그런 촬영본으로 돌려 보지 않음]. (`stray.py` 쪽은 B 가 `CaptureError` 로 바꿔 고침, `ba960b4`) | **고침** C `6ec3237`: `core.run` 이 `SystemExit` 도 받아 그 문장을 요약으로 하는 `fail` 단계로 남긴다 (`core.py:53-56`, 3-1). 뒤 단계 `skip` · `report.md` · `report.json` 있음. [C 측정] 세로 벽 한 장뿐인 GLB: 입력 단계 실패 · 종료 코드 1 · 단계 파일 8개 |
-| 2 | `web/server.py:468` | `report.json` 이 없으면 `verdict` 를 `report` 단계 상태로 대신하는데, 그 단계가 없으면 `"pending"` 이 들어간다. 화면은 그 글자를 그대로 보인다 (`job.verdict \|\| "fail"` 이라 `"pending"` 은 걸러지지 않음, `index.html:241-243`). 1번이 고쳐져 한때 엔진 프로세스가 죽은 경우에만 생겼다. **11/25 저녁 (D `9b2c95f`) 부터 다시 흔해졌다:** 입력 검사에 걸린 작업 · 처리 제한 시간에 걸린 작업 · 서버가 다시 켜져 끊긴 작업도 `"pending"` 이다 (4-3 의 ②~⑥). 이유는 `error` 에 있지만 **화면은 `job.error` 를 결과에 쓰지 않는다** (`index.html` 에서 `error` 를 읽는 곳은 업로드 다시 시도 `:192` 뿐). [B 확인, Flask 시험 클라이언트] 깨진 zip 예시 파일 작업 → `failed` · `verdict "pending"` · `error` 있음. 제안: 서버는 `report.json` 이 없는 `failed` 의 `verdict` 를 `"fail"` 로 (D), 화면은 `failed` 면 `error` 를 보이기 (A) | **서버는 고침** D `6ad7114` (`:471-474`, 4-4 `verdict`). **화면은 열림 (A)**: `error` 를 결과에 보이기 |
+| 2 | `web/server.py:468` | `report.json` 이 없으면 `verdict` 를 `report` 단계 상태로 대신하는데, 그 단계가 없으면 `"pending"` 이 들어간다. 화면은 그 글자를 그대로 보인다 (`job.verdict \|\| "fail"` 이라 `"pending"` 은 걸러지지 않음, `index.html:241-243`). 1번이 고쳐져 한때 엔진 프로세스가 죽은 경우에만 생겼다. **11/25 저녁 (D `9b2c95f`) 부터 다시 흔해졌다:** 입력 검사에 걸린 작업 · 처리 제한 시간에 걸린 작업 · 서버가 다시 켜져 끊긴 작업도 `"pending"` 이다 (4-3 의 ②~⑥). 이유는 `error` 에 있지만 **화면은 `job.error` 를 결과에 쓰지 않는다** (`index.html` 에서 `error` 를 읽는 곳은 업로드 다시 시도 `:192` 뿐). [B 확인, Flask 시험 클라이언트] 깨진 zip 예시 파일 작업 → `failed` · `verdict "pending"` · `error` 있음. 제안: 서버는 `report.json` 이 없는 `failed` 의 `verdict` 를 `"fail"` 로 (D), 화면은 `failed` 면 `error` 를 보이기 (A) | **서버는 고침** D `6ad7114` (`:471-474`, 4-4 `verdict`). **화면도 고침** A `1519747`: 판정 `fail` 의 이유로 `job.error` 를 맨 먼저 보임 (`index.html:275`) |
 | 3 | `web/server.py:318-336` | 조각이 알린 크기를 넘으면 400 을 돌려주지만, 그 전까지 읽은 부분은 이미 파일에 붙은 채이고 `received` 는 그대로다. 같은 `offset` 으로 다시 보내면 파일이 어긋난다 | **고침** D `533bffe`: 조각마다 먼저 파일을 `received` 로 자른다 (`:326`). 같은 `offset` 으로 다시 보내면 남은 바이트가 지워진다 |
 | 4 | `web/server.py:525` | `bundle.zip` 을 한 번 만들면 다시 만들지 않는다. 처리 중(`bundle` 단계 뒤 · `report` 전)에 요청하면 `report.md` 가 빠진 zip 이 남는다 | **줄어듦** D `9b2c95f`: 작업이 끝날 때 서버가 미리 만들므로(`:411-414`), 끝난 뒤 받는 흐름(화면 · `deploy/check.py` · `tests/e2e.py`)에서는 생기지 않는다. 처리 중에 API 로 직접 요청하면 여전히 생긴다 — 열림 (D, 낮음) |
 | 5 | `web/server.py:298`, `:321` | `size` · `offset` 이 숫자가 아니면 `int()` 예외로 500 이 난다 (400 이 아님) | **`size` 는 고침** D `9b2c95f`: 400 `"name · size 를 읽을 수 없음"` (`:297-300`). **`offset` 도 고침** D `6ad7114`: 400 `"offset 은 숫자여야 함"` (`:321-324`) · `tests/e2e.py` 에 검사 한 줄 |
@@ -1242,9 +1243,9 @@ B 측정 (기준 촬영본, 통합 기록 11/24 저녁 · R10): 자세 보정 �
 | 7 | `recon/requirements.txt` | GLB 빌드가 쓰는 `scikit-image`, Stray 의 `opencv`, 서버의 `flask` · `pillow` 가 목록에 없었다 (`e2e_glb` 가 `ModuleNotFoundError: No module named 'skimage'` 로 `convert` 실패) | **고침** (D `98da703`, R1): `opencv-python-headless==5.1.0.95` · `scikit-image==0.26.0` · `Flask==3.1.3` · `pillow==13.0.0` |
 | 8 | 상태 응답의 `status` (`web/server.py:405-407`) | 엔진 단계가 실패해도 `done` 이었다 (8-1 의 7번) | **고침** (D `98da703`, R2) |
 | 9 | `stages.py:52` · `core.py:53-54` | Stray 촬영본 오류가 `"예외: CaptureError: <문장>"` 요약과 traceback 6줄로 나간다. 사용자 문장만 보이고, `checks.warnings` 도 입력 단계 주의로 보이게 해 달라고 요청함 (통합 기록 R4, C) | **고침** C `620a2b0` |
-| 10 | `web/static/index.html:325-326` | 화면이 "천장이 있는가" 를 진단 `messages` 의 문장(`"천장이 있음"`)으로 판단해 3D 위쪽을 자른다. 문장이 바뀌면 깨지고, 지금도 천장이 일부만 찍힌 경우(`room`: 덮음 27%, 문장 "천장이 일부만 찍힘")는 자르지 않는다. 상태 응답의 `metrics.before.has_ceiling` · `shadow_fix` 를 보는 편이 약속에 맞다 [추정: 화면에서 직접 확인하지 않음] | 열림 (A) |
+| 10 | `web/static/index.html:325-326` | 화면이 "천장이 있는가" 를 진단 `messages` 의 문장(`"천장이 있음"`)으로 판단해 3D 위쪽을 자른다. 문장이 바뀌면 깨지고, 지금도 천장이 일부만 찍힌 경우(`room`: 덮음 27%, 문장 "천장이 일부만 찍힘")는 자르지 않는다. 상태 응답의 `metrics.before.has_ceiling` · `shadow_fix` 를 보는 편이 약속에 맞다 [추정: 화면에서 직접 확인하지 않음] | **고침** A `c9d8089`: `job.metrics?.before?.has_ceiling === true` 일 때만 위쪽을 자름 (`index.html:392`) |
 | 11 | `stages.s_input` (Stray 분기, `--resume`) | `--resume` 이면 `input_map/stray_meta.json` 이 있을 때 변환을, `build/mesh_raw.ply` 가 **있기만 하면** 형상 메쉬를 건너뛴다. 앞 실행이 변환 중에 멈췄다면 `stray.convert` 가 `stray_meta.json` 을 지운 채라 다시 변환하지만, 예전 `mesh_raw.ply` 는 남아 있어 새 키프레임 · 자세와 맞지 않는 메쉬를 그대로 쓸 수 있다 [추정: 그렇게 멈춰 본 적은 없음, 코드로만 봄]. 제안: 이번 실행에서 변환을 했으면 메쉬도 다시 만들기 (또는 `mesh_raw.ply` 가 `stray_meta.json` 보다 새것일 때만 건너뛰기). 서버는 `--resume` 을 쓰지 않아 웹 작업에는 닿지 않는다 | **메쉬는 고침** C `be8310e` (제안 두 가지 모두, `stages.py:53`, `:62-63`). **남은 것도 고침** C `13d1c4d` (통합 기록 R15): 메쉬를 다시 만들었으면 `convert` 도 건너뛰지 않는다 (`stages.py:73`, `:131`). 아래는 그 전 설명 — 메쉬를 다시 만들어도 `convert` 는 `build/report.json` 이 있으면 건너뛰었다 (`stages.py:128-129`). 그래서 USD · `visual.ply` · `transform.json` 이 예전 메쉬로 만든 것일 수 있다. 같은 입력 · 같은 코드면 메쉬가 같아(8-2 의 md5) 차이가 없고, 코드나 입력이 바뀐 뒤 `--resume` 을 쓸 때만 닿는다 [추정: 돌려 보지 않음, 코드로만 봄]. 제안: 이번 실행에서 메쉬를 다시 만들었으면 `convert` 도 건너뛰지 않기 |
-| 12 | `web/static/index.html:241-243` | 판정 `fail` 의 문구가 `"쓸 수 없음 — 실패한 단계를 볼 것"` 으로 고정돼 있다. `105591c` 부터는 실패한 단계 없이 `verdict` 만 `fail` 인 경우가 있다 (3-4). 이유는 `report` 단계 요약 · 진단 주의 · 결함 `path_blocked` 에 있다 (`C_TRACK.md` C11 ①) | 열림 (A) |
-| 13 | `web/server.py:405-415` (`worker`) · `index.html:240` | 서버가 `status` 를 `done` · `failed` 로 바꾼 뒤 `bundle.zip` 을 만들고 나서야 `finished` 를 쓴다 (D `9b2c95f`, 4-3). 그 사이에 화면이 상태를 받으면 조회를 멈추고 `job.finished - job.started` 를 적어 `"끝남 (NaN초)"` · `"실패 (NaN초)"` 가 된다. 입력 검사에 걸린 작업을 `#<작업 번호>` 로 열어도 `started` 가 없어 `"실패 (NaN초)"` 다 [추정: 코드로만 봄, 화면에서 보지 않음]. 제안: `finished` 를 `status` 와 함께 쓰고 `bundle.zip` 은 그 뒤에 (D), 또는 화면이 없는 값을 거르기 (A) | **서버 쪽 고침** D `6ad7114` — `status` 와 `finished` 를 `bundle.zip` 뒤에 같이 씀 (`:418`, 4-3). 입력 검사에 걸린 작업은 `started` 가 없어 화면의 `"실패 (NaN초)"` 는 남을 수 있음 [추정] — 화면이 없는 값을 거르기 (A) |
+| 12 | `web/static/index.html:241-243` | 판정 `fail` 의 문구가 `"쓸 수 없음 — 실패한 단계를 볼 것"` 으로 고정돼 있다. `105591c` 부터는 실패한 단계 없이 `verdict` 만 `fail` 인 경우가 있다 (3-4). 이유는 `report` 단계 요약 · 진단 주의 · 결함 `path_blocked` 에 있다 (`C_TRACK.md` C11 ①) | **고침** A `c9d8089` · `1519747`: 이유를 `job.error` → 실패한 단계 → 결함 `path_blocked` → `report` 단계 요약 차례로 고름 (`index.html:271-277`). [B 확인 11/30, 실제 Chrome, `e70be82`] `path_blocked` 작업 · 실패 작업의 문구 |
+| 13 | `web/server.py:405-415` (`worker`) · `index.html:240` | 서버가 `status` 를 `done` · `failed` 로 바꾼 뒤 `bundle.zip` 을 만들고 나서야 `finished` 를 쓴다 (D `9b2c95f`, 4-3). 그 사이에 화면이 상태를 받으면 조회를 멈추고 `job.finished - job.started` 를 적어 `"끝남 (NaN초)"` · `"실패 (NaN초)"` 가 된다. 입력 검사에 걸린 작업을 `#<작업 번호>` 로 열어도 `started` 가 없어 `"실패 (NaN초)"` 다 [추정: 코드로만 봄, 화면에서 보지 않음]. 제안: `finished` 를 `status` 와 함께 쓰고 `bundle.zip` 은 그 뒤에 (D), 또는 화면이 없는 값을 거르기 (A) | **서버 쪽 고침** D `6ad7114` — `status` 와 `finished` 를 `bundle.zip` 뒤에 같이 씀 (`:418`, 4-3). 입력 검사에 걸린 작업은 `started` 가 없어 화면의 `"실패 (NaN초)"` 는 남을 수 있음 [추정] — 화면이 없는 값을 거르기 (A). `1519747` 에도 그대로 (`index.html:268`) — 열림 (A, 낮음) |
 | 14 | `web/server.py:553` (`--keep` 도움말) | 도움말은 "-1 이면 지우지 않음" 인데, `_unzip/` 은 늘 지우고 (`tidy`, 통합 기록 R17 ②), 11/25 저녁부터는 `--keep` 과 상관없이 24시간 뒤 폴더째 지운다 (`purge`, 2-1). 모두 남기려면 `--keep -1 --ttl-hours 0` | **고침** D `6ad7114` — 도움말이 `_unzip` 과 `--ttl-hours` 를 적음 (`:559`), `S2S_KEEP` 을 `start.sh` 가 넘김 |
 | 15 | `tests/e2e.py:101` | 시험 서버를 기본값으로 띄워 `--min-free-gb 20` 이 걸린다. 임시 폴더가 있는 디스크의 여유가 20 GiB + 시험 파일 크기보다 작으면 `POST /api/jobs` 가 507 이라 e2e 가 실패한다 (디스크 문제를 시험 실패로 보임). 제한 시간 20분 · 청소 24시간도 같은 값이다 (시험에는 해가 없음) [추정: 코드로만 봄, B 노트북은 여유가 커서 `TESTS_OK`]. 제안: e2e 가 `--min-free-gb 0` 을 주기 | **고침** B `7877487` — e2e 가 서버를 `--min-free-gb 0` 으로 띄움 |
