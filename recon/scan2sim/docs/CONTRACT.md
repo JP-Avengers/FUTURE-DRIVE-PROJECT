@@ -11,8 +11,9 @@
 **고침 11/26 오후 (`07f96f6`, main `1edee5e` 를 합친 것):** D 의 `1edee5e` (접속 코드 틀린 횟수 제한 · `autostart.sh`) · `482c589` (Isaac Sim 주행 확인 C8 · `add_site.py` 판정 문구)를 반영했다 (2-4 · 4장 · 4-1). `1edee5e` 가 `web/server.py` 의 `gate` 앞에 줄을 더해, 그 뒤의 `web/server.py:줄` 은 약 35줄 앞을 가리킬 수 있다 — 함수 이름으로 찾을 것.
 **고침 11/28 (main `b072be6` 을 합친 것):** C 의 `ddc3686` (큰 촬영본의 충돌 줄이기 고침) · `b9b3e7b` (`no_visible_floor` 문구 — 충돌 바닥 범위), D 의 `b93e0c2` · `2e479e9` (`/api/health` 의 `addr_header`, `X-Forwarded-For` 안 봄) · `1b241ad` (`settings.env`) 를 반영했고 (1장 4번 · 4장 · 4-1 · 4-2 · 5-4 · 7장), B 의 새 시험 `tests/patch_only.py` 를 적었다.
 **고침 11/30 (main `ee01cee` 를 합친 것):** A 의 R18 화면 (`c9d8089` · `e70be82` · `1519747` — 주소의 `?code=` 읽기 · 판정 이유 · 천장을 `metrics` 로, `defect-location.js` 는 없어지고 좌표 바꾸기는 `viewer.js` 로)을 반영했다 (1장 · 3-5 · 4장 · 4-1 · 4-2 · 4-3 · 7장 · 8-3 의 2 · 10 · 12 · 13번). 세 번째 실제 촬영본(IT2호관 3층)으로 높이 보정 자동 문턱(6-4)과 왕복 판정 기준(6-5)을 확인한 결과도 적었다 — 둘 다 그대로. **`web/static/index.html` 의 줄 번호는 이제 `1519747` 기준이다.** D 의 `ee01cee` (C16 다시 달리기)는 `docs/isaac_check.md` 만 바꿔 약속에 닿지 않는다.
+**고침 12/1 (main `42c01cb` 을 합친 것):** C 의 `b776ae8` (R23 — 보정으로 새로 빈 바닥이 된 자리의 결함에 그렇다고 적음, `C_TRACK.md` C17) · `a50ae32` (두 겹 바닥 보정이 기본 문턱보다 낮추지 않음, `C_TRACK.md` 2-16)를 반영했다 (3-5 · 5-2 · 5-4, 더하기만). 고친 곳의 `stages.py` 줄 번호만 `42c01cb` 기준이다 — `b776ae8` 이 `_defects` 앞에 줄을 더해 그 뒤의 다른 `stages.py:줄` 은 약 10~110줄 앞을 가리킬 수 있으니 함수 이름으로 찾을 것. D 의 `7b279f8` (터널이 없어진 것을 알아챔) · E 의 `15bbdb4` · `708a6f2` · `42c01cb` (시험 촬영 기록)는 약속에 닿지 않는다.
 
-작성 2026-11-23 · B · 고침 2026-11-24 (C · D 의 11/24 변경 반영 · B 의 Stray 깊이 규칙 · 자세 보정) · 고침 2026-11-25 (C · D 의 11/25 변경 반영) · 고침 2026-11-25 저녁 (D 의 서버 보호 · `bundle.zip` 구조) · 고침 2026-11-26 (C 의 `13d1c4d`) · 고침 2026-11-26 낮 (C · D 의 11/26 오전 변경) · 고침 2026-11-28 (C · D 의 11/27 변경 · B 의 시험 patch_only) · 고침 2026-11-30 (A 의 R18 화면)
+작성 2026-11-23 · B · 고침 2026-11-24 (C · D 의 11/24 변경 반영 · B 의 Stray 깊이 규칙 · 자세 보정) · 고침 2026-11-25 (C · D 의 11/25 변경 반영) · 고침 2026-11-25 저녁 (D 의 서버 보호 · `bundle.zip` 구조) · 고침 2026-11-26 (C 의 `13d1c4d`) · 고침 2026-11-26 낮 (C · D 의 11/26 오전 변경) · 고침 2026-11-28 (C · D 의 11/27 변경 · B 의 시험 patch_only) · 고침 2026-11-30 (A 의 R18 화면) · 고침 2026-12-01 (C 의 R23 표시 · 두 겹 바닥 보정 문턱)
 
 - 이 문서는 **지금 코드가 하는 일**을 적는다. 계획(`docs/implementation.md` 5장)과 다른 곳과 버그로 보이는 것은 8장에 모았다.
 - 근거 표시: 코드 위치는 `파일:줄`. 경로는 `recon/scan2sim/` 기준이고, `pipeline/` · `tools/` · `configs/` 는 `recon/` 아래다. 코드를 읽지 않고 짐작한 것은 **[추정]** 이라고 적었다.
@@ -409,7 +410,7 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 | `convert` | `mesh_mb` · `prims` ({prim 이름: 삼각형 수}) · `collision` · `clean`. 실패 시 `check_input` |
 | `nav2` | `cells` [가로, 세로] · `resolution` · `free_m2` · `occupied_cells` |
 | `diagnose` | `samples` · `floor_single_pct` · `floor_double` · `floor_double_pct` · `floor_under` · (`visual.ply` 가 있으면) `floor_two_levels` {samples, pct, gap_cm_median} · `visible_floor_missing_pct` · `visible_minus_collision_cm` {p5, median, p95} · (판에 맞은 표본이 있으면) `floor_patch_samples` · `low_bumps` {samples_over_3cm_pct, runs_over_0p6m, longest} · `obstacle_match` {…} · `drivable` (아래) · `has_ceiling` · `shadow_fix` · (Stray) `stray_quality` {frames, median_cm, p90_cm, within_2cm_pct, hit_pct, verdict} · (Stray, 재었으면) `revisit` (아래) · `defects` ({type: 개수}) |
-| `correct` (돌았을 때) | `fixed` (예: `["double_floor"]`. `no_visible_floor` 는 판을 깐 칸이 있을 때만) · `before` · `after` (각각 `diagnose` 의 metrics 와 같은 모양) · `floor_patch` (아래, 보정이 `no_visible_floor` 를 다루지 않았으면 `null`). 덮을 자리가 없어 `skip` 이면 `floor_patch` 만 |
+| `correct` (돌았을 때) | `fixed` (예: `["double_floor"]`. `no_visible_floor` 는 판을 깐 칸이 있을 때만) · `before` · `after` (각각 `diagnose` 의 metrics 와 같은 모양) · `floor_patch` (아래, 보정이 `no_visible_floor` 를 다루지 않았으면 `null`) · `patch_only` · `new_free` (5-4 "새로 빈 바닥", 12/1 C `b776ae8`. 지도를 다시 만들었을 때 `{area_m2, free_before_m2, free_after_m2, defects}`, 판만 더했으면 `null`). 덮을 자리가 없어 `skip` 이면 `floor_patch` 만. 두 겹 바닥을 못 고쳐 `fail` 이면(5-4, `a50ae32`) `floor_patch` 만 |
 | `bundle` | `start_pose` (= `start_pose.json`) · `files` (개수) · `shadow_overrides` · `preview` ({prims, triangles, triangles_in, mb, seconds, cell_m}, 못 만들면 {error}) |
 
 - `input` 의 `pose_fix` (Stray, R11 · C `be8310e`, `stages.py:104`) = `build/tsdf_meta.json` 의 `pose_fix` (6-4) 에서 `method` · `applied` · `status` · `reasons` · `flags` · `auto` 만, 있는 키만 옮긴 것. 그 정보가 없으면 `{}`. 이 값으로 내는 문장은 6-3.
@@ -727,10 +728,13 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 | `basis` | 문자열 | 판정 근거 문장 |
 | `action` | 문자열 | 처리 방법 문장 |
 | `near_low_bump` | 참 | **있을 때만** (C `3ea14ff`). `double_floor` 가 `low_bump` 결함과 붙어 있으면 `true` (값은 늘 `true`, 아니면 키가 없음). `basis` 끝에 "낮은 턱 의심 자리와 붙어 있음 — …" 이 덧붙음 (`stages.py:224-228`) |
+| `new_free_floor` | 참 | **있을 때만, `defects_after.json` 에서만** (12/1 C `b776ae8`, R23). 보정이 지도를 다시 만들었고, 이 결함의 표본(반경 안) 가운데 **보정 전 지도에서 진단 표본이 될 수 없던 자리**(빈 칸이 아니거나 장애물 · 미지 칸에서 0.3 m 안)가 50% 이상이면 `true` (값은 늘 `true`, 아니면 키가 없음). `basis` 맨 앞에 "보정 뒤 새로 진단된 자리 — 보정이 충돌의 낮은 조각을 지워 새로 빈 바닥이 된 곳 (이 결함 표본의 N%). 보정 전에는 장애물 곁이라 진단 범위 밖이었고, 보정이 만든 결함이 아님." 이 붙음 (`stages.py:253-270`). `path_blocked` 는 보지 않음 |
+| `new_free_pct` | 정수 | `new_free_floor` 가 있을 때만. 위 비율(%) |
 
 - **정렬:** `fail` 먼저, 그 안에서 `samples` 가 많은 순 (`stages.py:229`). `path_blocked` 의 `samples` 는 길 위 점 수라 다른 종류와 단위가 다르다.
 - **최대 30개:** 정렬한 뒤 앞 30개만 남김 (`stages.py:184` `top=30`, `:230`).
 - 화면은 `center_scene` · `radius_m` · `extent_m` · `severity` · `fixable` · `title` · `basis` · `action` · `id` 를 쓴다.
+  - `new_free_floor` 는 화면이 따로 쓰지 않는다 — `basis` 맨 앞 문장으로 보인다 (B 12/1: 동결 12/3 전이라 화면에 표시를 더 달지 않음, `C_TRACK.md` C17 ③).
 - "붙어 있음" = 두 결함 중심 사이 거리 < 두 `radius_m` 의 합.
 
 실제 예 (`room` 의 `defects_before.json`, 결함 6개 중 1개):
@@ -811,7 +815,11 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 
 - 진단에서 `double_floor` 가 하나라도 나오거나, GLB · Stray 에서 `no_visible_floor` 가 하나라도 나오면 돈다 (`ctx["needs"]`, `stages.py:274`, `:391-392`). 다른 종류로는 돌지 않는다.
 - 두 겹 바닥 (`double_floor` 가 있을 때)
-  - GLB · **Stray**: 충돌 메쉬에서 바닥 위 5 cm 아래를 지움 (`collision.low_h_m: 0.05`, `stages.py:462-464`). Stray 는 11/24 부터 이쪽이다 (GLB 길로 가므로).
+  - GLB · **Stray**: 충돌 메쉬에서 바닥 위 5 cm 아래를 지움 (`collision.low_h_m: 0.05` 와 함께 `min_cluster_tris_after: 100` — 바닥을 뺀 뒤 남은 100 삼각형 미만 조각도 지움, `stages.py:541-543`). Stray 는 11/24 부터 이쪽이다 (GLB 길로 가므로).
+    - **기본 설정의 `collision.low_h_m` 이 이미 0.05 이상이면 낮추지 않는다** (12/1 C `a50ae32`, `stages.py:510-519` `_base_low_h`, `:534-540`). 바닥이 평평하지 않다고 본 틀(`ground: scan`, 기본 0.10 — 방 `6bc1ae021f` · 복도 왕복 `922acd4755` 이 이 틀)이다. 그 두 겹 바닥은 `messages` 에 "두 겹 바닥은 이 보정으로 고치지 못함 — …", 요약에 "두 겹 바닥 N → N (고치지 못함)", `fixed` 에서 빠짐.
+      - 바닥 구멍 판도 깔 것이 있으면 그것만 한다 (판만 더하는 길, 아래 R16). 다만 다시 진단하면 두 겹 바닥이 그대로이므로, 맨 아래 "보정 뒤에도 두 겹 바닥이 남으면 `fail`" 에 걸려 `correct` 는 결국 `fail` ("… — 보정 뒤에도 남음") — `defects_after.json` 은 생김 [B 코드를 읽음 12/1: `stages.py:307-310`. C 의 확인(`C_TRACK.md` 2-16 ①, "주의")은 첫 진단 뒤 두 겹 바닥을 걸어 둔 흉내라 다시 진단에서 두 겹이 없었던 것].
+      - 두 겹 바닥뿐이면 다시 만들지 않고 **`correct` 가 `fail`** ("충돌 바닥 두 겹이 남음 — 이 설정에서는 보정으로 고칠 수 없음", `stages.py:557-560`). `defects_after.json` 은 없고 작업은 `failed` (4-3). 지금까지의 실제 촬영본에는 이 틀에서 두 겹 바닥이 걸린 것이 없었다.
+      - 평평한 바닥 틀(기본에 `low_h_m` 없음, IT2호관 3층 등)은 전과 같다.
   - 맵 폴더: 바닥 위 10 cm 안의 낮은 조각과 6 cm 안의 수평 면을 지움 (`single_floor.collision_low_h_m: 0.10`, `collision_flat_h_m: 0.06`, `stages.py:465-467`)
 - 보이는 바닥 구멍 덮기 (R9, C `be8310e`. GLB · Stray 만, `stages._patch_mask` `stages.py:397-447`, `:468-477`)
   - Nav2 지도의 빈 칸마다 바닥 + 10 cm 에서 `visual.ply` 로 아래로 쏜다. 면이 없거나 바닥보다 band(평평한 바닥 5 cm · 아니면 8 cm) 넘게 아래에서 맞은 칸을 8방향으로 이어 구멍으로 본다. 보정 전 `no_visible_floor` 결함의 원(`center_scene` · `radius_m`)에 걸친 구멍만 본다.
@@ -827,6 +835,10 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
   - **판만 더하기 (R16, C `29a05ba`):** 고칠 것이 `no_visible_floor` 하나뿐이고 GLB 길(GLB · Stray)이면, `pipeline/glb_to_usd.py --config <보정 설정> --patch-only` 로 이미 만든 USD 메쉬에 `FloorPatch` prim 만 더하고 `convert` · `nav2` 는 건너뛴 채 `diagnose` 만 다시 한다 (`stages.py:510-519`). 판은 보이는 부분이라 충돌 · Nav2 지도 · 바닥 높이가 그대로이기 때문이다. 결과 USD 는 처음부터 다시 만든 것과 prim 순서만 다르다 [C 확인]. [C 측정] 복도 왕복 촬영본 보정 단계 209 → 10 s.
   - 판을 더할 수 없는 빌드 — `build/report.json` · `build/floor_samples.npz`(보이는 바닥 정점 xy · 색, 11/26 부터 빌드가 씀) · 보정 설정의 `floor_patch.mask_file` 중 없는 것이 있음 — 면 `glb_to_usd.py` 가 종료 코드 2 로 끝나고, 전처럼 처음부터 다시 만든다.
   - `correct` 의 metrics 에 `patch_only` (참 = 판만 더함). 판만 더했으면 `messages` 에 "판만 기존 USD 에 더함 — 변환 · Nav2 지도는 다시 하지 않음 …". 판만 더한 빌드의 `build/report.json` 에는 `floor_patch.patch_only: true` · `patch_seconds`.
+  - **새로 빈 바닥 (R23, 12/1 C `b776ae8`):** 지도를 다시 만들 때는 보정 전 지도(빈 칸과, 장애물 · 미지 칸에서 0.3 m 넘게 떨어진 빈 칸)를 남겨 두고 (`stages.py:574-577`), 다시 진단할 때 결함마다 `new_free_floor` 를 가린다 (5-2). 보정이 충돌의 낮은 조각을 지우면 지도의 빈 바닥이 늘어, 전에는 장애물 곁이라 표본이 없던 자리의 결함이 "보정 뒤"에 새로 보이기 때문이다.
+    - metrics `new_free` = `{area_m2: 보정 전에 빈 칸이 아니던 보정 뒤 빈 칸의 넓이, free_before_m2, free_after_m2, defects: {type: new_free_floor 인 결함 수}}` (`stages.py:584-594`). 판만 더했으면 `null`.
+    - 그런 결함이 있으면 요약 끝에 "새로 빈 바닥 N m² 에서 새로 진단 M곳", `messages` 에 "보정 뒤 결함 가운데 M곳(…)은 보정으로 새로 빈 바닥이 된 자리에서 새로 진단된 것 — … 보정 전후 결함 수를 견줄 때 이 수는 빼고 볼 것" (보고서 "볼 것"). 결함 종류 · 판정 · 다른 수치는 그대로.
+    - [B 측정, 12/1, IT2호관 3층 `1955276448`, `42c01cb` 을 합친 엔진, 통합 기록 12/1] 보정 뒤 `floor_two_levels` 3곳 가운데 새로 진단된 두 곳 (2.68, 9.46) · (−4.03, 22.17) 에만 `new_free_floor` (`new_free_pct` 100 · 91)가 붙고, 보정 전부터 있던 (−4.12, 19.54) 에는 안 붙음. `new_free` = `{area_m2: 5.2, free_before_m2: 204.2, free_after_m2: 208.9, defects: {floor_two_levels: 2}}`. 다른 결함 · 수치 · 판정은 11/30 과 같음 (`C_TRACK.md` C17 ①). 늘어난 빈 바닥 5.2 m² 는 보정 전 지도의 **가짜 장애물**이었다 — 충돌에 남은 바닥 아래 −10 ~ −20 cm 의 조각 때문에 `sim/nav2/make_map.py` 가 그 칸의 바닥을 낮게 잡아 평평한 충돌 바닥을 장애물로 셈. 보정의 `low_h_m 0.05` 가 그 조각을 지워 사라짐 (`min_cluster_tris_after` 는 관계없음, 통합 기록 R24).
 - **`defects_after.json` 은 보정이 돌았을 때만 생긴다.** 보정 단계가 `skip` 이면 없고, 상태 응답의 `defects_after` 는 `null`.
 - 보정 뒤에도 두 겹 바닥이 남으면 `correct` 단계가 `fail` (`stages.py:269-270`). 그러면 작업 상태는 `failed` 다 (4-3).
 
