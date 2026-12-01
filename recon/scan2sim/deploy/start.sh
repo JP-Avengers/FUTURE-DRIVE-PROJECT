@@ -5,6 +5,7 @@
 #     S2S_TUNNEL=0 bash recon/scan2sim/deploy/start.sh # 이 컴퓨터에서만 (http://127.0.0.1:8000)
 #
 # - 서버가 죽으면 2초 뒤 다시 켬. 터널도 다시 켜지만 그때는 주소가 바뀜 → status.sh 로 새 주소를 볼 것.
+#   터널은 cloudflared 가 죽었을 때뿐 아니라 Cloudflare 쪽에서 터널이 없어졌을 때(로그에 Tunnel not found)도 다시 켬.
 # - 접속 코드는 처음 켤 때 6자리로 만들어 ~/scan2sim_run/code 에 두고 계속 씀. 직접 정하려면 S2S_CODE=<코드>.
 # - ~/scan2sim_samples 폴더가 있으면 그 안의 .zip · .glb 가 화면의 예시 파일이 됨(S2S_SAMPLES). 그 밖의 값은 common.sh.
 #   링크를 아는 누구나 파일을 올려 이 컴퓨터에서 처리를 돌릴 수 있으므로 터널을 켤 때는 코드를 끄지 않음.
@@ -70,13 +71,27 @@ if [ "$S2S_TUNNEL" != "0" ]; then
     setsid nohup bash -c '
         while :; do
             echo "[$(date "+%F %T")] 터널 켬"
-            "$0" tunnel --no-autoupdate --url "http://127.0.0.1:$1"
-            echo "[$(date "+%F %T")] 터널이 꺼짐 (종료 코드 $?) — 5초 뒤 다시 켬 (주소가 바뀜)"
+            N=$(wc -l <"$2")
+            "$0" tunnel --no-autoupdate --url "http://127.0.0.1:$1" &
+            CP=$!
+            # Cloudflare 쪽에서 터널이 없어지면 cloudflared 는 죽지 않고 "Tunnel not found" 만 되풀이함(11.30, 19시간) — 이번 실행에서 세 번 넘게 나오면 끝내고 다시 켬
+            ( while sleep "$3"; do
+                  kill -0 $CP 2>/dev/null || exit 0
+                  if [ "$(tail -n +$((N + 1)) "$2" | grep -c "Tunnel not found")" -ge 3 ]; then
+                      echo "[$(date "+%F %T")] Cloudflare 쪽에서 터널이 없어짐 (Tunnel not found) — cloudflared 를 끝내고 다시 켬"
+                      kill -TERM $CP 2>/dev/null; sleep 5; kill -KILL $CP 2>/dev/null; exit 0
+                  fi
+              done ) &
+            WP=$!
+            wait $CP
+            RC=$?
+            kill $WP 2>/dev/null
+            echo "[$(date "+%F %T")] 터널이 꺼짐 (종료 코드 $RC) — 5초 뒤 다시 켬 (주소가 바뀜)"
             sleep 5
-        done' "$CLOUDFLARED" "$S2S_PORT" >>"$S2S_RUN/tunnel.log" 2>&1 </dev/null &
+        done' "$CLOUDFLARED" "$S2S_PORT" "$S2S_RUN/tunnel.log" "${S2S_TUNNEL_WATCH_S:-30}" >>"$S2S_RUN/tunnel.log" 2>&1 </dev/null &
     echo $! >"$S2S_RUN/tunnel.pid"
     for _ in $(seq 60); do [ -n "$(tunnel_url)" ] && break; sleep 0.5; done
     [ -n "$(tunnel_url)" ] || { tail -20 "$S2S_RUN/tunnel.log" >&2; say "터널 주소가 30초 안에 나오지 않음 (위 로그). 서버는 켜져 있음 — 잠시 뒤 status.sh 로 다시 볼 것"; }
 fi
 
-bash "$DEPLOY_DIR/status.sh"
+S2S_TUNNEL_TRIES=5 bash "$DEPLOY_DIR/status.sh"                # 방금 나온 주소는 열리기까지 몇 초 걸려 몇 번 해 봄
