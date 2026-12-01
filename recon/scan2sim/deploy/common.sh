@@ -40,5 +40,27 @@ alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
 # 작업 폴더가 있는 디스크의 여유 (GB, 내림)
 free_gb() { echo $(( $(df -Pk "$S2S_JOBS" | awk 'NR==2 {print $4}') / 1048576 )); }
 
-# 터널 로그에서 가장 최근 주소
-tunnel_url() { grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$S2S_RUN/tunnel.log" 2>/dev/null | tail -1; }
+# 터널 로그에서 지금 터널의 주소 — 마지막으로 "터널 켬" 한 뒤에 나온 것만 (다시 켜진 뒤 새 주소가 나오기 전에 예전 주소를 보여 주지 않게)
+tunnel_url() {
+    awk '/터널 켬/ { u = "" }
+         match($0, /https:\/\/[a-z0-9-]+\.trycloudflare\.com/) { s = substr($0, RSTART, RLENGTH); if (s != "https://api.trycloudflare.com") u = s }
+         END { if (u != "") print u }' "$S2S_RUN/tunnel.log" 2>/dev/null
+}
+
+# 터널 주소가 실제로 열리는가 — 이 컴퓨터에서 그 주소로 첫 화면을 받아 봄 (cloudflared 가 살아 있어도 Cloudflare 쪽에서 터널이 없어질 수 있음, 11.30)
+# $1 주소 · $2 몇 번까지 해 볼지(3초 간격 — 방금 켠 주소는 이름이 퍼지는 데 몇 초 걸림)
+tunnel_open() {
+    "$PY" - "$1" "${2:-1}" <<'EOF' 2>/dev/null
+import sys, time, urllib.request
+for i in range(int(sys.argv[2])):
+    try:
+        r = urllib.request.Request(sys.argv[1] + "/", headers={"User-Agent": "scan2sim-check"})      # 기본 값(Python-urllib)은 Cloudflare 가 막을 수 있음
+        if urllib.request.urlopen(r, timeout=8).status == 200:
+            sys.exit(0)
+    except Exception:
+        pass
+    if i + 1 < int(sys.argv[2]):
+        time.sleep(3)
+sys.exit(1)
+EOF
+}

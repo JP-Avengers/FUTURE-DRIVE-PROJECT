@@ -4,6 +4,7 @@
 #     bash recon/scan2sim/deploy/status.sh
 #     S2S_QR=0 bash recon/scan2sim/deploy/status.sh     # QR 없이
 #
+# 터널은 프로세스가 살아 있는지뿐 아니라 그 주소로 첫 화면이 실제로 열리는지도 봄(이 컴퓨터에서 요청 한 번, 최대 8초).
 # 링크와 QR 에는 접속 코드가 들어 있음(…/?code=<코드>) — 공개 자료 · 저장소에 남기지 말 것. QR 그림은 ~/scan2sim_run/qr.png 에도 남김.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -31,7 +32,14 @@ fi
 
 if alive "$S2S_RUN/tunnel.pid"; then
     U="$(tunnel_url)"
-    say "터널   켜짐   ${U:-주소가 아직 안 나옴 — $S2S_RUN/tunnel.log}"
+    if [ -z "$U" ]; then
+        say "터널   켜짐 · 주소가 아직 안 나옴 (다시 켜지는 중일 수 있음 — $S2S_RUN/tunnel.log)"
+    elif tunnel_open "$U" "${S2S_TUNNEL_TRIES:-1}"; then
+        say "터널   켜짐 · 주소가 열림   $U"
+    else
+        say "터널   켜짐 · **주소가 열리지 않음**   $U"
+        say "       방금 켰으면 10초쯤 뒤 다시 볼 것. 계속 이러면 밖에서도 안 열림 — tail $S2S_RUN/tunnel.log 를 보고 stop.sh → start.sh (주소가 바뀜)"
+    fi
 else
     say "터널   꺼짐"
 fi
