@@ -507,9 +507,21 @@ def _patch_mask(ctx, defects, top=0.10, max_m2=4.0, low_share=0.1, ring_share=0.
     return mask, sorted(out, key=lambda g: -g["area_m2"])
 
 
+def _base_low_h(cfg_path):
+    """빌드 설정(base 를 물려받은 것)의 collision.low_h_m — 충돌에서 이미 지우고 있는 바닥 위 높이 (m). 없거나 못 읽으면 None."""
+    try:
+        sys.path.insert(0, PIPE)
+        import config as pipe_config
+        v = (pipe_config.load(cfg_path).get("collision") or {}).get("low_h_m")
+        return float(v) if v is not None else None
+    except (SystemExit, Exception):
+        return None
+
+
 def s_correct(ctx):
     """보정 (논문 3.2 의 1차 보정과 같은 생각): 진단에 걸린 항목만 고쳐 다시 만들고 다시 진단한다.
     두 겹 바닥 → 충돌 메쉬에서 바닥 위 5 cm 아래의 것을 지움 (바닥 한 장과 그보다 5 cm 넘게 솟은 형상만 남김).
+      기본 설정이 이미 5 cm 넘게 지우고 있으면(굴곡 있는 바닥 틀은 10 cm) 낮추지 않음 — 그 두 겹 바닥은 이 보정으로 못 고치는 것으로 알림.
     보이는 바닥 없음 (GLB · 아이폰 원본) → 그 구멍을 둘레 바닥 색의 판(FloorPatch)으로 덮음. 충돌은 그대로 (통합 기록 R9)."""
     needs = ctx.get("needs") or {}
     if not needs:
@@ -518,8 +530,15 @@ def s_correct(ctx):
     cfg2 = os.path.join(os.path.dirname(ctx["config"]), "auto_config_corrected.yaml")
     glb = ctx["kind"] == "glb"
     lines = [f"# scan2sim 보정: 진단에 걸린 항목({', '.join(needs)})을 고친 설정", f"base: {os.path.basename(ctx['config'])}"]
-    how, patch = [], None
-    if needs.get("double_floor") and glb:
+    how, patch, stuck = [], None, False
+    base_low = _base_low_h(ctx["config"]) if needs.get("double_floor") and glb else None
+    if needs.get("double_floor") and glb and base_low is not None and base_low >= 0.05:
+        # 굴곡 있는 바닥 틀(detect.config_glb 의 ground: scan)은 기본이 low_h_m 0.10 — 여기에 0.05 를 쓰면 문턱을 낮춰 낮은 조각이 오히려 더 남음 (12/1 코드를 읽다 봄).
+        # 낮추지 않고, 이 보정으로는 못 고친다고 알림. 다른 보정(바닥 구멍 판)은 그대로 함
+        stuck = True
+        how.append(f"두 겹 바닥은 이 보정으로 고치지 못함 — 기본 설정이 이미 충돌에서 바닥 위 {base_low * 100:.0f} cm 아래를 지우고 있어, 남은 겹침은 그보다 높은 자리임 "
+                   "(문턱을 5 cm 로 낮추면 낮은 조각이 더 남으므로 낮추지 않음)")
+    elif needs.get("double_floor") and glb:
         lines += ["collision:", "  low_h_m: 0.05", "  min_cluster_tris_after: 100", ""]
         how.append("충돌 메쉬에서 바닥 위 5 cm 아래의 것을 지움 (보이는 메쉬는 그대로)")
     elif needs.get("double_floor"):                             # 맵 폴더 · 아이폰 원본: 바닥 한 장은 이미 깔려 있고, 걸리는 것은 그 위에 남은 낮은 조각 (틀의 기본 5 cm · 3 cm 를 넘긴 것)
@@ -536,11 +555,13 @@ def s_correct(ctx):
             how.append(f"보이는 바닥 구멍 {sum(g['patched'] for g in regions)}곳 ({patch['area_m2']} m²)을 둘레 바닥 색의 판(FloorPatch, 바닥 0.5 cm 아래)으로 덮음 — 찍힌 바닥이 아님. 충돌 · Nav2 지도는 그대로")
         how += [f"덮지 않은 구멍 ({g['center'][0]}, {g['center'][1]}) {g['area_m2']} m² — {g['reason']}" for g in regions if not g["patched"]]
     if len(lines) == 2:
+        if stuck:                                               # 두 겹 바닥이 그대로 남음 — 보정 뒤에도 남은 것과 같게 실패로 (물리 엔진이 멈출 수 있음)
+            return Result(FAIL, "충돌 바닥 두 겹이 남음 — 이 설정에서는 보정으로 고칠 수 없음", metrics=dict(floor_patch=patch), messages=how)
         return Result(SKIP, "고칠 수 있는 자리가 없어 보정하지 않음", metrics=dict(floor_patch=patch), messages=how)
     open(cfg2, "w", encoding="utf-8", newline=chr(10)).write(chr(10).join(lines))
     ctx["config"], ctx["corrected"], ctx["resume"] = cfg2, True, False   # 보정은 반드시 다시 만듦 (--resume 이어도)
     steps = (("convert", s_convert), ("nav2", s_nav2))
-    if set(needs) == {"no_visible_floor"} and glb:
+    if {k for k in needs if not (stuck and k == "double_floor")} == {"no_visible_floor"} and glb:
         # 판만 더함: 판은 보이는 부분이라 충돌 · Nav2 지도 · 바닥 높이가 그대로 — 변환 · 지도를 처음부터 다시 하지 않음 (통합 기록 R16, 복도 왕복 촬영본의 보정 단계 209초 → 10초, 결과 USD 는 prim 순서만 다름).
         # 판을 더할 수 없는 빌드(floor_samples.npz 가 없는 예전 빌드 등)면 종료 코드 2 → 전과 같이 처음부터
         rc = _call([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2, "--patch-only"], ctx.path("log.txt"))
@@ -577,12 +598,12 @@ def s_correct(ctx):
                        f"충돌의 낮은 조각을 지워 빈 바닥이 {new_free['free_before_m2']} → {new_free['free_after_m2']} m² 로 늘었고(새 빈 칸 {new_free['area_m2']} m²), "
                        "그 자리는 보정 전에 장애물 곁이라 진단 범위 밖이었음. 보정이 만든 결함이 아님 — 보정 전후 결함 수를 견줄 때 이 수는 빼고 볼 것")
     ctx["diagnose_before"], ctx["diagnose_after"] = before, after
-    S = [f"두 겹 바닥 {before.get('floor_double')} → {after.get('floor_double')} · 바닥 한 겹 {before.get('floor_single_pct')} → {after.get('floor_single_pct')}%"] if needs.get("double_floor") else []
+    S = [f"두 겹 바닥 {before.get('floor_double')} → {after.get('floor_double')}{' (고치지 못함)' if stuck else ''} · 바닥 한 겹 {before.get('floor_single_pct')} → {after.get('floor_single_pct')}%"] if needs.get("double_floor") else []
     if patch:
         S.append(f"보이는 바닥 없음 {before['defects'].get('no_visible_floor', 0)} → {after['defects'].get('no_visible_floor', 0)}곳 (판 {patch['area_m2']} m²)")
     if new_free and new_free["defects"]:
         S.append(f"새로 빈 바닥 {new_free['area_m2']} m² 에서 새로 진단 {sum(new_free['defects'].values())}곳")
-    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if k != "no_visible_floor" or (patch and patch["cells"])], before=before, after=after, floor_patch=patch, patch_only=not steps,
+    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if not (stuck and k == "double_floor") and (k != "no_visible_floor" or (patch and patch["cells"]))], before=before, after=after, floor_patch=patch, patch_only=not steps,
                                                     new_free=new_free),
                  messages=how + r.messages)
     ctx["floor_patch"] = patch
