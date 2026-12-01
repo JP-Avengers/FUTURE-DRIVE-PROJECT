@@ -30,7 +30,7 @@
 | R22 | D · C | **D 의 깊이 설정 제안(11/26)에 대한 답 — 팀 엔진은 그대로.** D 의 책상 윗면 13 → 33 m² 는 D 변환기(`sim/stray_to_tum.py`) 기본값인 신뢰도 2 만에서 신뢰도 1 을 넣은 효과로 설명되고, 엔진의 hf 가 이미 가짐. 신뢰도 1 을 바닥까지 쓰면 바닥 두 겹이 돌아옴 · 칸 1.5 cm 는 2배 비용에 이득 없음 · 깊이 경계 거르기는 엔진에서 빈 바닥을 가름 (아래 11/26 "D 의 깊이 설정 제안 검토"). D 에게: 책상 윗면을 어떻게 쟀는지, `stray_to_tum.py` 를 계속 쓴다면 신뢰도 1 은 바닥보다 높은 곳에서만. C 에게: 충돌 삼각형 15만(`detect.config_glb`)은 선택 사항 — 충실도 조금 오르고 비용 거의 없음 | 11/26 B 측정(융복 2층, 변형 8개 · 엔진 5번) | 닫음 11/26 — D 동의(엔진 그대로 · `stray_to_tum.py` 는 신뢰도 1 을 바닥 위에서만, 수정분은 안 넘김). C 가 충돌 15만을 넣음 `ecaae53`. D 의 책상 윗면 정의는 아래 11/26 "C · D 답" |
 | R23 | C | **보정 뒤에 결함이 늘어 보임** (IT2호관 3층 `1955276448`, 11/30): 보정이 충돌의 바닥 위 5 cm 아래를 지워(`low_h_m 0.05`) 빈 바닥이 204.2 → 208.9 m² 로 늘면, 그 새 빈 바닥에 있던 두 높이 바닥이 진단에 들어와 `floor_two_levels` 가 보정 전 1곳 → 보정 뒤 3곳이 됨. 보정이 만든 것이 아니라 전에는 장애물로 빠져 있던 자리. 화면 · 보고서에서는 "보정 뒤"가 나빠진 것처럼 보임. 제안(C 가 고를 것): 보정 뒤 결함 중 보정으로 새로 빈 바닥이 된 자리의 것에 그렇다고 적기(문구 · 필드), 또는 보정 전 진단의 두 높이 표본을 보정 뒤 빈 바닥 기준으로도 세어 함께 보이기 | 11/30 B [실측] — 보정 전 설정으로 USD 를 다시 만들어 지도를 견줌(아래 11/30 저녁) | 고침 `b776ae8`(C) — 첫째 제안(`new_free_floor` · `new_free_pct` · 보정 단계 `new_free`). B 확인 12/1(C17 ①): 새 두 곳에만 붙음 · `new_free.area_m2` 5.2. 늘던 빈 바닥은 보정 전 지도의 가짜 장애물이었음 → R24 (아래 12/1) |
 | R24 | C | **평평한 바닥 틀의 충돌에 바닥 아래로 꺼진 조각이 남아 Nav2 지도에 가짜 장애물이 생김** (IT2호관 3층, 12/1 B [실측]): 기본은 바닥 ±5 cm 안의 수평 면만 빼서(`floor_band_m 0.05`) 바닥 아래 −10 ~ −20 cm 의 위를 보는 조각이 남는다. `sim/nav2/make_map.py` 는 0.5 m 칸마다 위를 보는 면의 가장 낮은 높이를 바닥으로 잡으므로 그 칸의 바닥이 내려가고, z=0 의 평평한 충돌 바닥이 "12 cm 넘는 장애물"이 됨 — IT2 보정 전 5.2 m² (보정의 `low_h_m 0.05` 가 그 조각을 지워 사라짐). 두 겹 바닥이 없어 보정하지 않는 평평한 바닥 촬영본에서는 그대로 남고, 걸어간 길 판정도 이 지도를 씀. 제안: 평평한 바닥 틀의 충돌에서 바닥보다 `floor_band_m` 넘게 아래인 삼각형도 빼기(평평한 충돌 바닥 아래라 로봇에 닿지 않음). 동결(12/3) 전에 넣을지는 C 가 정함. **12/1 밤 두 번째 확인: 복지관 3층 보정 전 지도도 가짜 장애물 5.14 m² (2.1%, 칸 바닥 최저 −0.46 m)** — 평평한 바닥 틀 둘 다 약 2% | 12/1 B — 보정 설정을 하나씩 켠 빌드 · 지도 견줌(아래 12/1 · 12/1 밤) | 열림 |
-| R25 | C | **강의실 교단(21 cm 턱)이 충돌 · Nav2 지도에서 경사로가 됨** (복지관 4층 `b7a7f57120`, 12/1 B [실측]): 교단 때문에 "바닥 평평하지 않음" → 굴곡 바닥 틀(`ground: scan`, 0.5 m 칸 바닥 높이 지도) → 턱이 약 2 m 경사로(0 → 21 cm)가 되고 지도에서 교단이 빈 칸 — 시뮬에서 로봇이 실제로는 못 오르는 교단에 올라감. 진단은 `low_bump` 주의뿐. 평평한 바닥 틀로 다시 만들면 턱이 남고 교단이 장애물(빈 바닥 94.0 → 82.2 m²). 발표 강의실에 교단이 있으면 같음 [추정]. 고르는 방법은 C: 바닥 높이 지도에서 0.5 m 안에 10 cm 넘게 뛰는 곳을 턱으로 보고 잇지 않기, 또는 높이 퍼짐의 원인이 평평한 단 하나면 평평한 바닥 틀로 | 12/1 밤 B — 광선으로 보이는 면 · 충돌 면 · 지도 견줌, 평평한 바닥 틀로 다시 빌드(아래 12/1 밤). **12/1 밤 E 전언: 발표 강의실(4층)에도 교단이 있음 → 시연 장소에 그대로 닿음. 동결(12/3) 전에 고치기를 권함** | 열림 — 급함 |
+| R25 | C | **강의실 교단(21 cm 턱)이 충돌 · Nav2 지도에서 경사로가 됨** (복지관 4층 `b7a7f57120`, 12/1 B [실측]): 교단 때문에 "바닥 평평하지 않음" → 굴곡 바닥 틀(`ground: scan`, 0.5 m 칸 바닥 높이 지도) → 턱이 약 2 m 경사로(0 → 21 cm)가 되고 지도에서 교단이 빈 칸 — 시뮬에서 로봇이 실제로는 못 오르는 교단에 올라감. 진단은 `low_bump` 주의뿐. 평평한 바닥 틀로 다시 만들면 턱이 남고 교단이 장애물(빈 바닥 94.0 → 82.2 m²). 발표 강의실에 교단이 있으면 같음 [추정]. 고르는 방법은 C: 바닥 높이 지도에서 0.5 m 안에 10 cm 넘게 뛰는 곳을 턱으로 보고 잇지 않기, 또는 높이 퍼짐의 원인이 평평한 단 하나면 평평한 바닥 틀로 | 12/1 밤 B — 광선으로 보이는 면 · 충돌 면 · 지도 견줌, 평평한 바닥 틀로 다시 빌드(아래 12/1 밤). **12/1 밤 E 전언: 발표 강의실(4층)에도 교단이 있음 → 시연 장소에 그대로 닿음. 동결(12/3) 전에 고치기를 권함**. **12/1 밤 B 시험(②b, 복사본 엔진 — 패치는 아래 "R25 ② 시험"):** 단 하나 때문이면 평평한 틀 + `low_h_m 0.10` → 4층 판정 주의 · 두 겹 0 · 교단은 21 cm 턱 · 지도 장애물, 다른 네 건은 판단 그대로, `TESTS_OK`. C 가 넣을지 고를 것 | 열림 — 급함 |
 
 ### R9 제안 — 보이는 바닥 구멍을 보정 단계에서 덮기
 
@@ -795,3 +795,195 @@ D 가 강의실 촬영본(융복 2층 `6bc1ae021f`)에서 변환 설정을 바�
   - 높이 퍼짐의 원인이 평평한 단 하나(교단)이면 평평한 바닥 틀로 두기.
 
 - 결과는 B 노트북 작업 폴더에 있다(저장소 밖).
+
+### R25 ② 시험 — 단이면 평평한 바닥 틀로 (B, 복사본 엔진, 12/1 밤)
+
+- **무엇을 했나:**
+  - 사용자 지시로 R25 의 둘째 방법("높이 퍼짐의 원인이 평평한 단 하나면 평평한 바닥 틀로 두기")을 **복사본 엔진**(`b/yunseong` `f7af08e` 의 작업 사본)에 넣어 쟀다.
+  - 팀 코드는 바꾸지 않았다. 넣을지 · 어떻게 넣을지는 C 가 고른다. 패치는 이 절 맨 아래에 있다.
+- **네 번 고쳤다:**
+  1. 단을 빼고 퍼짐을 다시 재어 12 cm 미만이면 평평으로 봤다.
+     - 4층도 못 잡았다. 의자 앉는 면(0.4~0.5 m)이 퍼짐에 남는다.
+  2. "턱이 뚜렷함"과 "단을 빼면 바닥의 90% 이상이 한 높이"로 바꿨다. 4층을 단으로 잡았다.
+     - 그런데 평평한 틀(바닥 ±5 cm 만 뺌)로 엔진을 돌리니 충돌 바닥 두 겹이 45곳 생겼다. 4층은 높이가 5 cm 틀어져 바닥이 두 겹으로 찍혔다.
+     - 보정 뒤에도 3곳이 남아 보정 단계가 실패했고, **판정이 "쓸 수 없음"** 이 됐다.
+  3. **②b:** 단을 받아들이면 평평한 틀에 `low_h_m 0.10` + `min_cluster_tris_after 100` 을 더한다(굴곡 틀과 같은 문턱).
+     - 같은 판에서 다른 관점의 검토 에이전트 지적을 반영했다:
+       - 선택이 비면 입력 단계가 멈추던 것을 막음
+       - 높이가 낮게 치우치던 것(0.19 → 0.215 m)을 고침
+       - 높이 틀어짐으로 한 겹 더 찍힌 바닥을 단으로 보던 것을 막음 — 단 아래에 바닥이 보이는 칸이 20% 이하여야 함
+       - 의자 면이 단보다 넓은 방 — 높이 후보를 3개까지 봄
+  4. 단 아래 바닥을 셀 때 가장자리 한 칸을 뺐다. 단 가장자리 칸에는 옆 바닥이 같이 들어가기 때문이다(4층 15.2 → 7.2%).
+- **판단 결과** [실측, `profile_glb` 를 다섯 건의 형상 메쉬에 직접]:
+
+| 촬영본 | 퍼짐 | 지금 엔진 | 복사본 | 단 후보 (높이 · 넓이 · 단 아래 바닥 · 사이 면 · 단 뺀 한 높이) |
+|---|---|---|---|---|
+| IT2호관 3층 | 0.046 | 평평 | 평평 | 퍼짐 작아 안 봄 |
+| 복지관 3층 | 0.088 | 평평 | 평평 | 퍼짐 작아 안 봄 |
+| **복지관 4층** | 0.301 | 굴곡 | **평평 + 단** | 0.215 m · 13.6 m² · 7.2% · 4.4% · 93.0% → 받아들임 |
+| 융복 2층 | 0.147 | 굴곡 | 굴곡 | 덩어리 없음 |
+| 인문대 2층 | 0.151 | 굴곡 | 굴곡 | 0.168 m · 36.4 m² · 0% · **144%** · **63.7%** → 거부 (높이 틀어짐) |
+
+- **4층을 처음부터** [실측, B 노트북]:
+
+| | 지금 엔진 (굴곡 틀) | 복사본 ②b (평평 + 단) |
+|---|---|---|
+| 처리 · 판정 | 84 s · 주의 | 78 s · 주의 |
+| 교단 (x ≈ −8.9) | 충돌은 2 m 경사로 · 지도 빈 칸 | **충돌 21 cm 턱 · 지도 장애물** (y −2 · −1 · 0 에서 같음) |
+| 충돌 바닥 두 겹 | 0 | 0 |
+| 결함 | `low_bump` 6 · `path_blocked` 1 · `floor_two_levels` 1 · `no_visible_floor` 1 | `low_bump` 7 · `path_blocked` 1 · `floor_two_levels` 1 |
+| 보정 | 판만 더함 (1.18 m²) | 걸린 것이 없어 안 함 |
+| 빈 바닥 · 제자리 회전 | 94.0 · 10.3 m² | 83.1 · 8.4 m² (교단이 빠짐) |
+| 가짜 장애물 (R24) | — | 0 |
+| 출발 | (−7.54, 0.98) | (−7.49, 0.83) |
+
+- **검토 에이전트의 가상 사례** [실측]:
+  - 높이 틀어짐으로 한 겹 더 찍힌 5 m² 바닥을 높이 0.09~0.30 m · 흔들림 1~3 cm 로 바꿔 가며 넣었다.
+    - 받아들인 것: 3판 이후 0건(2판은 0.12 m 이상을 모두 받아들였다).
+  - 15 cm 미만 단, 0.75 m 보다 얕은 단은 못 잡는다. 이때는 지금처럼 굴곡 틀로 간다.
+- **남는 것 · 볼 것:**
+  - `low_bump` 자리가 바뀐다.
+    - 지금은 교단 가장자리 2곳에 붙는다.
+    - ②b 에서는 주 바닥 4곳에 붙는다. 보이는 바닥이 평평한 충돌 바닥보다 3~12 cm 높은 자리로, 높이가 5 cm 틀어져 찍힌 겹이다.
+    - 시뮬에서는 바퀴가 보이는 바닥에 몇 cm 잠겨 보일 수 있다 [추정]. 판정은 그대로다.
+  - `low_h_m 0.10` 이라 10 cm 보다 낮은 실제 물체(전선 · 문턱)는 충돌에 없다. 굴곡 틀과 같다.
+  - 검토 에이전트의 두 번째 검토(고친 판)에서 새 버그는 없었다. 남은 위험 두 가지:
+    - `low_h_m` 은 바닥 위 10 cm 아래 삼각형을 **방향과 상관없이** 지운다(`pipeline/glb_to_usd.py` `scan_floor |= cen z < low_h_m`).
+      - 그래서 교단 앞면의 아래 10 cm, 벽 · 문 · 가구 다리의 아래 10 cm 도 충돌에서 빠진다. 범퍼나 라이다가 10 cm 아래인 로봇은 그 틈을 볼 수 있다.
+      - 굴곡 틀은 지금도 그렇고, 평평한 실내 빌드에는 새로 생기는 것이다.
+      - 고칠 거리(C): 10 cm 아래에서는 위를 보는 면만 지우기.
+    - 높이 틀어짐으로 **한 번만** 찍혀 아래 바닥이 없고, 12~30 cm 로 뚜렷하게 어긋난 구역은 아직 단으로 볼 수 있다(가상 5 m² · 15 cm 에서 받아들임).
+      - 다섯 건에는 없었다.
+      - 다음에 더할 가림: 단 가장자리를 따라 0 ~ 단 높이로 선 면(세운 면)이 있는지.
+  - 실제 단으로 확인한 것은 4층 한 건뿐이다. **발표 강의실 촬영본으로 다시 확인해야 한다.**
+  - C 가 넣으면 B 가 다섯 건 + 발표 강의실로 다시 돌린다. `CONTRACT.md` 3-5 의 `input` 수치에 `floor_platform` 을 더한다.
+- **패치** (복사본 `detect.py` · `stages.py`, `tests/run.sh` 전체 `TESTS_OK` 209 s):
+
+```diff
+diff --git a/recon/scan2sim/detect.py b/recon/scan2sim/detect.py
+index de6e3f0..12fa737 100644
+--- a/recon/scan2sim/detect.py
++++ b/recon/scan2sim/detect.py
+@@ -34,6 +34,74 @@ def safe_name(path):
+     return ("m_" + s if s[0].isdigit() else s).lower()
+ 
+ 
++def _platform(cen, area, up, lo, c, z_lo=0.15, z_hi=0.6, band=0.04, min_m2=2.0, gap_lo=0.10, max_gap=0.2, min_rest=0.9, max_under=0.2, tries=3):
++    """바닥 위 z_lo ~ z_hi 에 넓고 평평한 한 높이의 단(교단 등)이 있고, 높이 퍼짐이 그 단 하나 때문인지 (통합 기록 R25 ②, B 12/1 시험).
++    ① 위 향한 면 넓이를 1 cm 칸으로 쌓아 ±band 창의 합이 큰 높이부터 tries 개까지 차례로 본다 (의자 앉는 면이 단보다 넓은 방).
++       높이는 그 창 안 면들의 넓이 가중 평균으로 다시 잡음.
++    ② 그 높이(±band)의 면이 덮은 c 칸을 3×3 칸(0.75 m)으로 열기(opening) — 의자 앉는 면 · 책상처럼 좁은 것은 지워짐 — 한 뒤 min_m2 이상인 덩어리만 단.
++    ③ 단 아래 바닥이 안 보임: 단 칸(가장자리 한 칸 뺌) 가운데 바닥 높이(±5 cm) 면도 있는 칸이 max_under 이하. 촬영 중 높이가 틀어져 바닥이 한 겹 더 찍힌 것은 아래에 바닥이 겹쳐 보여 걸림.
++    ④ 턱이 뚜렷함: 바닥과 단 사이(gap_lo ~ 단 − band)의 위 향한 면이 단 넓이의 max_gap 이하 (인문대 2층처럼 6 ~ 15 cm 에 넓게 퍼진 것은 걸림).
++    ⑤ 단을 빼면 바닥 근처(±35 cm) 위 향한 면의 min_rest 이상이 한 높이(±7 cm). 남은 7 ~ 10 cm 겹은 평평한 틀의 low_h_m 0.10 이 충돌에서 지움 (config_glb).
++    → 받아들인 단 dict, 없으면 처음 찾은 덩어리의 dict(accepted False) 또는 None"""
++    from scipy import ndimage
++    z = cen[:, 2]
++    low = up & (z > -0.6) & (z < 0.6)
++    cand = low & (z >= z_lo - 0.005) & (z < z_hi + 0.005)
++    if not cand.any():
++        return None
++    edges = np.arange(z_lo, z_hi + 1e-9, 0.01)
++    h, _ = np.histogram(z[cand], bins=np.r_[edges - 0.005, edges[-1] + 0.005], weights=area[cand])
++    k = int(round(band / 0.01))
++    win = np.convolve(h, np.ones(2 * k + 1), mode="same")
++    fl = up & (np.abs(z) < 0.05)
++    fij = np.floor((cen[fl, :2] - lo) / c).astype(int)
++    near_all = up & (np.abs(z) < 0.35)
++    first, tried = None, []
++    for i in np.argsort(-win, kind="stable"):
++        if len(tried) >= tries or win[i] <= 0:
++            break
++        z0 = float(edges[i])
++        if any(abs(z0 - t) <= 2 * band for t in tried):
++            continue
++        tried.append(z0)
++        w0 = low & (np.abs(z - z0) <= band)
++        if not w0.any():
++            continue
++        zp = float(np.average(z[w0], weights=area[w0]))
++        sel = low & (np.abs(z - zp) <= band)
++        if not sel.any():
++            continue
++        ij = np.floor((cen[sel, :2] - lo) / c).astype(int)
++        g = np.zeros(ij.max(0) + 1, bool)
++        g[ij[:, 0], ij[:, 1]] = True
++        lab, n = ndimage.label(ndimage.binary_opening(g, structure=np.ones((3, 3), bool)))
++        if not n:
++            continue
++        keep = np.flatnonzero(np.bincount(lab.ravel())[1:] * c * c >= min_m2) + 1
++        if not len(keep):
++            continue
++        ok = np.isin(lab, keep)
++        pm = np.zeros(len(cen), bool)
++        pm[np.flatnonzero(sel)[ok[ij[:, 0], ij[:, 1]]]] = True
++        pa = float(area[pm].sum())
++        inside = (fij[:, 0] < g.shape[0]) & (fij[:, 1] < g.shape[1])
++        fg = np.zeros(g.shape, bool)
++        fg[fij[inside, 0], fij[inside, 1]] = True
++        core = ndimage.binary_erosion(ok)                       # 가장자리 한 칸은 빼고 셈 — 단 가장자리 칸에는 바로 옆 바닥이 같이 들어감
++        core = core if core.any() else ok
++        under = float((core & fg).sum() / max(core.sum(), 1))
++        gap = float(area[low & (z > gap_lo) & (z < zp - band)].sum())
++        near = near_all & ~pm
++        rest = float(area[near & (np.abs(z) < 0.07)].sum() / max(area[near].sum(), 1e-9))
++        out = dict(height_m=round(zp, 3), area_m2=round(float(ok.sum()) * c * c, 1), pieces=int(len(keep)), under_floor_pct=round(100 * under, 1),
++                   gap_pct=round(100 * gap / max(pa, 1e-9), 1), rest_main_pct=round(100 * rest, 1))
++        out["accepted"] = bool(under <= max_under and gap <= max_gap * pa and rest >= min_rest)
++        if out["accepted"]:
++            return out
++        first = first or out
++    return first
++
++
+ def profile_glb(path, up="y"):
+     """GLB(또는 형상 메쉬 ply)를 읽어 장면 형태를 잰다 (수평을 맞춘 뒤): 범위 · 바닥 기울기와 평평함 · 천장 덮음. up = 파일에서 위쪽 축. → dict"""
+     import sys
+@@ -65,6 +133,9 @@ def profile_glb(path, up="y"):
+     o = np.argsort(z)
+     cw = np.cumsum(zw[o]) / zw.sum()
+     spread = float(z[o][np.searchsorted(cw, 0.95)] - z[o][np.searchsorted(cw, 0.05)])
++    # 퍼짐이 단(교단 등) 하나 때문이면 평평한 틀로 둔다 — 굴곡 바닥 틀은 0.5 m 칸 바닥 높이 지도를 이어 21 cm 턱을 2 m 경사로로 만들고
++    # 지도에서 단이 빈 칸이 됨 (통합 기록 R25, 복지관 4층). 평평한 틀이면 단은 형상 그대로 충돌에 남아 장애물
++    plat = _platform(cen, area, up, lo, c) if spread >= 0.12 else None
+     # 가장 넓은 바닥 층(±7 cm)이 바닥 근처(±35 cm) 위 향한 면에서 차지하는 비율 — 왜 평평하지 않은지 가리는 데 씀.
+     # 경사 · 굴곡이면 낮고, 평평한 바닥의 일부가 다른 높이로 찍힌 것(촬영 중 자세가 위아래로 틀어짐 — 방 촬영본 11.24: 퍼짐 0.217 m, 비율 84%)이면 높음.
+     # 어느 쪽이든 충돌 바닥은 스캔 바닥 높이를 따라 깖: 평평한 한 장으로 깔면 5~12 cm 높게 찍힌 구역이 장애물로 남아 빈 바닥이 61 → 38 m² 로 줄었음
+@@ -72,7 +143,7 @@ def profile_glb(path, up="y"):
+     share = float(area[up & (np.abs(cen[:, 2]) < 0.07)].sum() / max(area[near].sum(), 1e-9))
+     ext = np.ptp(v, axis=0)
+     return dict(parts=len(parts), textured=sum(p[2] is not None for p in parts), triangles=int(len(t)), extent_m=np.round(ext, 2).tolist(),
+-                floor_tilt_deg=st["floor_tilt_deg"], floor_area_m2=round(fa, 1), floor_spread_m=round(spread, 3), floor_main_share_pct=round(100 * share, 1), floor_flat=bool(spread < 0.12),
++                floor_tilt_deg=st["floor_tilt_deg"], floor_area_m2=round(fa, 1), floor_spread_m=round(spread, 3), floor_main_share_pct=round(100 * share, 1), floor_flat=bool(spread < 0.12 or (plat or {}).get("accepted", False)), floor_platform=plat,
+                 ceiling_area_m2=round(ca, 1), ceiling_over_floor_pct=round(100 * over / max(fa, 1e-6), 1), has_ceiling=bool(over / max(fa, 1e-6) > 0.3),
+                 wall_top_m=round(float(np.percentile(v[:, 2], 98)), 2))
+ 
+@@ -101,7 +172,11 @@ def config_glb(path, name, build_dir, prof, up="y"):
+          # 충돌 물체 삼각형 15만 (11.26, 통합 기록 R22 — B 측정: 10만 대비 물체 표면 ↔ 충돌 거리 95% 1.39 → 0.92 cm · 최대 24 → 14 cm, USD +1 MB, 시간 같음).
+          # 라이다는 보이는 형상을 보고 지도는 충돌로 만들므로 둘이 가까운 쪽이 낫다. 스캔 바닥은 줄이기 전에 빼므로 바닥이 이 예산을 먹지 않음
+          "collision:", "  tris: 150000", "  floor_margin_m: 0.0"]
+-    if prof["floor_flat"]:
++    if prof["floor_flat"] and (prof.get("floor_platform") or {}).get("accepted"):
++        # 단(교단 등) 때문에 퍼짐이 컸던 방 (R25 ②b): 평평한 틀 + 바닥 위 10 cm 아래는 충돌에서 지움 — 굴곡 틀과 같은 문턱이라 촬영 중
++        # 높이가 틀어져 5 cm 쯤 위로 한 겹 더 찍힌 바닥이 충돌 두 겹 · 장애물로 남지 않음. 단(15 cm 넘음)은 10 cm 위가 남아 장애물
++        L += ["  floor_band_m: 0.05", "  low_h_m: 0.10", "  min_cluster_tris_after: 100"]
++    elif prof["floor_flat"]:
+         L += ["  floor_band_m: 0.05"]
+     else:                                                       # 경사 · 굴곡 있는 바닥 (실외 등): 스캔으로 바닥 높이 지도
+         L += ["  ground: scan", "  ground_cell_m: 0.5", "  ground_band_m: 0.2", "  floor_band_m: 0.08", "  low_h_m: 0.10", "  min_cluster_tris_after: 100", "  floor_fill_depth_m: 0.05"]
+diff --git a/recon/scan2sim/stages.py b/recon/scan2sim/stages.py
+index f64017f..643763d 100644
+--- a/recon/scan2sim/stages.py
++++ b/recon/scan2sim/stages.py
+@@ -82,6 +82,10 @@ def s_input(ctx):
+             r.fail(f"범위가 이상함 ({max(p['extent_m']):.1f} m) — 단위(m)를 확인")
+         if p["floor_area_m2"] < 2:
+             r.fail("바닥을 찾지 못함 — 위쪽 축 또는 스캔 범위 확인")
++        if (p.get("floor_platform") or {}).get("accepted"):         # R25 ② — 퍼짐이 단 하나 때문이라 평평한 틀로 둠
++            fp = p["floor_platform"]
++            r.warn(f"바닥에 높이 {fp['height_m'] * 100:.0f} cm 의 단(교단 등)이 있음 (약 {fp['area_m2']} m², 높이 퍼짐 {p['floor_spread_m']} m 는 이 단 때문 — 단을 빼면 바닥의 {fp['rest_main_pct']:.0f}% 가 한 높이) — "
++                   "평평한 바닥 틀로 두고 단은 형상 그대로 충돌에 남김: 지도에서 장애물이고 로봇은 오르지 못함")
+         if not p["floor_flat"] and p["floor_main_share_pct"] >= 75:   # 대부분은 한 높이인데 일부가 다른 높이 — 경사가 아니라 스캔이 어긋난 것 (75 는 자료 세 건으로 잡은 잠정값)
+             r.warn(f"바닥의 {100 - p['floor_main_share_pct']:.0f}% 가 다른 높이에 찍힘 (높이 퍼짐 {p['floor_spread_m']} m) — 충돌 바닥은 스캔 바닥 높이를 따라 깖. 어디가 어긋났는지는 진단 단계에서 봄")
+         elif not p["floor_flat"]:
+```
