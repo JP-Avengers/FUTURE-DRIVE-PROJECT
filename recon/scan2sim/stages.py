@@ -189,6 +189,17 @@ def _free_xy(ctx, clearance, step=1):
     return xy, dist[iy, ix]
 
 
+def _grid_at(grid, n, pts):
+    """지도 격자 grid(bool, 지도 n = {origin, cell, shape})에서 세계 좌표 점 pts 자리의 값. 지도 밖은 False."""
+    H, W = n["shape"]
+    ix = np.floor((pts[:, 0] - n["origin"][0]) / n["cell"]).astype(int)
+    iy = H - 1 - np.floor((pts[:, 1] - n["origin"][1]) / n["cell"]).astype(int)
+    ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+    out = np.zeros(len(pts), bool)
+    out[ok] = grid[iy[ok], ix[ok]]
+    return out
+
+
 def _defects(ctx, ground, xy, where, lay, ok, hi, two=None, h2=None, blocked_xy=None, top=30):
     """진단에 걸린 자리를 '결함 후보' 목록으로 — 어디에(씬 좌표 · 입력 원본 좌표) · 얼마나 크게 · 무슨 근거로. 화면에서 그 자리를 짚어 보이기 위한 것.
     <out>/defects_before.json (보정 전) · defects_after.json (보정 뒤 다시 진단) 으로 남김. → 종류별 개수"""
@@ -239,6 +250,24 @@ def _defects(ctx, ground, xy, where, lay, ok, hi, two=None, h2=None, blocked_xy=
             d["basis"] += ". 낮은 턱 의심 자리와 붙어 있음 — 솟은 자리의 가장자리가 바닥과 3 cm 안에서 겹친 것일 수 있음"
     D.sort(key=lambda d: (d["severity"] != "fail", -d["samples"]))
     D = D[:top]
+    b4 = ctx.get("_before_map") if ctx.get("corrected") else None
+    if b4 is not None:
+        # 보정이 충돌의 낮은 조각을 지우면 지도의 빈 바닥이 늘고, 전에는 장애물 곁이라 표본이 없던 자리가 진단에 들어옴 → 거기 있던 결함이 "보정 뒤"에 새로 보임.
+        # 보정이 만든 것이 아니므로 그렇다고 적음 (통합 기록 R23: IT2호관 3층 빈 바닥 204.2 → 208.9 m², 두 높이 바닥 1 → 3곳). 표본의 절반 넘게 그런 자리일 때
+        pts_of = dict(double_floor=np.asarray(where, float).reshape(-1, 2), no_visible_floor=None if ok is None else xy[~ok],
+                      low_bump=None if hi is None else xy[hi], floor_two_levels=None if two is None else xy[two])
+        for d in D:
+            q = pts_of.get(d["type"])
+            if q is None or not len(q):
+                continue
+            q = q[np.linalg.norm(q - d["center"], axis=1) <= d["radius_m"]]
+            if not len(q):
+                continue
+            share = 1.0 - float(_grid_at(b4["wide"], b4["nav2"], q).mean())
+            if share >= 0.5:
+                d["new_free_floor"], d["new_free_pct"] = True, int(round(100 * share))
+                d["basis"] = (f"보정 뒤 새로 진단된 자리 — 보정이 충돌의 낮은 조각을 지워 새로 빈 바닥이 된 곳 (이 결함 표본의 {d['new_free_pct']}%). "
+                              "보정 전에는 장애물 곁이라 진단 범위 밖이었고, 보정이 만든 결함이 아님. ") + d["basis"]
     tp = os.path.join(ctx["build"], "transform.json")
     T = np.array(json.load(open(tp, encoding="utf-8"))["T_input_to_scene"]) if os.path.exists(tp) else np.eye(4)
     Ti = np.linalg.inv(T)
@@ -521,17 +550,40 @@ def s_correct(ctx):
                 return Result(FAIL, f"보정 뒤 판 더하기 실패: {r.summary}", messages=r.messages)
             steps = ()
             how.append("판만 기존 USD 에 더함 — 변환 · Nav2 지도는 다시 하지 않음 (충돌이 그대로라 지도도 같음)")
+    if steps:                                                   # 지도를 다시 만듦 → 보정 전 지도를 남겨 보정 뒤 결함이 새 빈 바닥의 것인지 가림 (통합 기록 R23)
+        from scipy import ndimage
+        ctx["_before_map"] = dict(nav2=dict(ctx["nav2"]), free=ctx["nav2_free"].copy(),
+                                  wide=ndimage.distance_transform_edt(ctx["nav2_free"]) * ctx["nav2"]["cell"] >= ROBOT_RADIUS_M)
     for nm, fn in steps:
         r = fn(ctx)
         if r.status == FAIL:
             return Result(FAIL, f"보정 뒤 {nm} 단계 실패: {r.summary}", messages=r.messages)
     r = s_diagnose(ctx)
     after = r.metrics
+    new_free, b4 = None, ctx.pop("_before_map", None)
+    if b4 is not None:
+        n1, a1 = ctx["nav2"], ctx["nav2"]["cell"] ** 2
+        iy, ix = np.nonzero(ctx["nav2_free"])
+        cxy = np.c_[n1["origin"][0] + (ix + 0.5) * n1["cell"], n1["origin"][1] + (n1["shape"][0] - 1 - iy + 0.5) * n1["cell"]]
+        gained = int((~_grid_at(b4["free"], b4["nav2"], cxy)).sum())
+        nd = {}
+        for d in json.load(open(ctx.path("defects_after.json"), encoding="utf-8"))["defects"]:
+            if d.get("new_free_floor"):
+                nd[d["type"]] = nd.get(d["type"], 0) + 1
+        new_free = dict(area_m2=round(gained * a1, 1), free_before_m2=round(float(b4["free"].sum()) * b4["nav2"]["cell"] ** 2, 1), free_after_m2=round(float(ctx["nav2_free"].sum()) * a1, 1), defects=nd)
+        if nd:
+            names = dict(double_floor="충돌 바닥 두 겹", no_visible_floor="보이는 바닥 없음", low_bump="낮은 턱 의심", floor_two_levels="바닥이 두 높이로 찍힘")
+            how.append(f"보정 뒤 결함 가운데 {sum(nd.values())}곳({' · '.join(f'{names.get(k, k)} {v}' for k, v in nd.items())})은 보정으로 새로 빈 바닥이 된 자리에서 새로 진단된 것 — "
+                       f"충돌의 낮은 조각을 지워 빈 바닥이 {new_free['free_before_m2']} → {new_free['free_after_m2']} m² 로 늘었고(새 빈 칸 {new_free['area_m2']} m²), "
+                       "그 자리는 보정 전에 장애물 곁이라 진단 범위 밖이었음. 보정이 만든 결함이 아님 — 보정 전후 결함 수를 견줄 때 이 수는 빼고 볼 것")
     ctx["diagnose_before"], ctx["diagnose_after"] = before, after
     S = [f"두 겹 바닥 {before.get('floor_double')} → {after.get('floor_double')} · 바닥 한 겹 {before.get('floor_single_pct')} → {after.get('floor_single_pct')}%"] if needs.get("double_floor") else []
     if patch:
         S.append(f"보이는 바닥 없음 {before['defects'].get('no_visible_floor', 0)} → {after['defects'].get('no_visible_floor', 0)}곳 (판 {patch['area_m2']} m²)")
-    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if k != "no_visible_floor" or (patch and patch["cells"])], before=before, after=after, floor_patch=patch, patch_only=not steps),
+    if new_free and new_free["defects"]:
+        S.append(f"새로 빈 바닥 {new_free['area_m2']} m² 에서 새로 진단 {sum(new_free['defects'].values())}곳")
+    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if k != "no_visible_floor" or (patch and patch["cells"])], before=before, after=after, floor_patch=patch, patch_only=not steps,
+                                                    new_free=new_free),
                  messages=how + r.messages)
     ctx["floor_patch"] = patch
     return out
