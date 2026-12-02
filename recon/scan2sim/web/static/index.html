@@ -239,7 +239,7 @@ async function poll(id = jobId, run = ++pollRun) {
   $("progress").hidden = false; $("bar").hidden = true;
   renderSteps();
   if (job.status === "queued") $("note").textContent = `작업 번호 ${jobId} · 앞에 ${job.queue_ahead}건 기다리는 중`;
-  if (job.status === "running") $("note").textContent = `작업 번호 ${jobId} · 처리 중 (${Math.round(Date.now() / 1000 - job.started)}초)`;
+  if (job.status === "running") $("note").textContent = `작업 번호 ${jobId} · 처리 중 (${Math.max(0, Math.round(Date.now() / 1000 - job.started)) || 0}초)`;   // 보는 기기 시계가 서버보다 느리면 음수가 되므로 0 아래로는 안 내림 · 시작 시각이 아직 없으면 0 (12/2 E 매일 시험 ①)
   if (job.status === "done" || job.status === "failed") { finish(); return; }
   setTimeout(() => poll(id, run), 1500);
 }
