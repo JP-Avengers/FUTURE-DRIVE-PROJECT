@@ -82,6 +82,10 @@ def s_input(ctx):
             r.fail(f"범위가 이상함 ({max(p['extent_m']):.1f} m) — 단위(m)를 확인")
         if p["floor_area_m2"] < 2:
             r.fail("바닥을 찾지 못함 — 위쪽 축 또는 스캔 범위 확인")
+        if (p.get("floor_platform") or {}).get("accepted"):         # R25 ② — 퍼짐이 단 하나 때문이라 평평한 틀로 둠
+            fp = p["floor_platform"]
+            r.warn(f"바닥에 높이 {fp['height_m'] * 100:.0f} cm 의 단(교단 등)이 있음 (약 {fp['area_m2']} m², 높이 퍼짐 {p['floor_spread_m']} m 는 이 단 때문 — 단을 빼면 바닥의 {fp['rest_main_pct']:.0f}% 가 한 높이) — "
+                   "평평한 바닥 틀로 두고 단은 형상 그대로 충돌에 남김: 지도에서 장애물이고 로봇은 오르지 못함")
         if not p["floor_flat"] and p["floor_main_share_pct"] >= 75:   # 대부분은 한 높이인데 일부가 다른 높이 — 경사가 아니라 스캔이 어긋난 것 (75 는 자료 세 건으로 잡은 잠정값)
             r.warn(f"바닥의 {100 - p['floor_main_share_pct']:.0f}% 가 다른 높이에 찍힘 (높이 퍼짐 {p['floor_spread_m']} m) — 충돌 바닥은 스캔 바닥 높이를 따라 깖. 어디가 어긋났는지는 진단 단계에서 봄")
         elif not p["floor_flat"]:
