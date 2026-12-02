@@ -659,6 +659,12 @@ def main():
     scan_floor = (np.asarray(col.triangle_normals)[:, 2] > 0.9) & (np.abs(cen[:, 2]) < cc.get("floor_band_m", 0.03))
     if cc.get("low_h_m"):                                       # 바닥에 붙은 낮은 것(울퉁불퉁한 스캔 바닥 · 턱)도 뺌 — 바닥 한 장과 겹치면 로봇이 걸림
         scan_floor |= cen[:, 2] < cc["low_h_m"]
+    below = np.zeros(len(cen), bool)
+    if cc.get("below_floor_m") is not None:                     # 평평한 충돌 바닥보다 이만큼 넘게 아래로 꺼진 조각도 뺌 — 바닥 아래라 로봇에 닿지 않는데,
+        # Nav2 지도(sim/nav2/make_map.py)는 0.5 m 칸마다 위를 보는 면의 가장 낮은 높이를 바닥으로 잡아, 그 칸에서 z=0 충돌 바닥이 "12 cm 넘는 장애물"이 됨
+        # (통합 기록 R24, B 12/1: IT2호관 3층 · 복지관 3층 보정 전 지도의 약 2% = 5 m² 가 이런 가짜 장애물). low_h_m 을 쓰는 설정은 이미 다 지움
+        below = (cen[:, 2] < -cc["below_floor_m"]) & ~scan_floor
+        scan_floor |= below
     if cc.get("flat_floor", True):                              # 스캔 바닥은 빼고 평평한 한 장
         col.remove_triangles_by_mask(scan_floor)
     col.remove_unreferenced_vertices()
@@ -707,7 +713,7 @@ def main():
         print(f"      보이는 바닥 구멍 판: 칸 {n:,} (바닥 {fpc.get('depth_m', 0.005) * 100:.1f} cm 아래 · 색 = 둘레 스캔 바닥 정점 {len(pts):,}개에서)")
     if cc.get("boundary_height_m", 2.0) > 0:
         colliders["Boundary"] = floor_fp.walls(cc.get("boundary_height_m", 2.0), ground=ground, below=0.5 if ground is not None else 0.0)
-    report["collision"] = dict(object_tris=len(col.triangles), scan_floor_tris_removed=int(scan_floor.sum()) if cc.get("flat_floor", True) else 0,
+    report["collision"] = dict(object_tris=len(col.triangles), scan_floor_tris_removed=int(scan_floor.sum()) if cc.get("flat_floor", True) else 0, below_floor_tris_removed=int(below.sum()) if cc.get("flat_floor", True) else 0,
                                floor_area_m2=round(floor_fp.area(), 1), boundary_height_m=cc.get("boundary_height_m", 2.0))
     print(f"[4/5] 충돌: 물체 삼각형 {len(col.triangles):,} (스캔 바닥 {report['collision']['scan_floor_tris_removed']:,} 빼고)"
           f" + 평평한 바닥 {report['collision']['floor_area_m2']} m² · 경계벽 {report['collision']['boundary_height_m']} m")
