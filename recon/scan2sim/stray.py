@@ -84,6 +84,9 @@ FLOOR_BIN_M, FLOOR_PEAK_FRAC, FLOOR_BAND_M = 0.02, 0.3, 0.05    # 높이 칸 · 
 FLOOR_SEARCH_M, FLOOR_UP_NZ = (0.6, 2.2), 0.9                   # 바닥을 찾는 띠 (카메라 높이 중앙값보다 이만큼 아래) · 위를 향한 면 (세계 법선 z 이상)
 FLOOR_MIN_PX, FLOOR_MIN_SHARE, FLOOR_BELOW_CAM_M = 5000, 0.3, 0.6    # 바닥 ±5 cm 신뢰도 2 화소 수 · 띠 안 위를 향한 신뢰도 2 면 중 바닥 몫 · 카메라 아래 거리
                                                                      # — 이보다 적거나 낮지 않으면 바닥을 못 찾은 것 → dist 규칙
+FLOOR_ALONG_PARTS, FLOOR_ALONG_NEAR_M, FLOOR_ALONG_MIN_PX, FLOOR_DRIFT_M = 10, 0.4, 500, 0.15   # 촬영 순서대로 나눈 구간 수 · 구간 바닥으로 셀 폭(찾은 바닥 ±) · 구간 최소 화소 ·
+                                                                     # 구간 사이 바닥 높이가 이만큼 넘게 다르면 "바닥 몫이 적은" 까닭을 책상 · 단이 아니라 높이 틀어짐 · 경사로 알림
+                                                                     # (12/2 촬영본 여덟 건: 그렇게 찍힌 세 건 28 · 28 · 38 cm, 나머지 다섯 건 3.5 ~ 9.7 cm — 잠정값)
 
 
 STALE = ("stray_meta.json", "trajectory_camera_optical.txt", "pose_fix.json", "floor_fix.json", "stray_quality.json", "stray_revisit.json")   # convert 가 시작할 때 지우는 예전 결과
@@ -399,6 +402,21 @@ def depth_keep(z, c, rule, T=None, K=None):
     return (ok & (c >= 2)) | near
 
 
+def _floor_along(hu, floor, lo, hi):
+    """촬영이 진행되면서 바닥 높이가 얼마나 달라지나 (m): 훑은 장을 순서대로 FLOOR_ALONG_PARTS 구간으로 나눠, 구간마다 찾은 바닥 ±FLOOR_ALONG_NEAR_M 안의
+    위를 향한 신뢰도 2 면 높이의 중앙값을 내고 그 최대 − 최소. hu = 훑은 장마다의 위를 향한 면 높이, (lo, hi) = 바닥을 찾는 띠. 잴 구간이 3개 미만이면 None"""
+    q = np.linspace(0, len(hu), FLOOR_ALONG_PARTS + 1).astype(int)
+    med = []
+    for a, b in zip(q[:-1], q[1:]):
+        if b <= a:
+            continue
+        u = np.concatenate(hu[a:b])
+        u = u[(u > lo) & (u < hi) & (np.abs(u - floor) <= FLOOR_ALONG_NEAR_M)]
+        if len(u) >= FLOOR_ALONG_MIN_PX:
+            med.append(float(np.median(u)))
+    return max(med) - min(med) if len(med) >= 3 else None
+
+
 def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0, near_conf1_m=3.0, floor_margin_m=0.10, fid=None):
     """깊이 고르기 규칙 → (rule dict = stray_meta.json 의 depth_rule, 주의 문장 또는 None). hf 면 바닥 높이를 먼저 훑음 (머리말 "깊이 고르기"):
     frames(고른 키프레임 줄 번호)의 FLOOR_EVERY 장마다 신뢰도 2 화소 중 위를 향한 면 · 카메라 높이 중앙값보다 FLOOR_SEARCH_M 아래인 것의
@@ -433,7 +451,7 @@ def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0
     cam = float(np.median([pose(i)[2, 3] for i in frames])) if len(frames) else float("nan")
     lo, hi = cam - FLOOR_SEARCH_M[1], cam - FLOOR_SEARCH_M[0]
     ub = u[(u > lo) & (u < hi)]                                   # 위를 향한 신뢰도 2 면 중 바닥이 있을 띠 (천장 · 벽 · 책상 윗면 위쪽은 빠짐)
-    floor, near, near_up = None, 0, 0
+    floor, near, near_up, along = None, 0, 0, None
     if len(ub):
         cnt, edges = np.histogram(ub, np.arange(float(h.min()), hi + 2 * FLOOR_BIN_M, FLOOR_BIN_M))   # 칸 경계는 예전처럼 신뢰도 2 의 가장 낮은 높이부터
         k = int(np.argmax(cnt >= FLOOR_PEAK_FRAC * cnt.max()))    # 가장 많은 칸의 30% 이상인 가장 낮은 칸 → 그 위 10 cm 안의 봉우리
@@ -441,15 +459,20 @@ def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0
         floor = float(0.5 * (edges[k] + edges[k + 1]))
         near = int((np.abs(h - floor) <= FLOOR_BAND_M).sum())
         near_up = int((np.abs(ub - floor) <= FLOOR_BAND_M).sum())
+        along = _floor_along(hu, floor, lo, hi)
+        along = None if along is None else round(along, 3)      # 문턱 · 문장 · 기록이 같은 값을 보게. ±FLOOR_ALONG_NEAR_M 창 때문에 그보다 큰 차이는 작게 나옴 → 문장은 "이상"
     rule["floor"] = dict(frames=n, step=step, conf2_px=int(len(h)), floor_px=near, floor_px_pct=round(100 * near / max(len(h), 1), 1),
                          floor_z_est_m=None if floor is None else round(floor, 3), camera_above_floor_m=None if floor is None else round(cam - floor, 2),
                          camera_z_median_m=round(cam, 3) if np.isfinite(cam) else None, search_below_camera_m=list(FLOOR_SEARCH_M),
-                         up_px=int(len(ub)), floor_up_px=near_up, floor_up_pct=round(100 * near_up / max(len(ub), 1), 1))
+                         up_px=int(len(ub)), floor_up_px=near_up, floor_up_pct=round(100 * near_up / max(len(ub), 1), 1),
+                         along_range_m=along)
     why = ("신뢰도 2 깊이가 없음" if not len(h) else
            f"카메라 높이 중앙값보다 {FLOOR_SEARCH_M[0]:g}~{FLOOR_SEARCH_M[1]:g} m 아래에 위를 향한 신뢰도 2 면이 없음" if floor is None else
            f"바닥 근처(±{100 * FLOOR_BAND_M:.0f} cm) 신뢰도 2 화소가 {near}개 뿐 (< {FLOOR_MIN_PX})" if near < FLOOR_MIN_PX else
            f"찾은 바닥 높이(±{100 * FLOOR_BAND_M:.0f} cm)가 띠 안 위를 향한 신뢰도 2 면의 {rule['floor']['floor_up_pct']}% 뿐 "
-           f"(< {100 * FLOOR_MIN_SHARE:.0f}%) — 바닥보다 책상 · 단 같은 면이 많음" if near_up < FLOOR_MIN_SHARE * len(ub) else
+           f"(< {100 * FLOOR_MIN_SHARE:.0f}%) — " + (f"촬영 구간마다 바닥으로 보이는 높이가 {100 * along:.0f} cm 이상 다름 (촬영 중 높이가 틀어졌거나, 바닥이 기울었거나, 단 · 낮은 가구가 있는 곳)"
+                                                      if along is not None and along >= FLOOR_DRIFT_M else "바닥보다 책상 · 단 같은 면이 많음")
+           if near_up < FLOOR_MIN_SHARE * len(ub) else
            f"찾은 바닥이 카메라보다 {cam - floor:.2f} m 아래뿐" if cam - floor < FLOOR_BELOW_CAM_M else None)
     if why:
         rule["name"], rule["fallback_reason"] = "dist", why
