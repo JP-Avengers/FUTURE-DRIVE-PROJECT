@@ -1,0 +1,76 @@
+# scan2sim 아이폰 앱 (데모)
+
+아이폰으로 실내를 찍어 scan2sim 서버로 바로 올리는 앱입니다. 공개 소스인 **Stray Scanner**(Stray Robots, MIT)를 받아 팀에 필요한 기능을 더했습니다. 담당 D.
+
+- 원본: <https://github.com/strayrobots/scanner> 커밋 `ec3e1dc`
+- 라이선스: 원본의 `LICENSE.md`(MIT)와 소스 머리의 저작권 고지를 그대로 둡니다. 원본 설명은 `README.md` 입니다.
+- 저장하는 형식(`rgb.mp4` · `odometry.csv` · `camera_matrix.csv` · `imu.csv` · `depth/` · `confidence/`)은 **원본과 같습니다.** 서버(`stray.py`)가 이 형식을 그대로 받습니다.
+
+## 원본에서 바꾼 것
+
+| 무엇 | 어디 | 내용 |
+|---|---|---|
+| 서버로 올리기 | `StrayScanner/Helpers/Scan2Sim.swift`(새 파일), `Views/SessionDetail.swift` | 촬영본 화면의 "올리기" — 촬영 폴더를 zip 으로 묶어 8 MB 조각으로 보냄(`POST /api/jobs` → `PUT …/chunk?offset=` → `POST …/start`, 접속 코드는 `X-Code` 헤더). 끊기면 서버가 받은 데부터 이어 보냄 |
+| 진행 · 결과 보기 | 같은 파일 | 올린 뒤 서버의 웹 화면을 앱 안에서 그 작업(`/#<작업 번호>`)으로 엶. 내려받기는 공유 창으로 넘김. 촬영본마다 마지막 작업 번호를 기억 |
+| 서버 설정 | 같은 파일, `Views/SessionList.swift` | 촬영 목록 위의 서버 아이콘 — 서버 주소 · 접속 코드 · 연결 확인. QR 주소를 통째로 붙이면 접속 코드도 채움 |
+| 덜 찍힌 곳 표시 | `StrayScanner/Helpers/Scan2SimCoverage.swift`(새 파일) | 설정에서 켜면 라이다가 읽은 표면을 파랗게 겹쳐 보이고, 녹화 중 충분히 찍힌 곳부터 지움. **기본은 꺼짐** |
+| 속도 경고 | `Controllers/RecordSessionViewController.swift` | 녹화 중 초속 0.8 m 를 넘으면 "너무 빠름 — 천천히" |
+| 라이다 없는 기기 | 같은 파일 | 깊이 없이 색 영상 · 자세만 기록(`depth/` · `confidence/` 는 빈 폴더). 서버는 이런 촬영본을 입력 검사에서 거절함 — 촬영 · 올리기 흐름을 시험하는 용도 |
+| 진단 기록 | `Scan2Sim.swift` 의 `Scan2SimLog` | 촬영 화면의 세션 상태 · 1초마다 화면 밝기 · 빠르기를 앱의 `Library/Caches/scan2sim_log.txt` 에 적음 |
+| 프로젝트 설정 | `StrayScanner.xcodeproj`, `Pods/`, `Podfile` | 앱 이름 `scan2sim`, 최소 iOS 15.0(Xcode 27 이 그 아래를 받지 않음), 번들 ID 변경, 같은 망의 http 서버 허용 |
+| 아이콘 파일 | `Assets.xcassets/AppIcon.appiconset/`, `images/stray-logo.png` | 원본 저장소는 Git LFS 로 두는데, 여기는 LFS 없이 실제 PNG 를 넣음(내용은 원본과 같음) |
+
+### 덜 찍힌 곳 표시의 기준
+
+서버 엔진이 실제로 쓰는 조건에 맞췄습니다(`Scan2SimCoverage.swift` 위쪽의 상수).
+
+- 녹화 중에 본 것만 셉니다. 녹화 시작 뒤 1초와 초속 1.5 m 를 넘는 동안은 세지 않습니다(엔진이 버리는 프레임).
+- 깊이 신뢰도가 가장 높고 3.5 m 안인 화소만 셉니다.
+- 같은 자리(10 cm 칸)를 서로 다른 프레임에서 3번 봐야 "찍힘"입니다.
+
+알아 둘 한계:
+
+- 한 번도 보지 않은 곳(가구 뒤 · 모퉁이 너머)은 메시가 없어 파랗게 나오지 않습니다. 파란색이 없다는 것은 "본 곳은 다 찍었다"이지 "공간을 다 찍었다"가 아닙니다.
+- 파란 곳을 지우려고 되돌아가면 긴 복도에서는 자세가 틀어집니다(`docs/capture_guide.md` 의 "복도는 한 방향으로만"). 방 단위 촬영에 씁니다.
+- 유리 · 거울은 끝까지 파랗게 남을 수 있습니다. 천장도 파랗게 나옵니다.
+
+## 빌드 · 설치
+
+무료 Apple ID(Personal Team)로 됩니다. Xcode 27.2 · macOS 27.2.1 에서 확인했습니다.
+
+1. Xcode 에서 `StrayScanner.xcworkspace` 를 엽니다(`.xcodeproj` 가 아님).
+2. `StrayScanner` 타깃 → Signing & Capabilities 에서 **Team** 을 본인 것으로, **Bundle Identifier** 를 겹치지 않는 값으로 바꿉니다. 저장소에는 Team 을 비워 두었습니다.
+3. 폰을 케이블로 연결하고("이 컴퓨터를 신뢰" · 개발자 모드) 실행합니다.
+4. 처음 실행 전에 폰의 설정 → 일반 → VPN 및 기기 관리에서 개발자를 신뢰합니다.
+
+- Metal Toolchain 이 없다는 오류가 나오면 `xcodebuild -downloadComponent MetalToolchain` 으로 받습니다.
+- 무료 서명은 **7일 뒤 만료**됩니다. 만료되면 다시 설치해야 하고, 폰에 저장된 촬영본은 남습니다.
+- **Xcode Device Hub 의 화면 공유를 켜 둔 동안에는 폰 카메라가 검게 나옵니다**(기본 카메라 앱도 같음). 촬영할 때는 화면 공유를 끕니다.
+
+## 쓰는 법
+
+1. 촬영 목록 오른쪽 위의 서버 아이콘 → 서버 주소 · 접속 코드 → "연결 확인".
+2. "Record new session" 으로 촬영합니다. 찍는 요령은 `../docs/capture_guide.md` 입니다.
+3. 촬영본 → "올리기" → "서버로 올리기". 올리는 동안 앱을 화면에 띄워 둡니다(뒤로 가면 전송이 멈춤).
+4. 끝나면 그 작업의 화면이 열립니다. 나중에는 "앞서 올린 작업" 에서 다시 엽니다.
+
+원본의 "Share"(zip 으로 내보내기)도 그대로 있습니다.
+
+## 확인한 것과 못 한 것 (12.03)
+
+| 항목 | 상태 |
+|---|---|
+| 서명 · 설치 · 실행 | iPhone 13(iOS 27.0.1)에서 확인 |
+| 깊이 없는 촬영 | iPhone 13 에서 확인 — 영상 1920×1440 · 60 fps, 위치 추적 정상, 프레임 누락 거의 없음 |
+| 올리기 | iPhone 13 에서 서버 도착까지 확인(서버가 `depth/` 없음으로 거절 — 예상대로) |
+| 앱 안 웹 화면 · 앞서 올린 작업 다시 열기 | iPhone 13 에서 확인 |
+| 깊이 있는 촬영 → 맵 생성 | **미확인** — 라이다 기기 필요 |
+| 내려받기 → 공유 창 | **미확인** — 결과가 나오는 작업 필요 |
+| 덜 찍힌 곳 표시(파란 면) | **한 번도 실행하지 못함** — 라이다 기기 필요. 켰을 때의 프레임 누락 · 기준값도 그때 잼 |
+| 속도 경고 | 빌드까지만 |
+
+## 알아 둘 것
+
+- 접속 코드는 앱 설정 저장소에 평문으로 둡니다(키체인 아님).
+- 서버 쪽 계약은 `../docs/CONTRACT.md` 와 `../web/server.py` 를 따릅니다. 업로드 경로나 접속 코드 방식이 바뀌면 `Scan2Sim.swift` 도 고쳐야 합니다.
+- 이 폴더는 `../tests/run.sh` 와 무관합니다(파이썬 시험이 읽지 않음).
