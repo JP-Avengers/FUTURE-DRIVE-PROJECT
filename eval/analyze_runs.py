@@ -604,8 +604,10 @@ def plots(S, df, out, rep):
             if r:
                 xs.append(j + (i - (len(methods) - 1) / 2) * w)
                 ys.append(r["rate"])
-                el.append(r["rate"] - r["ci_lo"])
-                eh.append(r["ci_hi"] - r["rate"])
+                # 0/n 이면 wilson 하한이 부동소수 오차로 +5.6e-17(n = 3) → 막대 아래 길이가 음수 → matplotlib ValueError 로
+                # summary.json · md 를 쓰기 전에 죽음(12.3 리허설). 0 으로 자름
+                el.append(max(0.0, r["rate"] - r["ci_lo"]))
+                eh.append(max(0.0, r["ci_hi"] - r["rate"]))
         ax.bar(xs, ys, w, yerr=[el, eh], capsize=3, label=m)
     ax.set_xticks(range(len(scen)), [s_.replace("parking_r3_", "") for s_ in scen], rotation=40, ha="right")
     ax.set_ylim(0, 1.05)
@@ -670,9 +672,12 @@ def main():
     pair_key = [k.strip() for k in a.pair_key.split(",") if k.strip()]
     methods = sorted(df["method"].unique())
     ref = a.ref if a.ref in methods and len(methods) > 1 else None
+    n_warn = len(rep.warnings)
     if a.ref and not ref and len(methods) > 1:
         rep.warn(f"기준 방법 {a.ref!r} 가 데이터에 없음 — 방법 비교 생략(--ref 로 지정)")
     unpaired, paired = compare(df, ref, pair_key, rep) if ref else ([], [])
+    for w in rep.warnings[n_warn:]:   # 짝 열쇠 겹침 · 기준 방법 없음 — 위에서 이미 찍은 뒤라 화면에 안 나오던 것(12.3 리허설)
+        print(f"경고: {w}")
     by_method = table(df, ["method"])
     widths = [f"{r['method']} N {r['N']} → ±{(r['ci_hi'] - r['ci_lo']) / 2:.2f}" for r in by_method]
     failed = df[~df["pass"]].sort_values(["method", "scenario", "direction", "seed"])

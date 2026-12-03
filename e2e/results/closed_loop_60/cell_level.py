@@ -26,6 +26,9 @@ PREDICTED = {
     ("straight_south", "cw"): (3, 3), ("curve_se_ccw", "ccw"): (3, 3), ("lap", "cw"): (3, 3), ("lap", "ccw"): (3, 3),
 }
 PREDICTED_TOTAL = (13, 17)
+# 60회 구성 — D 11.17 안(XM_HARNESS.md §7): 칸 8 × 파인튜닝 · 제로샷 반복 3(seed 1–3), Nav2 칸마다 1 + 장애물 칸 1 더. 구성 확인(경고)에만 씀
+CELLS_60 = [("straight_south", "cw"), ("curve_se_ccw", "ccw"), ("lap", "cw"), ("lap", "ccw"),
+            ("obs_demo", "cw"), ("obs_demo", "ccw"), ("obs_slalom", "cw"), ("obs_cones", "ccw")]
 
 
 def truthy(x):
@@ -46,6 +49,28 @@ def load(paths):
         with open(p, encoding="utf-8-sig", newline="") as f:
             rows += list(csv.DictReader(f))
     return rows
+
+
+def check_layout(rows):
+    """12.3 리허설에서 더함 — 계산은 안 바꾸고 경고만. ① 같은 (방법, 시나리오, 방향, seed) 두 행(같은 CSV 를 두 번 넣음 ·
+    Nav2 --rejudge 에 --seed 를 빠뜨려 모두 seed 0 등) — compare 의 짝 사전은 뒤 행으로 덮어써 조용히 하나만 셈 ② D 11.17 구성과 다른 칸."""
+    out, seen = [], defaultdict(int)
+    for r in rows:
+        seen[(r["method"], r["scenario"], r["direction"], r["seed"])] += 1
+    out += ["같은 열쇠 %d행: %s %s %s seed %s — 짝 비교에서 한 행만 쓰임" % ((n,) + k) for k, n in sorted(seen.items()) if n > 1]
+    got = defaultdict(list)
+    for r in rows:
+        got[(r["method"], r["scenario"].replace("parking_r3_", ""), r["direction"])].append(r["seed"])
+    for m in (FT, ZS, NAV):
+        if not any(k[0] == m for k in got):
+            continue
+        for sc, d in CELLS_60:
+            s = sorted(got.get((m, sc, d), []))
+            want = 3 if m != NAV else (2 if sc.startswith("obs_") else 1)
+            if len(s) != want or (m != NAV and s != ["1", "2", "3"]):
+                out.append("%s %s %s: %d회(seed %s) — 구성은 %d회" % (m, sc, d, len(s), ",".join(s) or "없음", want))
+        out += ["%s %s %s: 구성에 없는 칸 %d회" % (k + (len(v),)) for k, v in sorted(got.items()) if k[0] == m and k[1:] not in CELLS_60]
+    return out
 
 
 def compare(rows, a, b, drop=None):
@@ -78,6 +103,8 @@ def wording(c):
     """PLAN.md 에 결과 전 고정한 말. 짝 검정과 칸 부호가 같은 쪽을 가리킬 때만 '낫다'."""
     both, only_a, only_b, _ = c["tab"]
     hi, _, lo = c["cells"]
+    if c["pairs"] == 0:   # 12.3: 짝 0 이면 p = 1 로 '차이를 가르지 못함'이 조용히 나왔음 — seed 열을 먼저 확인
+        return "짝 없음 — seed 확인 전 판단 안 함"
     if c["mcnemar"] < ALPHA and only_a > only_b:
         return "낫다" if hi > lo else "나아 보이나 칸 단위로는 확정 못 함"
     if c["mcnemar"] < ALPHA and only_b > only_a:
@@ -94,6 +121,13 @@ def main():
     methods = [m for m in (FT, ZS, NAV) if any(r["method"] == m for r in rows)]
     out = ["# 60회 — 칸 단위 읽기 (`e2e/results/closed_loop_60/cell_level.py`)", "",
            "행 %d · 방법 %s. 읽는 법은 `PLAN.md` '60회 읽는 법(11.24)'." % (len(rows), " · ".join(methods)), ""]
+    warn = check_layout(rows)
+    out += ["## 구성 확인 (D 11.17 안 — 칸 8, 파인튜닝 · 제로샷 칸마다 seed 1–3, Nav2 칸마다 1 · 장애물 칸 2)", ""]
+    out += ["- " + w for w in warn] or ["- 맞음"]
+    out.append("")
+    sys.stderr.reconfigure(errors="replace")   # Windows cp949 콘솔
+    for w in warn:
+        print("경고:", w, file=sys.stderr)
 
     cells = defaultdict(lambda: defaultdict(list))
     for r in rows:
