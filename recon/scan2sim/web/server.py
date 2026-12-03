@@ -508,6 +508,7 @@ def status(jid):
             st.append(dict(name=s, label=LABEL[s], status="running" if running else "pending"))
             running = False
     j["stages"] = st
+    j["now"] = time.time()                                      # 서버의 지금 시각 — 화면이 "처리 중 (N초)" 를 보는 기기 시계 대신 now - started 로 셈 (12/2 B)
     j["queue_ahead"] = sum(1 for o in list(JOBS.values()) if o["status"] in ("queued", "running") and o.get("queued_at", 0) < j.get("queued_at", 0)) if j["status"] == "queued" else 0
     if j["status"] in ("done", "failed"):
         j["defects_before"], j["defects_after"] = _json(os.path.join(out, "defects_before.json")), _json(os.path.join(out, "defects_after.json"))
