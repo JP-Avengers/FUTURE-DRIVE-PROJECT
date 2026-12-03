@@ -29,6 +29,14 @@ def kind_of(path):
     return None
 
 
+def display_name(s, limit=120):
+    """보고서에 적을 입력 이름 (서버가 넘기는 올린 파일의 원래 이름 — 사용자가 정한 글자라 믿지 않음): 경로를 떼고, 줄바꿈 · 제어 문자와
+    마크다운 표 · 코드 · 링크를 깨는 글자를 빼고, limit 자로 자름. 남는 것이 없으면 None."""
+    s = os.path.basename(str(s).replace("\\", "/").rstrip("/"))
+    s = "".join(ch for ch in s if ch.isprintable() and ch not in "`|<>[]").strip()
+    return s[:limit] or None
+
+
 def safe_name(path):
     s = re.sub(r"[^A-Za-z0-9_]", "_", os.path.splitext(os.path.basename(os.path.normpath(path)))[0]).strip("_") or "scene"
     return ("m_" + s if s[0].isdigit() else s).lower()

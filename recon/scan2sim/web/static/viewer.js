@@ -102,6 +102,12 @@ export function createViewer(onSelect) {
   $("fit").onclick = () => fit(false);
   $("topv").onclick = () => fit(true);
 
+  // 넓은 결함의 실제 자리: footprint_scene = { tile_m, tiles: [[x, y, z] …] } (장면 좌표, 타일 중심). 없거나 모양이 다르면 빈 배열 → 전처럼 원
+  function footprint(d) {
+    const f = d?.footprint_scene;
+    if (!f || !(Number(f.tile_m) > 0) || !Array.isArray(f.tiles)) return [];
+    return f.tiles.filter(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite));
+  }
   function drawMarkers(defects, selected) {
     release(markers);
     markers.clear();
@@ -112,7 +118,28 @@ export function createViewer(onSelect) {
       const g = new THREE.Group(); g.userData = { id: d.id, sel };
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r, sel ? 0.05 : 0.025, 8, 48), new THREE.MeshBasicMaterial({ color: col, depthTest: false, depthWrite: false }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.04;
-      if (d.type === "path_blocked") {
+      const tiles = footprint(d);
+      if (tiles.length) {
+        // 넓게 이어진 결함 (엔진이 반경 3 m 이상에 footprint_scene 을 냄): 중심 · 반경의 원은 건물 밖까지 덮어 자리를 알 수 없음 → 표본이 있는 타일만 칠함.
+        // 핀과 작은 고리는 중심에서 가장 가까운 타일에 (중심이 결함 자리 밖일 수 있음 — ㄱ자 복도)
+        const t = Number(d.footprint_scene.tile_m), h = sel ? 0.5 : 0.06, c = toView(d.center_scene), m4 = new THREE.Matrix4();
+        const area = new THREE.InstancedMesh(new THREE.BoxGeometry(t, h, t), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: sel ? 0.5 : 0.3, depthTest: false, depthWrite: false }), tiles.length);
+        let near = null, best = Infinity;
+        tiles.forEach((q, i) => {
+          const v = toView(q).sub(c), far = v.x * v.x + v.z * v.z;
+          if (far < best) { best = far; near = v.clone(); }
+          area.setMatrixAt(i, m4.makeTranslation(v.x, v.y + h / 2, v.z));
+        });
+        area.instanceMatrix.needsUpdate = true;
+        area.frustumCulled = false;                             // 타일이 수십 m 에 걸쳐 있어 원점 기준으로 잘리면 안 됨
+        area.computeBoundingSphere();
+        const mark = new THREE.Mesh(new THREE.TorusGeometry(0.4, sel ? 0.05 : 0.025, 8, 32), ring.material);
+        mark.rotation.x = Math.PI / 2; mark.position.set(near.x, near.y + 0.04, near.z);
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, sel ? 2.2 : 1.0, 8), ring.material);
+        pin.position.set(near.x, near.y + (sel ? 2.2 : 1.0) / 2, near.z);
+        ring.geometry.dispose();
+        g.add(area, mark, pin);                                 // 첫 자식 = 깜박이는 면 (아래 loop)
+      } else if (d.type === "path_blocked") {
         g.userData.ring = r;                                    // 고리만 그림 — 누를 자리는 아래 pointerup 에서 반경으로 잡음
         g.add(ring);
       } else {

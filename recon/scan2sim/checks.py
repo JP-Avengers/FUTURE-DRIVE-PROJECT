@@ -23,8 +23,13 @@ def free_xy(nav2, free, clearance, step=1):
     return xy, dist[iy, ix]
 
 
+TILE_RADIUS_M, TILE_M, TILE_MAX = 3.0, 0.5, 400                # 반경이 이 이상인 덩어리는 실제 자리(타일)도 냄 · 타일 한 변 · 타일 수가 이보다 많으면 한 변을 두 배씩
+
+
 def clusters(xy, nav2, join_cells=2):
-    """표본점 xy 를 지도 격자에서 가까운 것끼리 묶음 (join_cells 칸 안이면 한 덩어리). → [dict(center=[x, y], radius_m, extent_m, samples)] 큰 것부터"""
+    """표본점 xy 를 지도 격자에서 가까운 것끼리 묶음 (join_cells 칸 안이면 한 덩어리). → [dict(center=[x, y], radius_m, extent_m, samples)] 큰 것부터.
+    반경이 TILE_RADIUS_M 이상이면 tiles = dict(tile_m, xy=[[x, y] …]) 도 — 표본이 있는 타일의 중심. 긴 복도를 따라 이어진 덩어리는
+    중심 · 반경의 원이 건물 밖까지 덮어 자리를 알 수 없음 (E 매일 시험 12/2 ④: 37 m 로 이어진 한 건의 반경 19 m)."""
     from scipy import ndimage
     if len(xy) == 0:
         return []
@@ -40,8 +45,16 @@ def clusters(xy, nav2, join_cells=2):
     for k in np.unique(of):
         p = xy[of == k]
         cen = p.mean(0)
-        out.append(dict(center=np.round(cen, 3).tolist(), radius_m=round(float(np.linalg.norm(p - cen, axis=1).max() + 2 * c), 2),
-                        extent_m=round(float(np.linalg.norm(np.ptp(p, axis=0)) + c), 2), samples=int(len(p))))
+        d = dict(center=np.round(cen, 3).tolist(), radius_m=round(float(np.linalg.norm(p - cen, axis=1).max() + 2 * c), 2),
+                 extent_m=round(float(np.linalg.norm(np.ptp(p, axis=0)) + c), 2), samples=int(len(p)))
+        if d["radius_m"] >= TILE_RADIUS_M:
+            t = TILE_M
+            q = np.unique(np.floor(p / t).astype(int), axis=0)
+            while len(q) > TILE_MAX:
+                t *= 2
+                q = np.unique(np.floor(p / t).astype(int), axis=0)
+            d["tiles"] = dict(tile_m=t, xy=np.round((q + 0.5) * t, 3).tolist())
+        out.append(d)
     return sorted(out, key=lambda d: -d["samples"])
 
 

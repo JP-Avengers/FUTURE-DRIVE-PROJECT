@@ -21,8 +21,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--force", action="store_true", help="실패한 단계가 있어도 다음 단계를 해 봄")
     ap.add_argument("--resume", action="store_true", help="<out>/build 에 이미 만든 결과가 있으면 변환을 건너뛰고 진단 · 묶음만 다시")
+    ap.add_argument("--label", help="보고서에 적을 입력 이름 (서버는 올린 파일을 input.zip 으로 바꿔 저장하므로 원래 이름을 여기로 넘김). 장면 · 파일 이름에는 쓰지 않음")
     a = ap.parse_args()
     ctx = Context(input=os.path.abspath(os.path.expanduser(a.input)), out=os.path.abspath(os.path.expanduser(a.out)), resume=a.resume)
+    if a.label:
+        from .detect import display_name
+        ctx["label"] = display_name(a.label)
     os.makedirs(ctx["out"], exist_ok=True)
     res = run(STAGES, ctx, force=a.force)
     print(f"\n보고서: {os.path.join(ctx['out'], 'report.md')}")

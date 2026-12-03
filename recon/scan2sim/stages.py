@@ -204,6 +204,9 @@ def _grid_at(grid, n, pts):
     return out
 
 
+LONG_BUMP_M = 5.0                                               # 솟은 자리가 이만큼 넘게 이어지면 턱보다 높이 틀어짐을 먼저 의심 (문턱 · 턱은 길어야 2~3 m. 12/2 높이가 틀어진 복도 두 건은 22.5 · 37.6 m — 잠정값)
+
+
 def _defects(ctx, ground, xy, where, lay, ok, hi, two=None, h2=None, blocked_xy=None, top=30):
     """진단에 걸린 자리를 '결함 후보' 목록으로 — 어디에(씬 좌표 · 입력 원본 좌표) · 얼마나 크게 · 무슨 근거로. 화면에서 그 자리를 짚어 보이기 위한 것.
     <out>/defects_before.json (보정 전) · defects_after.json (보정 뒤 다시 진단) 으로 남김. → 종류별 개수"""
@@ -231,7 +234,8 @@ def _defects(ctx, ground, xy, where, lay, ok, hi, two=None, h2=None, blocked_xy=
         for c in clusters(xy[hi], n2):
             if c["extent_m"] >= 0.6:
                 D.append(dict(type="low_bump", title="낮은 턱 의심", severity="warn", fixable=False, **c,
-                              basis=f"보이는 바닥이 충돌 바닥보다 3~12 cm 높은 자리가 {c['extent_m']} m 이어짐 (표본 {c['samples']}개). 충돌 바닥에는 이 솟음이 없어 시뮬에서는 그냥 지나감",
+                              basis=f"보이는 바닥이 충돌 바닥보다 3~12 cm 높은 자리가 {c['extent_m']} m 이어짐 (표본 {c['samples']}개). 충돌 바닥에는 이 솟음이 없어 시뮬에서는 그냥 지나감"
+                                    + (". 이만큼 길게 이어진 것은 턱이라기보다 촬영 중 높이가 틀어져 바닥이 비스듬히 찍힌 것일 수 있음 (긴 복도를 걸으며 찍을 때 생김)" if c["extent_m"] >= LONG_BUMP_M else ""),
                               action="고치지 않음 — 스캔만으로는 실제 턱인지 측정 잡음인지 가릴 수 없음. 현장 확인 후보"))
     if two is not None:
         for c in clusters(xy[two], n2):
@@ -281,6 +285,10 @@ def _defects(ctx, ground, xy, where, lay, ok, hi, two=None, h2=None, blocked_xy=
         d["id"] = f"D{k + 1}"
         d["center_scene"] = [round(x, 3), round(y, 3), round(z, 3)]
         d["center_input"] = np.round(Ti @ [x, y, z, 1.0], 4)[:3].tolist()
+        t = d.pop("tiles", None)
+        if t:                                                   # 넓은 덩어리의 실제 자리 — 화면이 원 대신 이 타일로 그림 (checks.clusters)
+            q = np.asarray(t["xy"], float)
+            d["footprint_scene"] = dict(tile_m=t["tile_m"], tiles=np.round(np.c_[q, ground.height(q)], 3).tolist())
     phase = "after" if ctx.get("corrected") else "before"
     json.dump(dict(phase=phase, T_input_to_scene=T.tolist(), up_input=np.round(Ti[:3, 2], 5).tolist(), floor_point_input=np.round(Ti[:3, 3], 4).tolist(), defects=D),
               open(ctx.path(f"defects_{phase}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -496,11 +504,12 @@ def _patch_mask(ctx, defects, top=0.10, max_m2=4.0, low_share=0.1, ring_share=0.
         comp = lab[win] == k
         py, px = np.nonzero(comp)
         pxy = np.c_[ox + (px + win[1].start + 0.5) * c, oy + (H - 1 - py - win[0].start + 0.5) * c]
-        if not any((np.linalg.norm(pxy - d["center_scene"][:2], axis=1) <= d["radius_m"]).any() for d in defects):
+        hit = [d["id"] for d in defects if (np.linalg.norm(pxy - d["center_scene"][:2], axis=1) <= d["radius_m"]).any()]
+        if not hit:
             continue
         ring = ndimage.binary_dilation(comp, iterations=4) & ~ndimage.binary_dilation(comp) & free[win]
         g = dict(center=np.round(pxy.mean(0), 2).tolist(), area_m2=round(float(comp.sum()) * c * c, 2), low_pct=round(100 * float(low[win][comp].mean()), 1),
-                 ring_floor_pct=round(100 * float(floor[win][ring].mean()), 1) if ring.any() else 0.0)
+                 ring_floor_pct=round(100 * float(floor[win][ring].mean()), 1) if ring.any() else 0.0, defects=hit)
         g["reason"] = ("바닥보다 아래에 면이 보임 — 꺼진 자리 · 계단일 수 있음" if g["low_pct"] > 100 * low_share else
                        "둘레에 보이는 바닥이 적음 — 바닥 높이가 아닌 자리일 수 있음" if g["ring_floor_pct"] < 100 * ring_share else
                        f"{max_m2:g} m² 보다 넓음 — 다시 찍을 것" if g["area_m2"] > max_m2 else None)
@@ -509,6 +518,31 @@ def _patch_mask(ctx, defects, top=0.10, max_m2=4.0, low_share=0.1, ring_share=0.
             mask[win] |= ndimage.binary_dilation(comp) & free[win]
         out.append(g)
     return mask, sorted(out, key=lambda g: -g["area_m2"])
+
+
+def _mark_not_fixed(ctx, regions=None, stuck=False):
+    """보정 전 목록(defects_before.json)의 '자동 보정 대상'(fixable)을 보정 단계가 실제로 한 것에 맞춤 (E 매일 시험 12/2 ⑤: 9.87 m² 구멍이
+    '자동 보정 대상'으로 보였는데 4 m² 보다 넓어 덮지 않았음). 진단 때는 덮을 수 있는지 모르고, 보정 단계가 구멍을 재어 본 뒤에 앎.
+    regions = _patch_mask 의 구멍 목록 → 걸친 구멍 넓이의 절반도 덮이지 않은 no_visible_floor 는 fixable 거짓 + 이유. stuck → double_floor 도 거짓."""
+    p = ctx.path("defects_before.json")
+    J = json.load(open(p, encoding="utf-8"))
+    n = 0
+    for d in J["defects"]:
+        if d["type"] == "no_visible_floor" and regions is not None and d.get("fixable"):
+            rs = [g for g in regions if d["id"] in g.get("defects", ())]
+            done, total = sum(g["area_m2"] for g in rs if g["patched"]), sum(g["area_m2"] for g in rs)
+            if rs and done >= 0.5 * total:                      # 걸친 구멍 넓이의 절반 넘게 덮음 → 대상 그대로
+                continue
+            why = " · ".join(sorted({g["reason"] for g in rs if not g["patched"]})) or "덮을 구멍을 찾지 못함"
+            d["fixable"] = False
+            d["action"] = (f"보정 단계에서 덮지 않음 (걸친 구멍 {total:.1f} m² 가운데 {done:.2f} m² 만 덮음) — " if done else "보정 단계에서 덮지 않음 — ") + why + ("" if "다시 찍을" in why else ". 다시 찍을 후보")
+            n += 1
+        elif d["type"] == "double_floor" and stuck and d.get("fixable"):
+            d["fixable"], d["action"] = False, "이 설정에서는 보정으로 고치지 못함 — 충돌에서 이미 바닥 위 낮은 조각을 지우고 있고, 남은 겹침은 그보다 높은 자리임"
+            n += 1
+    if n:
+        json.dump(J, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return n
 
 
 def _base_low_h(cfg_path):
@@ -558,6 +592,8 @@ def s_correct(ctx):
             lines += ["floor_patch:", f"  mask_file: {mp.replace(os.sep, '/')}", "  depth_m: 0.005", ""]
             how.append(f"보이는 바닥 구멍 {sum(g['patched'] for g in regions)}곳 ({patch['area_m2']} m²)을 둘레 바닥 색의 판(FloorPatch, 바닥 0.5 cm 아래)으로 덮음 — 찍힌 바닥이 아님. 충돌 · Nav2 지도는 그대로")
         how += [f"덮지 않은 구멍 ({g['center'][0]}, {g['center'][1]}) {g['area_m2']} m² — {g['reason']}" for g in regions if not g["patched"]]
+    if patch is not None or stuck:
+        _mark_not_fixed(ctx, None if patch is None else patch["regions"], stuck)
     if len(lines) == 2:
         if stuck:                                               # 두 겹 바닥이 그대로 남음 — 보정 뒤에도 남은 것과 같게 실패로 (물리 엔진이 멈출 수 있음)
             return Result(FAIL, "충돌 바닥 두 겹이 남음 — 이 설정에서는 보정으로 고칠 수 없음", metrics=dict(floor_patch=patch), messages=how)
@@ -749,7 +785,8 @@ def s_report(ctx):
         verdict = "쓸 수 없음 — " + unusable[0]
     else:
         verdict = {PASS: "시뮬레이션에 올릴 수 있음 (주행 검증 전)", WARN: "올릴 수 있으나 아래 주의 항목을 볼 것", FAIL: "쓸 수 없음 — 아래 실패 단계 참고"}[worst]
-    L = [f"# scan2sim 보고서 — {ctx.get('name', '?')}", "", f"- 입력: `{os.path.basename(os.path.normpath(ctx['input']))}` ({'아이폰 LiDAR 원본 → ' if ctx.get('source') == 'stray' else ''}{ctx.get('kind') or '알 수 없음'})", f"- 만든 때: {time.strftime('%Y-%m-%d %H:%M')}",
+    label = ctx.get("label")                                    # 서버가 넘긴 올린 파일의 원래 이름 (__main__ --label). 없으면 전처럼 장면 이름 · 입력 경로의 이름
+    L = [f"# scan2sim 보고서 — {os.path.splitext(label)[0] if label else ctx.get('name', '?')}", "", f"- 입력: `{label or os.path.basename(os.path.normpath(ctx['input']))}` ({'아이폰 LiDAR 원본 → ' if ctx.get('source') == 'stray' else ''}{ctx.get('kind') or '알 수 없음'})", f"- 만든 때: {time.strftime('%Y-%m-%d %H:%M')}",
          f"- **판정: {verdict}**", "", "## 단계", "", "| 단계 | 판정 | 걸린 시간 | 요약 |", "| --- | --- | ---: | --- |"]
     L += [f"| {d['stage']} | {MARK[d['status']]} | {d['seconds']} s | {d['summary']} |" for d in res]
     notes = [(d["stage"], m) for d in res for m in d["messages"]]
@@ -808,7 +845,7 @@ def s_report(ctx):
         L += [f"- 보이는 바닥이 3~12 cm 솟은 자리: 빈 바닥 표본의 {lb['samples_over_3cm_pct']}% · 0.6 m 넘게 이어진 곳 {lb['runs_over_0p6m']}군데" + (f" (길이 m · 위치: {lb['longest']})" if lb["longest"] else "")]
     L += ["", "## 주의사항", "", "- 움직이는 물체(사람 · 차)는 스캔한 순간의 모습으로 굳어 있음", "- 유리 · 거울 · 광택 면은 형상이 틀릴 수 있음", "- 맵의 절대 크기는 줄자 실측과 대조하지 않았음", "- 넓은 실외는 대상이 아님 (스캔이 수십 cm 틀어짐)", ""]
     open(ctx.path("report.md"), "w", encoding="utf-8", newline="\n").write("\n".join(L))
-    json.dump(dict(name=ctx.get("name"), verdict=worst, stages=res), open(ctx.path("report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
+    json.dump(dict(name=ctx.get("name"), **({"label": label} if label else {}), verdict=worst, stages=res), open(ctx.path("report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
     return Result(worst if worst != FAIL else PASS, f"report.md — {verdict}")
 
 
