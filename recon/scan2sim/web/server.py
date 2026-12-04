@@ -267,6 +267,8 @@ def gate():
     if not (CFG["code"] and request.path.startswith("/api/")):
         return None
     got = request.headers.get("X-Code", request.args.get("code"))
+    if got is not None:
+        got = got.strip()                                       # 붙여 넣다 붙은 앞뒤 빈칸 — 머리글은 브라우저가 지우지만 ?code= 주소(3D 지도 · 내려받기)는 그대로 와서 401 이 됐음 (이슈 #8)
     n, who, now = CFG["code_tries"], client(), time.time()
     if n > 0 and got:
         with TRY_GUARD:
@@ -435,9 +437,10 @@ def worker():
         save(j)
         out = os.path.join(CFG["jobs"], jid, "out")
         limit = CFG["timeout_min"] * 60 if CFG["timeout_min"] > 0 else None
+        label = ["--label=" + j["name"]] if j.get("name") else []   # 보고서에 올린 파일의 원래 이름이 나오게 (저장은 input.* 그대로). "=" 로 붙임 — 이름이 "-" 로 시작해도 옵션으로 읽히지 않게 (12/2 E ⑥ · C20)
         try:
             with open(os.path.join(CFG["jobs"], jid, "run.txt"), "w", encoding="utf-8") as log:
-                p = subprocess.Popen([sys.executable, "-u", "-m", "scan2sim", os.path.join(CFG["jobs"], jid, "input", j["file"]), "--out", out], cwd=RECON, stdout=log, stderr=subprocess.STDOUT,
+                p = subprocess.Popen([sys.executable, "-u", "-m", "scan2sim", os.path.join(CFG["jobs"], jid, "input", j["file"]), "--out", out] + label, cwd=RECON, stdout=log, stderr=subprocess.STDOUT,
                                      env=dict(os.environ, PYTHONIOENCODING="utf-8"))
                 try:
                     rc = p.wait(timeout=limit)
