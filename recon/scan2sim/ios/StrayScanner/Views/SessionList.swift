@@ -127,6 +127,7 @@ struct SessionList: View {
             .background(Color("BackgroundColor").ignoresSafeArea())
             .onAppear {
                 DispatchQueue.main.async {
+                    Scan2SimImport.registerOrphans()        // 파일 앱 · Finder 로 넣은 촬영 폴더를 목록에 올림
                     viewModel.fetchSessions()
                 }
                 FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).forEach({ url in

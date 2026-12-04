@@ -77,7 +77,7 @@ final class Scan2SimCoverage {
         view.addSubview(label)
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+            label.topAnchor.constraint(equalTo: view.topAnchor, constant: 44),      // 위쪽 안내(걸은 거리) 아래
             label.heightAnchor.constraint(equalToConstant: 24)
         ])
     }

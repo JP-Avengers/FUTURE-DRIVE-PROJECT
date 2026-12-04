@@ -42,6 +42,9 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private var speed: Float = 0                // 약 0.3초에 걸쳐 고르게 한 값 (m/s)
     private var fastFrames = 0                  // 녹화 중 warnSpeed 를 넘은 프레임 수
     private var recordedFrames = 0
+    private let guide = Scan2SimGuide()         // 걸은 거리 · 되돌아옴
+    private let infoLabel = UILabel()           // 녹화 중 위쪽 안내 (가만히 1초 · 걸은 거리 · 5분 넘음)
+    private var guideFrames = 0
     private var arConfiguration: ARWorldTrackingConfiguration?
     private let session = ARSession()
     private let motionManager = CMMotionManager()
@@ -100,27 +103,100 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             speedLabel.bottomAnchor.constraint(equalTo: rgbView.bottomAnchor, constant: -14),
             speedLabel.heightAnchor.constraint(equalToConstant: 34)
         ])
+
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
+        infoLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
+        infoLabel.textColor = .white
+        infoLabel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        infoLabel.layer.cornerRadius = 6
+        infoLabel.layer.masksToBounds = true
+        infoLabel.isHidden = true
+        view.addSubview(infoLabel)
+        NSLayoutConstraint.activate([
+            infoLabel.centerXAnchor.constraint(equalTo: rgbView.centerXAnchor),
+            infoLabel.topAnchor.constraint(equalTo: rgbView.topAnchor, constant: 10),
+            infoLabel.heightAnchor.constraint(equalToConstant: 26)
+        ])
+    }
+
+    private func showWarning(_ text: String?, _ color: UIColor = .systemRed) {
+        guard let text = text else {
+            speedLabel.isHidden = true
+            return
+        }
+        speedLabel.text = "  \(text)  "
+        speedLabel.backgroundColor = color.withAlphaComponent(0.85)
+        speedLabel.isHidden = false
+    }
+
+    private static func trackingText(_ state: ARCamera.TrackingState) -> String? {
+        switch state {
+        case .normal: return nil
+        case .notAvailable: return "위치 추적 안 됨"
+        case .limited(let reason):
+            switch reason {
+            case .initializing: return "위치 잡는 중…"
+            case .excessiveMotion: return "너무 빨리 움직임"
+            case .insufficientFeatures: return "어둡거나 무늬가 없음 — 다른 곳을 비출 것"
+            case .relocalizing: return "위치를 다시 찾는 중"
+            @unknown default: return "위치 추적이 불안정함"
+            }
+        }
+    }
+
+    /// 화면 안내: 아래쪽 경고(빠름 > 되돌아옴 > 위치 추적) · 위쪽 정보(가만히 1초 · 걸은 거리 · 5분 넘음)
+    private func updateGuidance(_ frame: ARFrame, position: simd_float3, tracking: Bool) {
+        let recording = startedRecording != nil
+        if recording {
+            guide.update(position: position, timestamp: frame.timestamp, tracking: tracking)
+        }
+        guideFrames += 1
+        if guideFrames % 6 != 0 { return }                  // 화면 글자는 초당 10번만 고침
+        if recording && speed > RecordSessionViewController.warnSpeed {
+            showWarning("너무 빠름 — 천천히", .systemRed)
+        } else if recording && guide.revisiting {
+            showWarning("되돌아옴 — 두 겹으로 찍힐 수 있음", .systemOrange)
+        } else if let text = RecordSessionViewController.trackingText(frame.camera.trackingState) {
+            showWarning(text, .darkGray)
+        } else {
+            showWarning(nil)
+        }
+        if recording {
+            let text: String
+            if guide.elapsed < Scan2SimGuide.holdSeconds {
+                text = "1초 가만히"
+            } else if guide.elapsed > Scan2SimGuide.maxSeconds {
+                text = String(format: "걸은 거리 %.1f m · 5분 넘음 — 나눠 찍기", guide.distance)
+            } else if guide.distance < Scan2SimGuide.minDistance {
+                text = String(format: "걸은 거리 %.1f m (5 m 넘게)", guide.distance)
+            } else {
+                text = String(format: "걸은 거리 %.1f m", guide.distance)
+            }
+            infoLabel.text = "  \(text)  "
+        }
+        infoLabel.isHidden = !recording
     }
 
     /// 프레임 사이 카메라 이동으로 빠르기를 잼. 추적이 정상이 아닐 때 · 자세가 튄 때(한 프레임에 0.5 m 넘게)는 건너뜀
     private func updateSpeed(_ frame: ARFrame) {
         let c = frame.camera.transform.columns.3
         let p = simd_float3(c.x, c.y, c.z)
+        var tracking = false
+        if case .normal = frame.camera.trackingState { tracking = true }
         defer {
             lastPosition = p
             lastTimestamp = frame.timestamp
+            updateGuidance(frame, position: p, tracking: tracking)
         }
-        guard case .normal = frame.camera.trackingState, let last = lastPosition else { return }
+        guard tracking, let last = lastPosition else { return }
         let dt = Float(frame.timestamp - lastTimestamp)
         let d = simd_distance(p, last)
         if dt <= 0 || dt > 0.5 || d > 0.5 { return }
         speed += (d / dt - speed) * 0.05
-        let recording = startedRecording != nil
-        if recording {
+        if startedRecording != nil {
             recordedFrames += 1
             if speed > RecordSessionViewController.warnSpeed { fastFrames += 1 }
         }
-        speedLabel.isHidden = !(recording && speed > RecordSessionViewController.warnSpeed)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -304,6 +380,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         coverage?.reset()
         fastFrames = 0
         recordedFrames = 0
+        guide.reset()
         startRawIMU()
     }
 
@@ -316,7 +393,8 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         speedLabel.isHidden = true
-        Scan2SimLog.write("녹화 끝: \(recordedFrames)프레임 중 초속 \(RecordSessionViewController.warnSpeed) m 넘은 것 \(fastFrames)")
+        infoLabel.isHidden = true
+        Scan2SimLog.write("녹화 끝: \(recordedFrames)프레임 중 초속 \(RecordSessionViewController.warnSpeed) m 넘은 것 \(fastFrames) · 걸은 거리 \(String(format: "%.1f", guide.distance)) m · 되돌아옴 \(guide.revisitCount)번")
         // Stop IMU updates
         stopRawIMU()
         datasetEncoder?.wrapUp()

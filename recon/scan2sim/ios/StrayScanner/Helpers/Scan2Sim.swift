@@ -348,12 +348,25 @@ struct Scan2SimUploadView: View {
     @AppStorage(Scan2SimStore.codeKey) private var code = ""
     @StateObject private var uploader = Scan2SimUploader()
     @State private var webJob: Scan2SimJobRef?
+    @State private var precheck: Scan2SimPrecheck?
     @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
 
     var body: some View {
         NavigationView {
             Form {
                 Scan2SimServerFields(server: $server, code: $code)
+                Section(header: Text("올리기 전 검사")) {
+                    if let check = precheck {
+                        Text(check.summary).font(.footnote)
+                        ForEach(check.errors, id: \.self) { Text($0).foregroundColor(.red) }
+                        ForEach(check.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
+                        if check.errors.isEmpty && check.warnings.isEmpty {
+                            Text("문제 없음").foregroundColor(.green)
+                        }
+                    } else {
+                        HStack { ProgressView(); Text("촬영본을 살피는 중…").padding(.leading, 8) }
+                    }
+                }
                 Section(footer: Text("올리는 동안 이 화면을 열어 두세요. 앱이 뒤로 가면 전송이 멈춥니다.")) {
                     progress
                 }
@@ -373,6 +386,10 @@ struct Scan2SimUploadView: View {
             })
         }
         .interactiveDismissDisabled(uploader.busy)
+        .task {
+            guard let directory = directory, precheck == nil else { return }
+            precheck = await Task.detached(priority: .userInitiated) { Scan2SimPrecheck.run(directory) }.value
+        }
         .onChange(of: uploader.phase) { phase in
             if case .done(let jid) = phase { open(jid) }
         }
@@ -403,7 +420,7 @@ struct Scan2SimUploadView: View {
     }
 
     private var uploadButton: some View {
-        Button("서버로 올리기") {
+        Button((precheck?.errors.isEmpty ?? true) ? "서버로 올리기" : "그래도 올리기 (서버가 거절할 수 있음)") {
             guard let directory = directory, let base = Scan2SimStore.baseURL(server) else { return }
             uploader.start(directory: directory, recordingKey: recordingKey, base: base, code: code)
         }

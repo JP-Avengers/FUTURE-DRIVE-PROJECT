@@ -72,6 +72,8 @@
 		5C2A00032F00000000A10001 /* Scan2Sim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2A00012F00000000A10001 /* Scan2Sim.swift */; };
 		5C2A00052F00000000A10001 /* Scan2SimCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2A00042F00000000A10001 /* Scan2SimCoverage.swift */; };
 		5C2A00062F00000000A10001 /* Scan2SimCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2A00042F00000000A10001 /* Scan2SimCoverage.swift */; };
+		5C2A00082F00000000A10001 /* Scan2SimCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2A00072F00000000A10001 /* Scan2SimCapture.swift */; };
+		5C2A00092F00000000A10001 /* Scan2SimCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2A00072F00000000A10001 /* Scan2SimCapture.swift */; };
 		709259192E0B79AB00A7B62E /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
 		70CF35492E17803700276207 /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
 /* End PBXBuildFile section */
@@ -130,6 +132,7 @@
 		38FB73242573ECE2007D9CB0 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BridgeHeader.h; path = StrayScanner/BridgeHeader.h; sourceTree = "<group>"; };
 		5C2A00012F00000000A10001 /* Scan2Sim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scan2Sim.swift; sourceTree = "<group>"; };
 		5C2A00042F00000000A10001 /* Scan2SimCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scan2SimCoverage.swift; sourceTree = "<group>"; };
+		5C2A00072F00000000A10001 /* Scan2SimCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scan2SimCapture.swift; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* ShareUtility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareUtility.swift; sourceTree = "<group>"; };
 		AC52749A3B5AED09C9753120 /* Pods-StrayScanner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-StrayScanner.debug.xcconfig"; path = "Target Support Files/Pods-StrayScanner/Pods-StrayScanner.debug.xcconfig"; sourceTree = "<group>"; };
 		DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_StrayScanner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -257,6 +260,7 @@
 			isa = PBXGroup;
 			children = (
 				709259182E0B79AB00A7B62E /* ShareUtility.swift */,
+				5C2A00072F00000000A10001 /* Scan2SimCapture.swift */,
 				5C2A00042F00000000A10001 /* Scan2SimCoverage.swift */,
 				5C2A00012F00000000A10001 /* Scan2Sim.swift */,
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
@@ -530,6 +534,7 @@
 				386E277825991163007D023B /* RecordButton.swift in Sources */,
 				385999BF25616F2B00F3F681 /* SceneDelegate.swift in Sources */,
 				709259192E0B79AB00A7B62E /* ShareUtility.swift in Sources */,
+				5C2A00082F00000000A10001 /* Scan2SimCapture.swift in Sources */,
 				5C2A00052F00000000A10001 /* Scan2SimCoverage.swift in Sources */,
 				5C2A00022F00000000A10001 /* Scan2Sim.swift in Sources */,
 				38694C8026D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
@@ -564,6 +569,7 @@
 				3807421027BBD07D003194C1 /* PngEncoder.mm in Sources */,
 				3863FE6C25FCBB0E00C1DA4F /* SceneDelegate.swift in Sources */,
 				70CF35492E17803700276207 /* ShareUtility.swift in Sources */,
+				5C2A00092F00000000A10001 /* Scan2SimCapture.swift in Sources */,
 				5C2A00062F00000000A10001 /* Scan2SimCoverage.swift in Sources */,
 				5C2A00032F00000000A10001 /* Scan2Sim.swift in Sources */,
 				38694C8126D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
