@@ -164,23 +164,26 @@ const $ = (id) => document.getElementById(id);
 const hasSceneCenter = (d) => Array.isArray(d?.center_scene) && d.center_scene.length === 3 && d.center_scene.every(Number.isFinite);
 const CHUNK = 8 * 1024 * 1024, RETRIES = 8;
 const MARK = { pass: "통과", warn: "주의", fail: "실패", skip: "건너뜀", running: "진행 중", pending: "" };
-let retryAuth = false;
+let retryAuth = false, retryScene = false;   // retryScene = 끝난 작업의 3D 지도가 접속 코드로 막힘 — 코드를 다시 넣으면 다시 엶
 let file = null, jobId = null, job = null, phase = "before", selected = null;
 
 // ── 서버 ─────────────────────────────────────────────────────────────
-const headers = () => ($("code").value ? { "X-Code": $("code").value } : {});
+// 접속 코드는 앞뒤 빈칸을 빼고 씀 — 카톡 등에서 복사해 붙이면 끝에 빈칸이 붙음. 머리글(X-Code)은 브라우저가 빈칸을 지우지만
+// 주소(?code=)는 그대로 가서 3D 지도 · 지도 그림 · 내려받기만 401 이 되던 것 (이슈 #8, 12/3 E 매일 시험 ⑧)
+const codeVal = () => $("code").value.trim();
+const headers = () => (codeVal() ? { "X-Code": codeVal() } : {});
 // 서버가 받아 준 접속 코드만 이 탭에 기억 (주소에서 지운 뒤 새로 고쳐도 남게) — 틀린 코드는 버림
 let kept;
 function keepCode(v) { if (v === kept) return; kept = v; try { v ? sessionStorage.setItem("scan2sim-code", v) : sessionStorage.removeItem("scan2sim-code"); } catch {} }
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { ...headers(), ...(opt.headers || {}) } });
-  if (r.status === 401) { const error = new Error($("code").value ? "접속 코드가 맞지 않음 — 다시 넣을 것" : "접속 코드를 넣어야 함"); $("code").hidden = false; keepCode(""); error.status = 401; throw error; }
+  if (r.status === 401) { const error = new Error(codeVal() ? "접속 코드가 맞지 않음 — 다시 넣을 것" : "접속 코드를 넣어야 함"); $("code").hidden = false; keepCode(""); error.status = 401; throw error; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const error = new Error(j.error || `서버 오류 ${r.status}`); error.status = r.status; throw error; }
-  keepCode($("code").value);
+  keepCode(codeVal());
   return j;
 }
-const withCode = (u) => ($("code").value ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent($("code").value)}` : u);
+const withCode = (u) => (codeVal() ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent(codeVal())}` : u);
 
 // ── 파일 고르기 · 올리기 ─────────────────────────────────────────────
 function pick(f) {
@@ -419,7 +422,7 @@ const hint = $("hint").firstElementChild, hintHome = hint.innerHTML;   // 처음
 
 function clearScene() {
   ++viewVersion;
-  selected = null;
+  selected = null; retryScene = false;
   viewer?.clear();
   $("hud").hidden = true;
   mapReady = false; showMap();
@@ -445,14 +448,21 @@ async function loadScene() {
     const ceiling = job.metrics?.before?.has_ceiling === true;
     if (!await viewer.load(withCode(`/api/jobs/${jobId}/preview.glb`), ceiling)) return;
     if (version !== viewVersion) return;
+    keepCode(codeVal());                                            // 3D 지도를 받았으면 코드가 맞은 것 — 401 뒤에 다시 넣은 코드도 이 탭에 기억
     $("hint").hidden = true;
     $("hud").hidden = false;
     $("patchKey").hidden = !viewer.hasPatch();
     viewer.drawMarkers(currentDefects(), selected);
     const active = currentDefects().find(d => d.id === selected);
     if (active) viewer.focusDefect(active);
-  } catch {
-    if (version === viewVersion) hint.textContent = "3D 지도를 열 수 없음 — 결함 위치와 범위는 목록에서 볼 것";
+  } catch (e) {
+    if (version !== viewVersion) return;
+    // 3D 지도가 401 이면 코드가 틀린 것 — 숨겨 둔 코드 칸을 다시 보이고, 고쳐 넣으면 지도 · 내려받기 링크를 다시 만듦 (이슈 #9, 12/3 E 매일 시험 ⑨)
+    if (e?.response?.status === 401) {
+      retryScene = true; $("code").hidden = false; keepCode("");
+      $("note").textContent = "접속 코드가 맞지 않음 — 위 칸에 다시 넣고 Enter";
+      hint.textContent = "접속 코드가 맞지 않아 3D 지도를 열 수 없음 — 왼쪽 위 칸에 코드를 다시 넣을 것";
+    } else hint.textContent = "3D 지도를 열 수 없음 — 결함 위치와 범위는 목록에서 볼 것";
   }
 }
 
@@ -462,11 +472,14 @@ addEventListener("hashchange", openFromHash);
 // QR 주소의 ?code= 는 읽은 뒤 주소에서 지움 — 결과 링크에 코드가 같이 퍼지지 않고, 틀린 코드가 열 때마다 다시 가지 않게
 const entryUrl = new URL(location.href);
 if (entryUrl.searchParams.has("code")) {
-  $("code").value = entryUrl.searchParams.get("code");
+  $("code").value = entryUrl.searchParams.get("code").trim();
   history.replaceState(null, "", location.pathname + location.hash);
-} else { try { $("code").value = sessionStorage.getItem("scan2sim-code") || ""; } catch {} }
+} else { try { $("code").value = (sessionStorage.getItem("scan2sim-code") || "").trim(); } catch {} }
 function retryWithCode() {
-  if (retryAuth && jobId && $("code").value) { retryAuth = false; poll(); }
+  $("code").value = codeVal();
+  if (!codeVal()) return;
+  if (retryAuth && jobId) { retryAuth = false; poll(); }
+  else if (retryScene && job && (job.status === "done" || job.status === "failed")) { retryScene = false; clearScene(); finish(); }   // 끝난 작업의 3D 지도 · 내려받기 링크를 새 코드로
 }
 $("code").addEventListener("change", retryWithCode);
 $("code").addEventListener("change", () => { if ($("samples").hidden) loadSamples(); });
