@@ -57,7 +57,7 @@ def check_layout(rows):
     out, seen = [], defaultdict(int)
     for r in rows:
         seen[(r["method"], r["scenario"], r["direction"], r["seed"])] += 1
-    out += ["같은 열쇠 %d행: %s %s %s seed %s — 짝 비교에서 한 행만 쓰임" % ((n,) + k) for k, n in sorted(seen.items()) if n > 1]
+    out += ["같은 열쇠 %d행: %s %s %s seed %s — 짝 비교에서 뺌(칸 통과율에는 둘 다 셈)" % ((n,) + k) for k, n in sorted(seen.items()) if n > 1]
     got = defaultdict(list)
     for r in rows:
         got[(r["method"], r["scenario"].replace("parking_r3_", ""), r["direction"])].append(r["seed"])
@@ -76,11 +76,14 @@ def check_layout(rows):
 def compare(rows, a, b, drop=None):
     """방법 a 대 b. 돌려주는 것: 짝 수 · (둘 다, a 만, b 만, 둘 다 실패) · McNemar p · 칸 (높음, 같음, 낮음) · 부호 p · 견준 칸 수."""
     keep = [r for r in rows if not (drop and drop(r))]
-    by = defaultdict(dict)
+    by, cnt = defaultdict(dict), defaultdict(int)
     for r in keep:
         if r["method"] in (a, b):
-            by[(r["scenario"], r["direction"], r["seed"])][r["method"]] = truthy(r["pass"])
-    pairs = [v for v in by.values() if a in v and b in v]
+            k = (r["scenario"], r["direction"], r["seed"])
+            by[k][r["method"]] = truthy(r["pass"])
+            cnt[k + (r["method"],)] += 1
+    # 같은 열쇠가 한 방법 안에서 겹치면 그 짝은 뺌 (analyze_runs.py 와 같은 규칙)
+    pairs = [v for k, v in by.items() if a in v and b in v and cnt[k + (a,)] == 1 and cnt[k + (b,)] == 1]
     both = sum(v[a] and v[b] for v in pairs)
     only_a = sum(v[a] and not v[b] for v in pairs)
     only_b = sum(v[b] and not v[a] for v in pairs)
