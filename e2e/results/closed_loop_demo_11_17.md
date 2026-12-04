@@ -4,6 +4,7 @@
 - 실행: D 서버 11.17 10:03–10:28 · 씬 v0.8 r3 · 레포 `5a565ae972d1`(깨끗한 작업 트리) · `eval/xm_batch.sh` · LiDAR 켬 · 이탈 한도 2.0 m · 정지 10 s · 제한 시간 300 s.
 - 원본: D → E 전달 9 — 묶음 5개(results.csv · 회 JSON(track) · 노드 로그 · xm_infer.csv · 메타) + `results_all.csv` 11행.
 - 확인(E): 11행의 `mean_cte` · `max_cte` · `p95_cte` 를 회 JSON 궤적(`t ≥ t_goal`, `judged_samples` 까지)에서 다시 계산해 CSV 와 일치. 메타의 ckpt sha · `prev_action_mode` 도 위와 같음. `analyze_runs.py --expect-n 11` 은 D 쪽 ANALYZE_RUNS_OK(경고 1 = Nav2 행 없음).
+- `results_all.csv` 에서 반시계 seed 1 · 2 는 열쇠(방법 · 시나리오 · 방향 · seed)가 같은 줄이 둘씩 있다 — 다시 돌린 회가 아니라 **출발이 다른 묶음**(씬 출발 / 맞춘 출발, 아래 표 '출발' 칸)이다. `note` 칸에는 이 차이가 없고 `log_path` 폴더 이름(`…demo_scene_ccw` · `…demo_scene_ccw_rep` / `…demo_align_ccw`)으로 가른다(D 12.4). 분석기 둘은 같은 열쇠 줄을 짝 비교에서 뺀다.
 - 폐루프 결과를 본 뒤의 **관찰 · 가설**이고 판정이 아님. 모델 · 노드는 동결 뒤라 안 바꿈. 11.20 후보는 E6 그대로.
 
 ## 한 줄

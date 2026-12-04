@@ -26,7 +26,8 @@ PREDICTED = {
     ("straight_south", "cw"): (3, 3), ("curve_se_ccw", "ccw"): (3, 3), ("lap", "cw"): (3, 3), ("lap", "ccw"): (3, 3),
 }
 PREDICTED_TOTAL = (13, 17)
-# 60회 구성 — D 11.17 안(XM_HARNESS.md §7): 칸 8 × 파인튜닝 · 제로샷 반복 3(seed 1–3), Nav2 칸마다 1 + 장애물 칸 1 더. 구성 확인(경고)에만 씀
+# 60회 구성 — D 11.17 안(XM_HARNESS.md §7): 칸 8 × 파인튜닝 · 제로샷 반복 3(seed 1–3), Nav2 칸마다 1 + 장애물 칸 1 더
+# (D 12.4: Nav2 seed = 8칸 seed 1 + 장애물 4칸 seed 2, seed 3 없음). 구성 확인(경고)에만 씀
 CELLS_60 = [("straight_south", "cw"), ("curve_se_ccw", "ccw"), ("lap", "cw"), ("lap", "ccw"),
             ("obs_demo", "cw"), ("obs_demo", "ccw"), ("obs_slalom", "cw"), ("obs_cones", "ccw")]
 
@@ -66,9 +67,9 @@ def check_layout(rows):
             continue
         for sc, d in CELLS_60:
             s = sorted(got.get((m, sc, d), []))
-            want = 3 if m != NAV else (2 if sc.startswith("obs_") else 1)
-            if len(s) != want or (m != NAV and s != ["1", "2", "3"]):
-                out.append("%s %s %s: %d회(seed %s) — 구성은 %d회" % (m, sc, d, len(s), ",".join(s) or "없음", want))
+            want = ["1", "2", "3"] if m != NAV else (["1", "2"] if sc.startswith("obs_") else ["1"])
+            if s != want:   # 12.4: Nav2 도 seed 값까지 봄(장애물 칸 seed 1 · 3 이면 회 수는 맞아도 seed 2 짝이 빔)
+                out.append("%s %s %s: %d회(seed %s) — 구성은 seed %s" % (m, sc, d, len(s), ",".join(s) or "없음", ",".join(want)))
         out += ["%s %s %s: 구성에 없는 칸 %d회" % (k + (len(v),)) for k, v in sorted(got.items()) if k[0] == m and k[1:] not in CELLS_60]
     return out
 
@@ -125,7 +126,7 @@ def main():
     out = ["# 60회 — 칸 단위 읽기 (`e2e/results/closed_loop_60/cell_level.py`)", "",
            "행 %d · 방법 %s. 읽는 법은 `PLAN.md` '60회 읽는 법(11.24)'." % (len(rows), " · ".join(methods)), ""]
     warn = check_layout(rows)
-    out += ["## 구성 확인 (D 11.17 안 — 칸 8, 파인튜닝 · 제로샷 칸마다 seed 1–3, Nav2 칸마다 1 · 장애물 칸 2)", ""]
+    out += ["## 구성 확인 (D 11.17 안 — 칸 8, 파인튜닝 · 제로샷 칸마다 seed 1–3, Nav2 칸마다 seed 1 · 장애물 칸은 seed 1 · 2)", ""]
     out += ["- " + w for w in warn] or ["- 맞음"]
     out.append("")
     sys.stderr.reconfigure(errors="replace")   # Windows cp949 콘솔

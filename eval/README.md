@@ -87,4 +87,5 @@ python3 eval/analyze_runs.py data/eval/<묶음>/results.csv [더 있으면 이�
 - **표** — 방법 전체 · 방법 × 종류(직진 · 곡선 · 장애물) · 방법 × 시나리오 · × 방향: N · 성공률 + Wilson 95 % 구간 · `max_cte` 평균 · 중앙 · 최대 · 랩(통과한 회만) · 개입/회 · 충돌 · 실패 사유, 기준별 실패 수, 실패한 회 목록.
 - **방법 비교**(`--ref` 기준 대 나머지) — 성공률 차 + Newcombe 구간 · Fisher p, 같은 `scenario` · `direction` · `seed` 짝이면 McNemar · 부호 검정 · Wilcoxon(정확 p, scipy 없이). N 이 작아 구간이 넓습니다 — 10회 중 8회 통과의 구간이 0.49 ~ 0.94, 짝 5개 부호 검정의 가장 작은 p 가 0.0625.
 - 필요: numpy · pandas 만(`python3 -I` 로 돎 — 서버 `eval_env` 또는 시스템 python3). 리허설(11.16–23) 결과 CSV 로 한 번 돌려 오류 0 을 확인한 뒤 스키마를 동결합니다.
+- **12.6 묶음(D 12.4)**: 방법별 `results.csv` 3개 + 합친 `results_all.csv`(60행) + `runs/*.json`. `results_all.csv` 하나만 넣음 — 넷을 같이 넣으면 `analyze_runs.py` 는 `run_id` 중복 오류로 멈춤(`cell_level.py` 는 경고만 내고 합계가 두 배가 되니 같은 파일만 넣음). 방법별 3개만 넣으면 뺀 줄이 없을 때만 같은 표. 다시 돌려 뺀 줄은 따로 파일로 옴 — 읽는 법은 `e2e/PLAN.md` 11.24 '안 하는 것'의 12.4 줄. 받으면 먼저: `results_all.csv` 의 `run_id` + 뺀 줄 = 방법별 3개의 `run_id` 합 · 방법마다 `note` 의 `ckpt_sha12` 한 값(파인튜닝 `551cee7beb5d` · 제로샷 `339c68f9e027`) · `log_path` 60개가 모두 다르고 `runs/` 에 있음.
 - 동결 전 D 확인할 것(60회 구성 · 개입 정의 · 재시도 행 · 충돌 판정 범위 · 시드 뜻 · 씬 판 · 평가 4종)은 `results_schema.md` 6장.
