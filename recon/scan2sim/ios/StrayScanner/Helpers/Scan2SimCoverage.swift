@@ -24,6 +24,8 @@ final class Scan2SimCoverage {
     static let depthStride = 3              // 깊이 그림(256×192)을 몇 화소마다 볼지
     static let sampleEvery = 10             // 몇 프레임마다 깊이를 볼지 (60 fps → 초당 6번)
     static let refreshSeconds = 0.5         // 파란 면을 다시 그리는 간격
+    static let rebuildRange: Float = 7.0    // 카메라에서 이보다 먼 메시 덩어리는 다시 만들지 않음 — 찍힘은 maxDepth 안에서만 바뀌므로.
+                                            // (12.05 실측: 메시가 50만 면으로 늘면 전부 다시 만드느라 저장 프레임이 초당 58 → 42장으로 떨어짐)
     static let minUncovered = 2             // 세 꼭짓점 중 이만큼 안 찍혔으면 그 면을 파랗게 둠
     static let minHits: UInt8 = 3           // 한 칸을 이만큼의 서로 다른 프레임에서 봐야 "찍힘" (초당 6번 보므로 약 0.5초) — 스치기만 한 곳은 남김
     static let skipSeconds: TimeInterval = 1.0   // 녹화 시작 뒤 이만큼은 세지 않음 (서버 엔진이 처음 1초를 버림)
@@ -41,6 +43,7 @@ final class Scan2SimCoverage {
     // work 큐에서만 만짐
     private var covered: [Int64: UInt8] = [:]           // 칸 → 그 칸을 본 프레임 수 (minHits 에서 멈춤)
     private var nodes: [UUID: SCNNode] = [:]
+    private var counts: [UUID: (left: Int, all: Int, floorLeft: Int, floorAll: Int)] = [:]
 
     // main 에서만 만짐
     private var frameCount = 0
@@ -123,7 +126,7 @@ final class Scan2SimCoverage {
     /// 녹화를 새로 시작할 때 — 찍힌 자리 기억을 비움 (앞 촬영에서 본 곳은 이번 촬영본에 없음)
     func reset() {
         recordStart = nil
-        work.async { self.covered.removeAll() }
+        work.async { self.covered.removeAll(); self.counts.removeAll() }      // counts 를 비우면 먼 덩어리도 한 번 다시 만듦
     }
 
     /// 프레임마다 부름. 녹화 중일 때만, 몇 프레임에 한 번 깊이를 보고 찍힌 자리를 기억함.
@@ -202,14 +205,23 @@ final class Scan2SimCoverage {
     private func refresh() {
         if refreshing || view.isHidden { return }
         if veil.parent == nil, let pov = view.pointOfView { pov.addChildNode(veil) }
-        guard let anchors = session.currentFrame?.anchors.compactMap({ $0 as? ARMeshAnchor }) else { return }
+        guard let frame = session.currentFrame else { return }
+        let anchors = frame.anchors.compactMap({ $0 as? ARMeshAnchor })
+        let eye = frame.camera.transform.columns.3
         refreshing = true
         work.async {
             var seen = Set<UUID>()
             var left = 0, all = 0, floorLeft = 0, floorAll = 0
             for anchor in anchors {
                 seen.insert(anchor.identifier)
+                let o = anchor.transform.columns.3
+                let far = simd_distance(simd_float3(o.x, o.y, o.z), simd_float3(eye.x, eye.y, eye.z)) > Scan2SimCoverage.rebuildRange
+                if far, self.nodes[anchor.identifier] != nil, let c = self.counts[anchor.identifier] {
+                    left += c.left; all += c.all; floorLeft += c.floorLeft; floorAll += c.floorAll
+                    continue
+                }
                 let built = self.build(anchor)
+                self.counts[anchor.identifier] = (built.left, built.all, built.floorLeft, built.floorAll)
                 left += built.left
                 all += built.all
                 floorLeft += built.floorLeft
@@ -229,6 +241,7 @@ final class Scan2SimCoverage {
             for id in self.nodes.keys.filter({ !seen.contains($0) }) {
                 self.nodes[id]?.removeFromParentNode()
                 self.nodes[id] = nil
+                self.counts[id] = nil
             }
             let cells = self.covered.values.reduce(0) { $0 + ($1 >= Scan2SimCoverage.minHits ? 1 : 0) }
             DispatchQueue.main.async {
