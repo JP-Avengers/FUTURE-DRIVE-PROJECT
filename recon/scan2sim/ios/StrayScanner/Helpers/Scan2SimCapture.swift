@@ -23,10 +23,11 @@ final class Scan2SimGuide {
     static let step: Float = 0.1                    // 이만큼 움직였을 때만 거리로 셈 (제자리 떨림을 거리로 세지 않게)
     static let crumbStep: Float = 0.5               // 지나온 자리를 남기는 간격
     // 되돌아옴: 엔진(stray_revisit)이 "다시 본 곳"으로 치는 조건(20초 넘게 앞 · 수평 1.5 m 안)에,
-    // 그 사이 걸은 거리 조건을 더함 — 방 안을 도는 것까지 계속 알리지 않게 (값은 D 가 정함, 실기기에서 조정)
+    // 그 사이 걸은 거리 조건을 더함 — 제자리에 20초 서 있는 것을 되돌아옴으로 세지 않게.
+    // 처음 20 m 로 뒀더니 복도를 21 m 가서 되돌아온 촬영(12.05)에서 안 걸림(왕복은 그 사이 거리가 돌아선 곳까지의 두 배뿐) → 5 m
     static let revisitRadius: Float = 1.5
     static let revisitGap: TimeInterval = 20
-    static let revisitPath: Float = 20
+    static let revisitPath: Float = 5
 
     private(set) var distance: Float = 0            // 걸은 거리 (m)
     private(set) var revisiting = false             // 지금 지나온 곳 근처에 있음

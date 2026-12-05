@@ -45,6 +45,11 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private let guide = Scan2SimGuide()         // 걸은 거리 · 되돌아옴
     private let infoLabel = UILabel()           // 녹화 중 위쪽 안내 (가만히 1초 · 걸은 거리 · 5분 넘음)
     private var guideFrames = 0
+    // 화면으로 보는 추적 위험: 밝기 평균이 이보다 낮으면 "가려짐" (12.05 실측: 가렸을 때 4~6, 평소 150 안팎),
+    // 특징점이 이보다 적으면 "무늬 적음" (값은 D 가 임시로 정함 — 기록의 "특징점" 수를 보고 조정)
+    private static let darkMean = 25
+    private static let fewFeatures = 20
+    private var sceneNote: String?
     private var arConfiguration: ARWorldTrackingConfiguration?
     private let session = ARSession()
     private let motionManager = CMMotionManager()
@@ -157,6 +162,8 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         } else if recording && guide.revisiting {
             showWarning("되돌아옴 — 두 겹으로 찍힐 수 있음", .systemOrange)
         } else if let text = RecordSessionViewController.trackingText(frame.camera.trackingState) {
+            showWarning(text, .darkGray)
+        } else if let text = sceneNote {
             showWarning(text, .darkGray)
         } else {
             showWarning(nil)
@@ -281,7 +288,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private var diagFrames = 0
     private func logBrightness(_ frame: ARFrame) {
         diagFrames += 1
-        if diagFrames % 60 != 1 { return }
+        if diagFrames % 12 != 1 { return }                  // 초당 5번 — 화면 안내용. 기록은 1초에 한 번
         let buf = frame.capturedImage
         CVPixelBufferLockBaseAddress(buf, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buf, .readOnly) }
@@ -300,7 +307,18 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                 top = max(top, v)
             }
         }
-        Scan2SimLog.write("프레임 \(diagFrames): 밝기 평균 \(n > 0 ? sum / n : -1) · 최대 \(top) · \(w)x\(h) · 형식 \(CVPixelBufferGetPixelFormatType(buf)) · 추적 \(frame.camera.trackingState) · 빠르기 \(String(format: "%.2f", speed)) m/s\(coverage.map { " · " + $0.summary } ?? "")")
+        let mean = n > 0 ? sum / n : -1
+        let features = frame.rawFeaturePoints?.points.count ?? 0
+        // scan2sim: ARKit 은 카메라를 가려도 몇 초 동안 "정상"이라고 함(관성 센서로 버팀) — 화면 자체를 보고 먼저 알림
+        if mean >= 0 && mean < RecordSessionViewController.darkMean {
+            sceneNote = "카메라가 가려졌거나 너무 어두움"
+        } else if features < RecordSessionViewController.fewFeatures {
+            sceneNote = "무늬가 적음 — 벽에서 떨어지거나 다른 곳을 비출 것"
+        } else {
+            sceneNote = nil
+        }
+        if diagFrames % 60 != 1 { return }
+        Scan2SimLog.write("프레임 \(diagFrames): 밝기 평균 \(mean) · 특징점 \(features) · 최대 \(top) · \(w)x\(h) · 형식 \(CVPixelBufferGetPixelFormatType(buf)) · 추적 \(frame.camera.trackingState) · 빠르기 \(String(format: "%.2f", speed)) m/s\(coverage.map { " · " + $0.summary } ?? "")")
     }
 
     private func showNoDepthNotice() {
