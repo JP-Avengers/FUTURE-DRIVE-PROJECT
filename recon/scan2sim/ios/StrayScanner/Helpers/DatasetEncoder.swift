@@ -38,6 +38,13 @@ class DatasetEncoder {
     public let imuPath: URL
     public var status = Status.allGood
     private let queue: DispatchQueue
+    // scan2sim: 깊이 · 신뢰도 PNG 는 따로 여러 줄에서 씀 — 한 줄로 쓰면 60장 설정에서 여유가 없어 프레임이 빠짐.
+    // 영상 · 자세는 순서가 중요해 위의 한 줄(queue)에 그대로 둠. 밀린 PNG 가 pngBacklog 를 넘으면 그 프레임은 통째로 버림(깊이 수 = 자세 수 유지)
+    private static let pngBacklog = 12
+    private let pngQueue = DispatchQueue(label: "encoderPngQueue", qos: .userInitiated, attributes: .concurrent)
+    private let pngSemaphore = DispatchSemaphore(value: DatasetEncoder.pngBacklog)
+    private let pngGroup = DispatchGroup()
+    private(set) var droppedFrames = 0      // 저장이 밀려 버린 프레임 수 (진단용)
     
     private var latestAccelerometerData: (timestamp: Double, data: simd_double3)?
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
@@ -74,6 +81,12 @@ class DatasetEncoder {
         }
         // Drop frame if encoding is backed up to avoid accumulating ARFrame references.
         guard encodingSemaphore.wait(timeout: .now()) == .success else {
+            droppedFrames += 1
+            return
+        }
+        guard pngSemaphore.wait(timeout: .now()) == .success else {
+            encodingSemaphore.signal()
+            droppedFrames += 1
             return
         }
         let frameNumber: Int = savedFrames
@@ -85,13 +98,24 @@ class DatasetEncoder {
                 self.dispatchGroup.leave()
             }
             if let sceneDepth = frame.sceneDepth {
-                self.depthEncoder.encodeFrame(frame: sceneDepth.depthMap, frameNumber: frameNumber)
-                if let confidence = sceneDepth.confidenceMap {
-                    self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
-                } else {
+                let depth = self.depthEncoder.prepare(frame: sceneDepth.depthMap)
+                let confidence = sceneDepth.confidenceMap.flatMap { ConfidenceEncoder.copy($0) }
+                if confidence == nil {
                     print("warning: confidence map missing.")
                 }
+                self.pngGroup.enter()
+                self.pngQueue.async {
+                    defer {
+                        self.pngSemaphore.signal()
+                        self.pngGroup.leave()
+                    }
+                    self.depthEncoder.write(depth, frameNumber: frameNumber)
+                    if let confidence = confidence {
+                        self.confidenceEncoder.write(frame: confidence, frameNumber: frameNumber)
+                    }
+                }
             } else {
+                self.pngSemaphore.signal()
                 print("warning: scene depth missing.")
             }
             self.rgbEncoder.add(frame: VideoEncoderInput(buffer: frame.capturedImage, time: frame.timestamp), currentFrame: totalFrames)
@@ -136,6 +160,7 @@ class DatasetEncoder {
 
     func wrapUp() {
         dispatchGroup.wait()
+        pngGroup.wait()
         self.rgbEncoder.finishEncoding()
         self.imuEncoder.done()
         self.odometryEncoder.done()

@@ -410,7 +410,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         updateLabelTimer = nil
         speedLabel.isHidden = true
         infoLabel.isHidden = true
-        Scan2SimLog.write("녹화 끝: \(recordedFrames)프레임 중 초속 \(RecordSessionViewController.warnSpeed) m 넘은 것 \(fastFrames) · 걸은 거리 \(String(format: "%.1f", guide.distance)) m · 되돌아옴 \(guide.revisitCount)번")
+        Scan2SimLog.write("녹화 끝: \(recordedFrames)프레임 중 초속 \(RecordSessionViewController.warnSpeed) m 넘은 것 \(fastFrames) · 걸은 거리 \(String(format: "%.1f", guide.distance)) m · 되돌아옴 \(guide.revisitCount)번 · 저장이 밀려 버린 프레임 \(datasetEncoder?.droppedFrames ?? -1)")
         // Stop IMU updates
         stopRawIMU()
         datasetEncoder?.wrapUp()
