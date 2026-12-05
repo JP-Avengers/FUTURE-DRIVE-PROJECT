@@ -34,6 +34,7 @@ final class Scan2SimCoverage {
     private let label = UILabel()
     private let work = DispatchQueue(label: "scan2sim.coverage", qos: .utility)
     private let maskMaterial = SCNMaterial()            // 충분히 찍힌 면 — 색은 안 그리고 깊이만 적어 파란 막을 가림
+    private let wireMaterial = SCNMaterial()            // 충분히 찍힌 면의 메시를 얇은 흰 선으로 (읽힌 모양을 보이려고)
     private let veil = SCNNode()                        // 화면 전체를 덮는 파란 막 (카메라에 붙어 따라다님)
     private var timer: Timer?
 
@@ -67,6 +68,14 @@ final class Scan2SimCoverage {
         maskMaterial.isDoubleSided = true
         maskMaterial.colorBufferWriteMask = []
         maskMaterial.writesToDepthBuffer = true
+
+        wireMaterial.diffuse.contents = UIColor.white
+        wireMaterial.lightingModel = .constant
+        wireMaterial.isDoubleSided = true
+        wireMaterial.fillMode = .lines
+        wireMaterial.transparency = 0.45
+        wireMaterial.blendMode = .alpha
+        wireMaterial.writesToDepthBuffer = false
 
         let veilMaterial = SCNMaterial()
         veilMaterial.diffuse.contents = UIColor(red: 0.10, green: 0.45, blue: 1.0, alpha: 1.0)
@@ -281,8 +290,8 @@ final class Scan2SimCoverage {
         let element = green.withUnsafeBufferPointer { buf in
             SCNGeometryElement(data: Data(buffer: buf), primitiveType: .triangles, primitiveCount: green.count / 3, bytesPerIndex: MemoryLayout<UInt32>.size)
         }
-        let geometry = SCNGeometry(sources: [source], elements: [element])
-        geometry.materials = [maskMaterial]
+        let geometry = SCNGeometry(sources: [source], elements: [element, element])     // 같은 면을 두 번: 막 가리기 + 흰 선
+        geometry.materials = [maskMaterial, wireMaterial]
         return (geometry, left, faces.count, floorLeft, floorAll)
     }
 }
