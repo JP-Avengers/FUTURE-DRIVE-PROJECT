@@ -238,7 +238,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             // scan2sim: 덜 찍힌 곳 표시 (설정에서 켰을 때만). 메시는 라이다 기기에서만 나옴
             if Scan2SimCoverage.wanted {
                 if Scan2SimCoverage.meshSupported {
-                    config.sceneReconstruction = .mesh
+                    config.sceneReconstruction = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification) ? .meshWithClassification : .mesh
                 }
                 attachCoverage()
             }

@@ -3,8 +3,9 @@
 //  StrayScanner
 //
 //  촬영 화면에 "덜 찍힌 곳"을 파랗게 겹쳐 보여 줌 (FUTURE-DRIVE 팀 추가분).
-//  라이다가 만든 실시간 메시(ARMeshAnchor)를 카메라 화면 위에 파란 반투명으로 그리고,
-//  녹화 중에 믿을 만한 깊이(신뢰도 높음 · maxDepth 안)로 찍힌 자리의 면은 지움 → 남은 파란 곳이 더 찍을 곳.
+//  화면 전체를 파란 반투명 막으로 덮고, 녹화 중에 믿을 만한 깊이(신뢰도 높음 · maxDepth 안)로 충분히 찍힌 자리만
+//  라이다 실시간 메시(ARMeshAnchor)의 그 면 모양대로 걷어 냄 → 파랗게 남은 곳이 더 찍을 곳.
+//  (처음에는 메시 중 안 찍힌 면만 파랗게 그렸는데, 메시가 3~4 m 안에서만 생겨 먼 곳 · 바닥이 "표시 안 됨"으로 보여 12.05 에 뒤집음)
 //  저장하는 파일(rgb.mp4 · odometry.csv · depth/ …)은 건드리지 않고 화면 표시만 함.
 //
 
@@ -32,7 +33,8 @@ final class Scan2SimCoverage {
     private let session: ARSession
     private let label = UILabel()
     private let work = DispatchQueue(label: "scan2sim.coverage", qos: .utility)
-    private let material = SCNMaterial()
+    private let maskMaterial = SCNMaterial()            // 충분히 찍힌 면 — 색은 안 그리고 깊이만 적어 파란 막을 가림
+    private let veil = SCNNode()                        // 화면 전체를 덮는 파란 막 (카메라에 붙어 따라다님)
     private var timer: Timer?
 
     // work 큐에서만 만짐
@@ -59,12 +61,26 @@ final class Scan2SimCoverage {
         view.isUserInteractionEnabled = false           // 화면을 누르는 것은 아래 보기가 받음
         view.translatesAutoresizingMaskIntoConstraints = false
 
-        material.diffuse.contents = UIColor(red: 0.10, green: 0.45, blue: 1.0, alpha: 1.0)
-        material.lightingModel = .constant
-        material.isDoubleSided = true
-        material.transparency = 0.45
-        material.blendMode = .alpha
-        material.writesToDepthBuffer = false
+        // 화면 전체를 파랗게 덮고, 충분히 찍힌 면이 있는 자리만 걷어 냄.
+        // 메시가 아직 안 생긴 먼 곳 · 못 읽은 곳도 파랗게 남음 (라이다 메시는 3~4 m 안에서만 생김)
+        maskMaterial.lightingModel = .constant
+        maskMaterial.isDoubleSided = true
+        maskMaterial.colorBufferWriteMask = []
+        maskMaterial.writesToDepthBuffer = true
+
+        let veilMaterial = SCNMaterial()
+        veilMaterial.diffuse.contents = UIColor(red: 0.10, green: 0.45, blue: 1.0, alpha: 1.0)
+        veilMaterial.lightingModel = .constant
+        veilMaterial.isDoubleSided = true
+        veilMaterial.transparency = 0.38
+        veilMaterial.blendMode = .alpha
+        veilMaterial.writesToDepthBuffer = false
+        veilMaterial.readsFromDepthBuffer = true
+        let plane = SCNPlane(width: 400, height: 400)
+        plane.materials = [veilMaterial]
+        veil.geometry = plane
+        veil.position = SCNVector3(0, 0, -20)           // 찍힌 면(3.5 m 안)보다 늘 뒤
+        veil.renderingOrder = 10
 
         label.translatesAutoresizingMaskIntoConstraints = false
         label.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
@@ -84,6 +100,7 @@ final class Scan2SimCoverage {
 
     func start() {
         if timer != nil || !Scan2SimCoverage.meshSupported { return }
+        if veil.parent == nil, let pov = view.pointOfView { pov.addChildNode(veil) }
         timer = Timer.scheduledTimer(withTimeInterval: Scan2SimCoverage.refreshSeconds, repeats: true) { [weak self] _ in
             self?.refresh()
         }
@@ -175,21 +192,25 @@ final class Scan2SimCoverage {
 
     private func refresh() {
         if refreshing || view.isHidden { return }
+        if veil.parent == nil, let pov = view.pointOfView { pov.addChildNode(veil) }
         guard let anchors = session.currentFrame?.anchors.compactMap({ $0 as? ARMeshAnchor }) else { return }
         refreshing = true
         work.async {
             var seen = Set<UUID>()
-            var left = 0, all = 0
+            var left = 0, all = 0, floorLeft = 0, floorAll = 0
             for anchor in anchors {
                 seen.insert(anchor.identifier)
                 let built = self.build(anchor)
                 left += built.left
                 all += built.all
+                floorLeft += built.floorLeft
+                floorAll += built.floorAll
                 let node: SCNNode
                 if let n = self.nodes[anchor.identifier] {
                     node = n
                 } else {
                     node = SCNNode()
+                    node.renderingOrder = -10
                     self.nodes[anchor.identifier] = node
                     self.view.scene.rootNode.addChildNode(node)
                 }
@@ -204,17 +225,17 @@ final class Scan2SimCoverage {
             DispatchQueue.main.async {
                 let percent = all > 0 ? Int((Double(left) / Double(all) * 100).rounded()) : 0
                 self.label.text = all > 0 ? "  덜 찍힌 곳 \(percent) %  " : "  덜 찍힌 곳: 주변을 읽는 중  "
-                self.summary = "메시 \(anchors.count)개 · 면 \(all) 중 파란 면 \(left) · 찍힌 칸 \(cells)"
+                self.summary = "메시 \(anchors.count)개 · 면 \(all) 중 파란 면 \(left) · 바닥 면 \(floorAll) 중 파란 면 \(floorLeft) · 찍힌 칸 \(cells)"
                 self.refreshing = false
             }
         }
     }
 
-    private func build(_ anchor: ARMeshAnchor) -> (geometry: SCNGeometry?, left: Int, all: Int) {
+    private func build(_ anchor: ARMeshAnchor) -> (geometry: SCNGeometry?, left: Int, all: Int, floorLeft: Int, floorAll: Int) {
         let g = anchor.geometry
         let vCount = g.vertices.count
         let faces = g.faces
-        if vCount == 0 || faces.count == 0 || faces.bytesPerIndex != 4 || faces.indexCountPerPrimitive != 3 { return (nil, 0, 0) }
+        if vCount == 0 || faces.count == 0 || faces.bytesPerIndex != 4 || faces.indexCountPerPrimitive != 3 { return (nil, 0, 0, 0, 0) }
         let vStride = g.vertices.stride
         let vBase = g.vertices.buffer.contents().advanced(by: g.vertices.offset)
         let m = anchor.transform
@@ -224,29 +245,44 @@ final class Scan2SimCoverage {
             let q = m * simd_float4(p[0], p[1], p[2], 1)
             done[i] = (covered[Scan2SimCoverage.key(q.x, q.y, q.z)] ?? 0) >= Scan2SimCoverage.minHits
         }
+        // 면 분류(바닥 · 벽 …)는 진단 기록에만 씀 — 바닥이 메시로 잡히는지, 파랗게 남는지 보려고
+        var cBase: UnsafeMutableRawPointer?
+        var cStride = 0
+        if let c = g.classification, c.count == faces.count, c.format == .uchar {
+            cBase = c.buffer.contents().advanced(by: c.offset)
+            cStride = c.stride
+        }
+        let floor = UInt8(ARMeshClassification.floor.rawValue)
+        var floorLeft = 0, floorAll = 0
         let fBase = faces.buffer.contents().assumingMemoryBound(to: UInt32.self)
-        var indices = [UInt32]()
-        indices.reserveCapacity(faces.count * 3)
+        var blue = [UInt32](), green = [UInt32]()
+        blue.reserveCapacity(faces.count * 3)
+        green.reserveCapacity(faces.count * 3)
         for t in 0..<faces.count {
             let a = fBase[t * 3], b = fBase[t * 3 + 1], c = fBase[t * 3 + 2]
             if Int(a) >= vCount || Int(b) >= vCount || Int(c) >= vCount { continue }
             let missing = (done[Int(a)] ? 0 : 1) + (done[Int(b)] ? 0 : 1) + (done[Int(c)] ? 0 : 1)
-            if missing >= Scan2SimCoverage.minUncovered {
-                indices.append(a)
-                indices.append(b)
-                indices.append(c)
+            let isLeft = missing >= Scan2SimCoverage.minUncovered
+            if let cb = cBase, cb.advanced(by: t * cStride).assumingMemoryBound(to: UInt8.self).pointee == floor {
+                floorAll += 1
+                if isLeft { floorLeft += 1 }
+            }
+            if isLeft {
+                blue.append(a); blue.append(b); blue.append(c)
+            } else {
+                green.append(a); green.append(b); green.append(c)
             }
         }
-        let left = indices.count / 3
-        if left == 0 { return (nil, 0, faces.count) }
+        let left = blue.count / 3
         let source = SCNGeometrySource(data: Data(bytes: vBase, count: vStride * vCount), semantic: .vertex, vectorCount: vCount,
                                        usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: MemoryLayout<Float>.size,
                                        dataOffset: 0, dataStride: vStride)
-        let element = indices.withUnsafeBufferPointer { buf in
-            SCNGeometryElement(data: Data(buffer: buf), primitiveType: .triangles, primitiveCount: left, bytesPerIndex: MemoryLayout<UInt32>.size)
+        if green.isEmpty { return (nil, left, faces.count, floorLeft, floorAll) }
+        let element = green.withUnsafeBufferPointer { buf in
+            SCNGeometryElement(data: Data(buffer: buf), primitiveType: .triangles, primitiveCount: green.count / 3, bytesPerIndex: MemoryLayout<UInt32>.size)
         }
         let geometry = SCNGeometry(sources: [source], elements: [element])
-        geometry.materials = [material]
-        return (geometry, left, faces.count)
+        geometry.materials = [maskMaterial]
+        return (geometry, left, faces.count, floorLeft, floorAll)
     }
 }
