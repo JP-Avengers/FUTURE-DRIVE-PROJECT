@@ -46,9 +46,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private let infoLabel = UILabel()           // 녹화 중 위쪽 안내 (가만히 1초 · 걸은 거리 · 5분 넘음)
     private var guideFrames = 0
     // 화면으로 보는 추적 위험: 밝기 평균이 이보다 낮으면 "가려짐" (12.05 실측: 가렸을 때 4~6, 평소 150 안팎),
-    // 특징점이 이보다 적으면 "무늬 적음" (값은 D 가 임시로 정함 — 기록의 "특징점" 수를 보고 조정)
     private static let darkMean = 25
-    private static let fewFeatures = 20
     private var sceneNote: String?
     private var arConfiguration: ARWorldTrackingConfiguration?
     private let session = ARSession()
@@ -312,9 +310,9 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         // scan2sim: ARKit 은 카메라를 가려도 몇 초 동안 "정상"이라고 함(관성 센서로 버팀) — 화면 자체를 보고 먼저 알림
         if mean >= 0 && mean < RecordSessionViewController.darkMean {
             sceneNote = "카메라가 가려졌거나 너무 어두움"
-        } else if features < RecordSessionViewController.fewFeatures {
-            sceneNote = "무늬가 적음 — 벽에서 떨어지거나 다른 곳을 비출 것"
         } else {
+            // 특징점 수로 "무늬 적음"을 알리던 것은 뺌 — 17 Pro Max 실측(12.05): 가만히 있거나 천천히 움직이면
+            // 추적이 정상인데도 3~4개로 떨어져 134초 중 44초가 20개 아래. 무늬 부족은 ARKit 의 insufficientFeatures 로만 알림
             sceneNote = nil
         }
         if diagFrames % 60 != 1 { return }
