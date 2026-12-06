@@ -1,0 +1,539 @@
+{
+ "planes": 27,
+ "sheets": [
+  {
+   "kind": "wall",
+   "n": [
+    0.1419122592053121,
+    0.9898792404567561,
+    0.0
+   ],
+   "d": -3.5231948113275204,
+   "area": 15.276000000000002,
+   "photo_frac": 0.953286200576067,
+   "views": 15,
+   "offplane_m2": 0.84,
+   "tilted_skipped": 0,
+   "tilt_m2": 1.4,
+   "aligned": 1,
+   "shift_cm": 2.1,
+   "reverted_m2": 0.0,
+   "score": [
+    0.7584274762571418,
+    0.7009413724756178,
+    0.01888267199198405
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 1.64,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.39,
+     "on_floor": true,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0304
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.1419122592053121,
+    -0.9898792404567561,
+    -0.0
+   ],
+   "d": -3.5766009809565307,
+   "area": 1.1256000000000002,
+   "photo_frac": 1.0,
+   "views": 3,
+   "offplane_m2": 0.02,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.98,
+   "aligned": 3,
+   "shift_cm": 2.0,
+   "reverted_m2": 0.0,
+   "score": [
+    0.8404648193829979,
+    0.7141859789498527,
+    0.01769145205616951
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.1419122592053121,
+    -0.9898792404567561,
+    -0.0
+   ],
+   "d": -3.5766009809565307,
+   "area": 2.4196,
+   "photo_frac": 1.0,
+   "views": 1,
+   "offplane_m2": 0.0,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.77,
+   "aligned": 0,
+   "shift_cm": 0.0,
+   "reverted_m2": 0.0,
+   "score": [
+    0.511531259299854,
+    0.700489213974448,
+    0.01784546331812938
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.08,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.24,
+     "on_floor": false,
+     "mode": 2
+    },
+    {
+     "area": 0.25,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.01,
+     "on_floor": false,
+     "mode": 2
+    },
+    {
+     "area": 0.34,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.35,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.1419122592053121,
+    -0.9898792404567561,
+    -0.0
+   ],
+   "d": -3.440012925295137,
+   "area": 1.5888,
+   "photo_frac": 0.9964753272910373,
+   "views": 4,
+   "offplane_m2": 0.64,
+   "tilted_skipped": 0,
+   "tilt_m2": 2.33,
+   "aligned": 0,
+   "shift_cm": 0.0,
+   "reverted_m2": 0.0,
+   "score": null,
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.49,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.15,
+     "on_floor": true,
+     "mode": 2
+    },
+    {
+     "area": 0.74,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.53,
+     "on_floor": false,
+     "mode": 2
+    },
+    {
+     "area": 0.05,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.0,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.1419122592053121,
+    -0.9898792404567561,
+    -0.0
+   ],
+   "d": -2.9013308259118076,
+   "area": 2.1288,
+   "photo_frac": 0.9968057121382938,
+   "views": 2,
+   "offplane_m2": 0.13,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.0,
+   "aligned": 1,
+   "shift_cm": 3.7,
+   "reverted_m2": 0.0,
+   "score": [
+    0.9526191426623677,
+    0.9664913534019774,
+    0.05473030358552933
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.9898792404567561,
+    0.1419122592053121,
+    0.0
+   ],
+   "d": -3.508336507266838,
+   "area": 6.8260000000000005,
+   "photo_frac": 0.9753296220334017,
+   "views": 12,
+   "offplane_m2": 1.57,
+   "tilted_skipped": 0,
+   "tilt_m2": 4.6,
+   "aligned": 5,
+   "shift_cm": 3.4,
+   "reverted_m2": 0.0,
+   "score": [
+    0.8975720970039599,
+    0.8464875640633723,
+    0.03429979893068472
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.1,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.13,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.012
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.9898792404567561,
+    0.1419122592053121,
+    0.0
+   ],
+   "d": -3.424636638760866,
+   "area": 2.3768000000000002,
+   "photo_frac": 0.989229215752272,
+   "views": 5,
+   "offplane_m2": 0.34,
+   "tilted_skipped": 0,
+   "tilt_m2": 1.74,
+   "aligned": 2,
+   "shift_cm": 1.6,
+   "reverted_m2": 0.0,
+   "score": [
+    0.6746578763218438,
+    0.6350437335774369,
+    0.01732451654970646
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.05,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.06,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.9898792404567561,
+    0.1419122592053121,
+    0.0
+   ],
+   "d": 0.14674404271972952,
+   "area": 0.6388,
+   "photo_frac": 1.0,
+   "views": 3,
+   "offplane_m2": 0.0,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.31,
+   "aligned": 0,
+   "shift_cm": 0.0,
+   "reverted_m2": 0.0,
+   "score": null,
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    -0.9898792404567561,
+    0.1419122592053121,
+    0.0
+   ],
+   "d": -3.2124257201241275,
+   "area": 0.7652,
+   "photo_frac": 0.9775222164140094,
+   "views": 2,
+   "offplane_m2": 0.0,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.0,
+   "aligned": 1,
+   "shift_cm": 2.5,
+   "reverted_m2": 0.0,
+   "score": [
+    0.834172960709918,
+    0.9035242810412636,
+    0.0169556625187397
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    0.9898792404567561,
+    -0.1419122592053121,
+    -0.0
+   ],
+   "d": -3.1788575731846462,
+   "area": 4.0716,
+   "photo_frac": 0.93692897141173,
+   "views": 8,
+   "offplane_m2": 0.78,
+   "tilted_skipped": 0,
+   "tilt_m2": 5.01,
+   "aligned": 2,
+   "shift_cm": 4.9,
+   "reverted_m2": 0.0,
+   "score": [
+    0.43932895249005205,
+    0.47629572731126324,
+    0.014685271307826042
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.07,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.0,
+     "on_floor": true,
+     "mode": 2
+    },
+    {
+     "area": 0.19,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.16,
+     "on_floor": true,
+     "mode": 2
+    },
+    {
+     "area": 0.48,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.3,
+     "on_floor": true,
+     "mode": 2
+    },
+    {
+     "area": 0.17,
+     "through": 0.81,
+     "unseen": 0.0,
+     "enclosed": 0.04,
+     "on_floor": false,
+     "mode": 0
+    },
+    {
+     "area": 0.06,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.1,
+     "on_floor": false,
+     "mode": 2
+    },
+    {
+     "area": 0.06,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.12,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "wall",
+   "n": [
+    0.9898792404567561,
+    -0.1419122592053121,
+    -0.0
+   ],
+   "d": 0.5741216269824491,
+   "area": 1.1476000000000002,
+   "photo_frac": 0.9804810038340885,
+   "views": 2,
+   "offplane_m2": 0.02,
+   "tilted_skipped": 0,
+   "tilt_m2": 0.48,
+   "aligned": 1,
+   "shift_cm": 6.4,
+   "reverted_m2": 0.0,
+   "score": [
+    0.8763654353991738,
+    0.9272228839336772,
+    0.02341146022081375
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0
+  },
+  {
+   "kind": "horiz",
+   "n": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "d": -0.001847578669973232,
+   "area": 24.874000000000002,
+   "photo_frac": 0.9844496261156227,
+   "views": 34,
+   "offplane_m2": 11.86,
+   "tilted_skipped": 0,
+   "tilt_m2": 5.74,
+   "aligned": 7,
+   "shift_cm": 2.4,
+   "reverted_m2": 0.51,
+   "score": [
+    0.7301982855816577,
+    0.7088067648869066,
+    0.015419015660881996
+   ],
+   "rolled_back": false,
+   "holes": [
+    {
+     "area": 0.1,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.61,
+     "on_floor": false,
+     "mode": 2
+    },
+    {
+     "area": 1.12,
+     "through": 0.0,
+     "unseen": 0.0,
+     "enclosed": 0.52,
+     "on_floor": false,
+     "mode": 2
+    }
+   ],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0592
+  },
+  {
+   "kind": "horiz",
+   "n": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "d": -2.88113348128507,
+   "area": 26.9632,
+   "photo_frac": 0.9298451222406836,
+   "views": 18,
+   "offplane_m2": 0.13,
+   "tilted_skipped": 0,
+   "tilt_m2": 5.73,
+   "aligned": 5,
+   "shift_cm": 3.4,
+   "reverted_m2": 1.2,
+   "score": [
+    0.7325382629997251,
+    0.8170660639213208,
+    0.014019399726142487
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.002
+  },
+  {
+   "kind": "horiz",
+   "n": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "d": -3.074943685593544,
+   "area": 8.98,
+   "photo_frac": 0.9071714922048998,
+   "views": 7,
+   "offplane_m2": 0.37,
+   "tilted_skipped": 0,
+   "tilt_m2": 1.41,
+   "aligned": 3,
+   "shift_cm": 1.6,
+   "reverted_m2": 0.0,
+   "score": [
+    0.7139379285376309,
+    0.8022433822900258,
+    0.00782576808705926
+   ],
+   "rolled_back": false,
+   "holes": [],
+   "fill_photo_m2": 0.0,
+   "fill_color_m2": 0.0036
+  }
+ ],
+ "frames_used": 99,
+ "frames_held": 33,
+ "sheet_area_m2": 99.2,
+ "visual_faces_removed": 484218,
+ "visual_faces": 1887389,
+ "tex_bytes": 1113929,
+ "sheet_tris": 8544,
+ "keyframes": 1999,
+ "wall_yaw_deg": 81.84,
+ "seconds": {
+  "읽기": 2.9,
+  "면 찾기": 3.0,
+  "배경막": 1.3,
+  "면 위 판정": 2.3,
+  "사진 견주기": 13.9,
+  "사진 고르기": 6.0,
+  "영상에서 사진 꺼내기": 53.1,
+  "굽기 · 판 만들기": 38.6,
+  "쓰기": 0.7
+ },
+ "total_s": 122.4
+}

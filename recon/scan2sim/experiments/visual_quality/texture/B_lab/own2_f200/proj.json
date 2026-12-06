@@ -1,0 +1,21 @@
+{
+ "name": "own2_f200",
+ "frames": 200,
+ "tex": 4096,
+ "pow": 8.0,
+ "gain": 1,
+ "texels": 13251065,
+ "photo_texel_pct": 66.4,
+ "photos_per_seen_texel": 3.9,
+ "tex_bytes": 4861841,
+ "seconds": {
+  "load": 1.9,
+  "select": 0.0,
+  "read_video": 52.9,
+  "bake": 5.0,
+  "project": 135.2,
+  "finish": 0.7
+ },
+ "total_s": 195.7,
+ "peak_mb": 4401
+}

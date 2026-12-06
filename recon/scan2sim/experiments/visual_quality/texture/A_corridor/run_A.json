@@ -1,0 +1,26 @@
+{
+ "planes": 36,
+ "frames_used": 305,
+ "frames_held": 104,
+ "sheet_area_m2": 344.3,
+ "visual_faces_removed": 1746324,
+ "visual_faces": 5936707,
+ "tex_bytes": 3197167,
+ "sheet_tris": 23298,
+ "keyframes": 1524,
+ "wall_yaw_deg": 75.79,
+ "seconds": {
+  "읽기": 2.3,
+  "면 찾기": 11.9,
+  "배경막": 3.8,
+  "면 위 판정": 7.9,
+  "사진 견주기": 23.6,
+  "사진 고르기": 15.1,
+  "영상에서 사진 꺼내기": 20.5,
+  "굽기 · 판 만들기": 48.6,
+  "쓰기": 0.5
+ },
+ "total_s": 134.5,
+ "wall_s": 134.8,
+ "peak_mb": 5056
+}

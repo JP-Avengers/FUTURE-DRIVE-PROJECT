@@ -1,0 +1,7 @@
+{
+ "frames": 200,
+ "depth_vs_mesh_cm_before": 1.576,
+ "depth_vs_mesh_cm_after": 1.749,
+ "frames_worse_pct": 53.5,
+ "frames_better_pct": 32.0
+}

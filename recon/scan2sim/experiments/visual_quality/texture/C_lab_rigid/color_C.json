@@ -1,0 +1,20 @@
+{
+ "mode": "rigid",
+ "iters": 30,
+ "img": 960,
+ "subdiv": 0,
+ "frames": 200,
+ "verts": 937059,
+ "move_mm_median": 9.6,
+ "move_mm_p90": 23.4,
+ "turn_deg_median": 0.444,
+ "turn_deg_p90": 1.29,
+ "seconds": {
+  "mesh": 4.9,
+  "read_video": 54.5,
+  "prep": 2.1,
+  "optimise": 35.8
+ },
+ "total_s": 99.6,
+ "peak_mb": 7237
+}

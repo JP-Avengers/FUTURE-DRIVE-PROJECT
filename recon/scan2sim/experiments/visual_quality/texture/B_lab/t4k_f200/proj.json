@@ -1,0 +1,23 @@
+{
+ "name": "t4k_f200",
+ "frames": 200,
+ "tex": 4096,
+ "img": 1920,
+ "v_down_in_open3d": false,
+ "flip_test": [
+  0.29242968559265137,
+  0.0020353225991129875
+ ],
+ "photo_texel_pct": 76.5,
+ "tex_bytes": 3052934,
+ "seconds": {
+  "load": 1.9,
+  "select": 5.9,
+  "read_video": 88.7,
+  "prep": 0.0,
+  "project": 681.7,
+  "finish": 4.3
+ },
+ "total_s": 782.7,
+ "peak_mb": 15227
+}
