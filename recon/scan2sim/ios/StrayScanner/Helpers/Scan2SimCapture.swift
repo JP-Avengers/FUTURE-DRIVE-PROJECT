@@ -6,7 +6,7 @@
 //   · Scan2SimGuide    녹화 중 걸은 거리 · 지나온 곳으로 되돌아왔는지
 //   · Scan2SimPrecheck 올리기 전에 서버 입력 검사와 같은 조건을 폰에서 먼저 봄
 //   · Scan2SimImport   문서 폴더에 넣은 촬영 폴더(다른 기기에서 찍은 것 등)를 목록에 등록
-//  기준값의 출처: recon/scan2sim/stray.py (MIN_ROWS · MIN_S · COUNT_TOL) · stray_revisit.py · docs/capture_guide.md
+//  기준값의 출처: recon/scan2sim/stray.py (MIN_ROWS · MIN_S · COUNT_TOL · MISS_FRAC · MISS_RUN) · stray_revisit.py · docs/capture_guide.md
 //
 
 import CoreData
@@ -88,6 +88,8 @@ struct Scan2SimPrecheck {
     static let minRows = 100
     static let minSeconds = 2.0
     static let countTolerance = 2
+    static let missFraction = 0.01                  // 자세 줄의 깊이 · 신뢰도 파일이 빠져도 되는 비율 (적어도 countTolerance 장) — stray.MISS_FRAC
+    static let missRun = 30                         // 이어서 빠져도 되는 장 수 (60장/초에서 0.5 초) — stray.MISS_RUN
     static let maxBytes: Int64 = 4 * 1024 * 1024 * 1024
 
     var errors: [String] = []
@@ -101,26 +103,69 @@ struct Scan2SimPrecheck {
         String(format: "%.0f MB · %.0f초 · 자세 %d줄 · 깊이 %d장", Double(bytes) / 1_048_576, seconds, rows, depthCount)
     }
 
-    /// odometry.csv 의 자세 줄 수와 처음 ~ 끝 시간
-    static func odometrySpan(_ url: URL) -> (rows: Int, seconds: Double) {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return (0, 0) }
+    /// odometry.csv 의 자세 줄 수 · 처음 ~ 끝 시간 · 줄마다 frame 번호(둘째 열 — 숫자가 아니면 -1)
+    static func odometrySpan(_ url: URL) -> (rows: Int, seconds: Double, frames: [Int]) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return (0, 0, []) }
         var rows = 0
         var first: Double?
         var last = 0.0
+        var frames: [Int] = []
         for line in text.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }) {
-            guard let head = line.split(separator: ",", maxSplits: 1).first,
+            let cols = line.split(separator: ",", maxSplits: 2, omittingEmptySubsequences: false)
+            guard let head = cols.first,
                   let t = Double(head.trimmingCharacters(in: .whitespaces)) else { continue }   // 머리 줄은 숫자가 아님
             rows += 1
             if first == nil { first = t }
             last = t
+            frames.append(cols.count > 1 ? Int(cols[1].trimmingCharacters(in: .whitespaces)) ?? -1 : -1)
         }
-        return (rows, first.map { last - $0 } ?? 0)
+        return (rows, first.map { last - $0 } ?? 0, frames)
     }
 
-    private static func pngCount(_ dir: URL) -> Int? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
-        return names.filter { $0.hasSuffix(".png") }.count
+    /// 줄마다 짝지을 파일 번호 — frame 번호가 0 이상이고 차례대로 커지면 그 번호, 아니면 줄 번호 (stray.frame_ids 를 줄인 것)
+    static func fileIds(_ frames: [Int]) -> (ids: [Int], gaps: Bool) {
+        let row = Array(0..<frames.count)
+        guard let f0 = frames.first, f0 >= 0, zip(frames, frames.dropFirst()).allSatisfy({ $0 < $1 }) else { return (row, false) }
+        return (frames, frames != row)
     }
+
+    /// 빠진 파일 수 · 가장 길게 이어서 빠진 장 수 · 자세 줄에 없는 파일 수로 판정 (stray.validate 의 count 와 같은 규칙)
+    static func judgeFiles(_ sub: String, names: Set<String>, ids: [Int], gaps: Bool) -> (error: String?, warning: String?) {
+        var missing = 0, run = 0, longest = 0
+        for i in ids {
+            if names.contains(String(format: "%06d.png", i)) {
+                run = 0
+            } else {
+                missing += 1
+                run += 1
+                longest = max(longest, run)
+            }
+        }
+        let n = ids.count
+        let extra = gaps ? 0 : names.count - (n - missing)          // frame 번호가 건너뛰는 촬영은 건너뛴 번호의 파일이 남아도 됨
+        var err: [String] = [], warn: [String] = []
+        if missing > 0 {
+            let limit = max(countTolerance, Int(missFraction * Double(n)))
+            let msg = String(format: "\(sub)/ 파일이 자세 \(n)줄 중 \(missing)개 빠짐 (%.2f %%, 가장 길게 이어서 \(longest)장)", 100 * Double(missing) / Double(max(n, 1)))
+            if missing > limit || longest > missRun {
+                err.append(msg + " — \(Int(missFraction * 100)) %(\(limit)개) · 이어서 \(missRun)장까지만 받음. 촬영이 덜 저장됐을 수 있음")
+            } else {
+                warn.append(msg + " — 그 장은 깊이 없이 넘어감")
+            }
+        }
+        if extra > countTolerance {
+            err.append("\(sub)/ 에 자세 줄에 없는 파일이 \(extra)개 더 있음 — 다른 촬영과 섞였거나 자세가 덜 저장됐음")
+        } else if extra > 0 {
+            warn.append("\(sub)/ 에 자세 줄에 없는 파일이 \(extra)개 더 있음")
+        }
+        return (err.isEmpty ? nil : err.joined(separator: " / "), warn.isEmpty ? nil : warn.joined(separator: " / "))
+    }
+
+    private static func pngNames(_ dir: URL) -> Set<String>? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        return Set(names.filter { $0.hasSuffix(".png") })
+    }
+
 
     private static func folderBytes(_ dir: URL) -> Int64 {
         guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
@@ -138,7 +183,8 @@ struct Scan2SimPrecheck {
         for name in ["rgb.mp4", "odometry.csv", "camera_matrix.csv"] where !fm.fileExists(atPath: dir.appendingPathComponent(name).path) {
             missing.append(name)
         }
-        let depth = pngCount(dir.appendingPathComponent("depth"))
+        let depthNames = pngNames(dir.appendingPathComponent("depth"))
+        let depth = depthNames?.count
         if depth == nil { missing.append("depth/") }
         if !missing.isEmpty {
             r.errors.append("촬영 폴더에 필요한 파일이 없음: \(missing.joined(separator: ", "))")
@@ -151,20 +197,22 @@ struct Scan2SimPrecheck {
         if r.rows > 0 && (r.rows < minRows || r.seconds < minSeconds) {
             r.errors.append("촬영이 너무 짧음 — \(minRows)장 · \(Int(minSeconds))초보다 길게 찍을 것")
         }
-        if let depth = depth {
-            if depth == 0 {
+        let (ids, gaps) = fileIds(span.frames)
+        if let names = depthNames {
+            if names.isEmpty {
                 r.errors.append("깊이 파일이 없음 — 라이다가 없는 기기로 찍은 촬영본은 서버에서 맵을 만들 수 없음")
             } else if r.rows > 0 {
-                let diff = abs(depth - r.rows)
-                if diff > countTolerance {
-                    r.errors.append("깊이 \(depth)장과 자세 \(r.rows)줄의 수가 \(diff)개 다름 — 촬영이 덜 저장됐을 수 있음")
-                } else if diff > 0 {
-                    r.warnings.append("깊이와 자세의 수가 \(diff)개 다름")
-                }
+                let j = judgeFiles("depth", names: names, ids: ids, gaps: gaps)
+                if let e = j.error { r.errors.append(e) }
+                if let w = j.warning { r.warnings.append(w) }
             }
         }
-        if let confidence = pngCount(dir.appendingPathComponent("confidence")), confidence > 0 {
-            // 있음
+        if let confidence = pngNames(dir.appendingPathComponent("confidence")), !confidence.isEmpty {
+            if r.rows > 0 && (depth ?? 0) > 0 {
+                let j = judgeFiles("confidence", names: confidence, ids: ids, gaps: gaps)
+                if let e = j.error { r.errors.append(e) }
+                if let w = j.warning { r.warnings.append(w) }
+            }
         } else if (depth ?? 0) > 0 {
             r.warnings.append("신뢰도 그림(confidence/)이 없음 — 서버가 3 m 안의 깊이를 모두 씀")
         }
