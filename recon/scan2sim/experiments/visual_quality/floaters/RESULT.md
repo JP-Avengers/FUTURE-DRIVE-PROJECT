@@ -78,4 +78,45 @@ In code: from clean import clean; clean(mesh_in, out_dir, step1=True, step2=True
 
 ## 따로 검증한 결과
 
-아직 검증 전.
+**확인됨: True**
+
+다시 잰 것:
+
+All checks used the shared module with P_fix. Cleanup does not change poses, so there is no poses.npy. I checked P_fix instead: rotations are orthonormal (error 2e-15, det 1). LAB camera heights run from -1.36 to 0.48 m, with a median step of 9 cm and a maximum of 25 cm. CORRIDOR heights run from -0.15 to 0.27 m, with a maximum step of 9 cm. I did not recompute the drift curve, because the poses are unchanged and the claim concerns only the mesh. Scripts are in vt2/floaters/verify (v1.py, v2.py, v3.py).
+
+Fairness: clean.ply and removed.ply vertices lie exactly on the engine mesh (max distance 0.0). Triangles add up exactly: LAB 1881231 + 6158 = 1887389; CORRIDOR 5926499 + 10208 = 5936707. The input is the engine mesh_raw.ply. The cleanup uses no keyframe images, so no test viewpoint can leak in. The baseline reproduces: components 3165 / 3075 small / 1.12 %, and violation 1.12 % on LAB.
+
+LAB reproduced numbers:
+- Components after cleaning: 2747 pieces, 2659 small, 0.99 % small area. These match the report exactly.
+- Violation, seed 0: 1.12 -> 1.02 %.
+- Violation, seed 1: 1.12 -> 0.99 %.
+- Violation, margin 0.10, seed 1: 0.83 -> 0.69 %.
+- Violation, every=5, seed 2: 3.85 -> 3.72 %.
+- Deleted triangles: 0.326 %.
+
+CORRIDOR reproduced numbers:
+- Components: 12476 -> 11483 pieces, 12304 -> 11314 small. These match the report.
+- Violation, seed 0: 0.02 -> 0.03 %.
+- Violation, seed 1: 0.02 -> 0.03 %.
+- Violation, margin 0.10, seed 1: 0.02 -> 0.02 %.
+- Violation, every=5: 0.32 -> 0.30 %.
+- CORRIDOR shows no benefit and no harm. The 0.02 -> 0.03 % change is sampling noise.
+
+Pixels changed (colour difference above 30, 800x600) for the cleanup, over 11 LAB viewpoints: 0.00 to 0.32 %. The values were 0.10, 0.14, 0.01, 0.00, 0.02, 0.00, 0.12, 0.16, 0.00, 0.32 and 0.00 % for viewpoints 0, 79, 447, 815, 1032, 1183, 1278, 1446, 1650, 1776 and 1919. For the engine rule the range is 0.00 to 2.82 %, with 2.82 % at viewpoint 79, 1.27 % at 1278 and 1.04 % at 1776.
+
+My own pictures are at viewpoints 0, 815, 1183 and 1919 (verify/ba_lab.png) and at 79, 1776 and 1446 (verify/ba2.png). Before and after look identical to the eye, with no new holes, doubled surfaces, colour patches or torn textures. The removed-only renders show a few cm-scale specks, and at 1919 one small blue-grey box fragment.
+
+Two report claims confirmed visually. First, at 1776 the recipe removes the front face of the blue box on the bookshelf (verify/crop.png). It leaves a blank brownish patch, so this is a small but real loss of a recognisable object. Second, the engine rule removes the black monitor at 79 and the mirror contents at 1776.
+
+새로 망가진 것:
+
+One regression, already admitted by the agent. With the as-specified 2000-triangle limit, the recipe deletes the 29 cm, 1080-triangle blue-box piece on the bookshelf (visible at 1776). That fails the criterion "nothing recognisable disappears". I found no other new damage.
+
+Defects found beyond the report:
+1. The effect is tiny. Cleanup changes at most 0.32 % of pixels, and violation falls by only about 0.1 percentage point (about 10 %). On a 200k-vertex sample that is close to sampling noise, although the paired all-vertex numbers in measure.json support it. The seed-1 and every=5 checks do show the same direction on LAB.
+2. On CORRIDOR the metric is a floor effect, so it shows nothing.
+3. I did not independently re-derive the floor, wall or ceiling fields, the per-category violation rates, or variants B to F.
+
+권고:
+
+Adopt with changes. Use the tightened small-piece limit (under 500 triangles, variant D, which removed 0.267 % of triangles, largest piece 226 triangles) as the default instead of 2000. The 2000 limit deleted a real object on LAB, so 500 is safer. Alternatively, keep 2000 but send pieces over 500 triangles to the review mesh instead of deleting them. Do not use the engine's drop_floating rule (0.3 m, under 20000 triangles). It visibly deletes a monitor, a blind block and the mirror contents, while only 3.8 % of its deleted vertices are seen through. Set expectations honestly. The cleanup is a safe, near-invisible tidy-up (about 0.3 % of triangles, small-piece count down about 13 %). It is not a visual improvement and does not address the main problem, because 91 % of the seen-through vertices are drift-doubled surfaces in large pieces. That problem needs better pose registration. Re-run measure.py and the 1776 picture on variant D before shipping.
