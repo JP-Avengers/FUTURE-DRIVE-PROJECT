@@ -1,0 +1,74 @@
+{
+ "A_recipe(1+2+3)": {
+  "deleted_comp": 418,
+  "deleted_tri_pct": 0.326,
+  "deleted_area_pct": 0.194,
+  "max_removed_tris": 1080,
+  "max_removed_side_cm": 28.7,
+  "small_pieces_after": 2659,
+  "small_area_pct_after": 0.99,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 1.015,
+  "removed_viol_pct": 20.8
+ },
+ "B_step1_only": {
+  "deleted_comp": 292,
+  "deleted_tri_pct": 0.118,
+  "deleted_area_pct": 0.032,
+  "max_removed_tris": 44,
+  "max_removed_side_cm": 8.0,
+  "small_pieces_after": 2783,
+  "small_area_pct_after": 1.09,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 1.104,
+  "removed_viol_pct": 3.7
+ },
+ "C_step1_literal_no_tinyNeighbours": {
+  "deleted_comp": 939,
+  "deleted_tri_pct": 0.433,
+  "deleted_area_pct": 0.154,
+  "max_removed_tris": 60,
+  "max_removed_side_cm": 9.4,
+  "small_pieces_after": 2136,
+  "small_area_pct_after": 0.96,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 1.08,
+  "removed_viol_pct": 5.1
+ },
+ "D_1+2_tris_lt500": {
+  "deleted_comp": 415,
+  "deleted_tri_pct": 0.267,
+  "deleted_area_pct": 0.142,
+  "max_removed_tris": 226,
+  "max_removed_side_cm": 23.0,
+  "small_pieces_after": 2661,
+  "small_area_pct_after": 0.99,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 1.034,
+  "removed_viol_pct": 18.9
+ },
+ "E_1+2_tris_lt200_side_lt0.2": {
+  "deleted_comp": 398,
+  "deleted_tri_pct": 0.211,
+  "deleted_area_pct": 0.097,
+  "max_removed_tris": 179,
+  "max_removed_side_cm": 19.9,
+  "small_pieces_after": 2677,
+  "small_area_pct_after": 1.02,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 1.06,
+  "removed_viol_pct": 15.0
+ },
+ "F_1+2_ignore_tiny_neighbours": {
+  "deleted_comp": 979,
+  "deleted_tri_pct": 0.648,
+  "deleted_area_pct": 0.336,
+  "max_removed_tris": 1080,
+  "max_removed_side_cm": 28.7,
+  "small_pieces_after": 2099,
+  "small_area_pct_after": 0.86,
+  "viol_paired_before": 1.109,
+  "viol_paired_after": 0.995,
+  "removed_viol_pct": 12.6
+ }
+}

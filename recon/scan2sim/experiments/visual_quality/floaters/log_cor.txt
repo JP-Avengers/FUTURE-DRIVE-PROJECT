@@ -1,0 +1,32 @@
+[32s] 3089018 verts 5936707 tris 12476 components
+[109s] floor cells 1037/1101, ceiling cells 846/846, wall planes 14
+[118s] neighbour sets done (214168 verts)
+[175s] support tests done: direct 9394 of 11717
+[175s] deleting 993 components, 10208 tris (0.17 %), capped=False; review 8
+{
+ "mesh_in": "<SCRATCH>/fill/base_inmun4/build/mesh_raw.ply",
+ "triangles": 5936707,
+ "vertices": 3089018,
+ "components": 12476,
+ "deleted_components": 993,
+ "deleted_triangles": 10208,
+ "deleted_tri_pct": 0.172,
+ "deleted_area_pct": 0.075,
+ "capped": false,
+ "step1_deleted": 758,
+ "step2_deleted": 235,
+ "review_components": 8,
+ "review_triangles": 4755,
+ "small_candidates": 11562,
+ "direct_support": 9394,
+ "support_reason": {
+  "floor": 1246,
+  "ceiling": 2509,
+  "wall": 5639
+ },
+ "wall_planes": 14,
+ "deleted_max_side_m": 0.2737,
+ "deleted_max_diag_m": 0.3201,
+ "deleted_max_tris": 387,
+ "seconds": 191.3
+}

@@ -1,0 +1,44 @@
+113.77664375305176 {"before": {"components": {"pieces": 12476, "small_pieces": 12304, "small_area_pct": 1.2, "triangles": 5936707}, "violation": {"violated_pct": 0.02, "vertices": 200000, "seen_pct": 85.8}}, "after": {"components": {"pieces": 11483, "small_pieces": 11314, "small_area_pct": 1.13, "triangles": 5926499}, "violation": {"violated_pct": 0.03, "vertices": 200000, "seen_pct": 85.9}}}
+{
+ "before": {
+  "components": {
+   "pieces": 12476,
+   "small_pieces": 12304,
+   "small_area_pct": 1.2,
+   "triangles": 5936707
+  },
+  "violation": {
+   "violated_pct": 0.02,
+   "vertices": 200000,
+   "seen_pct": 85.8
+  }
+ },
+ "after": {
+  "components": {
+   "pieces": 11483,
+   "small_pieces": 11314,
+   "small_area_pct": 1.13,
+   "triangles": 5926499
+  },
+  "violation": {
+   "violated_pct": 0.03,
+   "vertices": 200000,
+   "seen_pct": 85.9
+  }
+ },
+ "paired_all_vertices": {
+  "before_pct": 0.031,
+  "after_pct": 0.029,
+  "removed_vertices": 8596,
+  "removed_violated_pct": 0.98,
+  "violating_vertices_before": 972,
+  "violating_vertices_after": 888,
+  "violating_in_removed": 84
+ },
+ "retention_removed": {
+  "pieces": 993,
+  "max_tris": 387,
+  "max_bbox_side_m": 0.274,
+  "min_tris": 1
+ }
+}

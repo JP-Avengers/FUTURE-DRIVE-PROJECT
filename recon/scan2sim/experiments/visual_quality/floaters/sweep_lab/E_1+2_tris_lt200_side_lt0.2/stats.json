@@ -1,0 +1,27 @@
+{
+ "mesh_in": "<SCRATCH>/lab/base/build/mesh_raw.ply",
+ "triangles": 1887389,
+ "vertices": 967846,
+ "components": 3165,
+ "deleted_components": 398,
+ "deleted_triangles": 3986,
+ "deleted_tri_pct": 0.211,
+ "deleted_area_pct": 0.097,
+ "capped": false,
+ "step1_deleted": 292,
+ "step2_deleted": 106,
+ "review_components": 20,
+ "review_triangles": 9773,
+ "small_candidates": 2759,
+ "direct_support": 1761,
+ "support_reason": {
+  "floor": 502,
+  "ceiling": 324,
+  "wall": 935
+ },
+ "wall_planes": 14,
+ "deleted_max_side_m": 0.1987,
+ "deleted_max_diag_m": 0.231,
+ "deleted_max_tris": 179,
+ "seconds": 16.3
+}

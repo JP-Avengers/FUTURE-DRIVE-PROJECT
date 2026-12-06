@@ -1,0 +1,15 @@
+{'category': 'giant/mid(>=0.3m or >=2000 tris)', 'pieces': 148, 'tris': 5783178, 'tiny_pieces': 0, 'viol_vertex_pct': 0.02}
+{'category': 'small, kept: supported via near/rest (indirect)', 'pieces': 2068, 'tris': 21926, 'tiny_pieces': 1968, 'viol_vertex_pct': 0.12}
+{'category': 'small, kept: wall plane', 'pieces': 5558, 'tris': 75567, 'tiny_pieces': 5127, 'viol_vertex_pct': 0.06}
+{'category': 'DELETED', 'pieces': 993, 'tris': 10208, 'tiny_pieces': 957, 'viol_vertex_pct': 0.98}
+{'category': 'small, kept: floor', 'pieces': 1223, 'tris': 15480, 'tiny_pieces': 1147, 'viol_vertex_pct': 0.0}
+{'category': 'small, kept: ceiling', 'pieces': 2478, 'tris': 25593, 'tiny_pieces': 2308, 'viol_vertex_pct': 0.0}
+{'category': 'review (mid, unsupported)', 'pieces': 8, 'tris': 4755, 'tiny_pieces': 0, 'viol_vertex_pct': 12.41}
+pieces violating>=50% of their vertices (clearly 'seen through'):
+   giant/mid(>=0.3m or >=2000 tris) 1 of 148
+   small, kept: supported via near/rest (indirect) 2 of 2068
+   small, kept: wall plane 2 of 5558
+   DELETED 6 of 993
+   small, kept: floor 0 of 1223
+   small, kept: ceiling 0 of 2478
+   review (mid, unsupported) 1 of 8
