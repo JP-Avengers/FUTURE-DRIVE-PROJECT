@@ -33,6 +33,8 @@ def cameras(job):
     fr = stray_mesh.read_map(mp)
     info, _ = stray_quality._pose_fix(mp, bd)
     P = stray_fix.apply_fix(fr["times"], fr["poses"], info) if info else fr["poses"]
+    ov = os.path.join(job, "poses_override.npy")                 # 따로 바로잡은 자세 (맵 좌표, 키프레임 순서) 가 있으면 그것을 씀
+    if os.path.exists(ov): P = np.load(ov)
     T = np.array(json.load(open(os.path.join(bd, "transform.json"), encoding="utf-8"))["T_input_to_scene"])
     P = np.einsum("ij,njk->nik", T, P)
     w, h, fx, fy, cx, cy = fr["intrinsic"]
