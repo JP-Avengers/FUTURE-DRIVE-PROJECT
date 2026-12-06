@@ -215,10 +215,11 @@ def check_inputs(C, F, out):
         ("odometry 빈 칸 (사원수)", dict(odo=F.col(a, 6, " ")), "숫자가 아닌 값"),
         ("odometry 사원수 길이 ≠ 1", dict(odo=F.col(a, 8, " 5.0")), "사원수"),
         ("odometry 시각 거꾸로 (두 줄 바뀜)", dict(odo=swap), "시각이 앞 줄보다 커지지 않음"),
-        ("깊이 30장 모자람", dict(depth=range(n - 30)), ("depth/", "30개 다름")),
-        ("신뢰도 30장 모자람", dict(conf=range(n - 30)), ("confidence/", "30개 다름")),
-        ("frame 번호 건너뜀 + 그 번호의 깊이 5장 없음", dict(odo=drop10, depth=[i for i in range(n) if not a + 20 <= i < a + 25]),
-         ("depth/", "frame 번호의 파일이 5개 없음")),
+        ("깊이 31장 모자람 (끝에서 이어서)", dict(depth=range(n - 31)), ("depth/", "31개 없음", "이어서 31장")),
+        ("신뢰도 31장 모자람 (끝에서 이어서)", dict(conf=range(n - 31)), ("confidence/", "31개 없음", "이어서 31장")),
+        ("frame 번호 건너뜀 + 그 번호의 깊이 31장 없음", dict(odo=drop10, depth=[i for i in range(n) if not a + 20 <= i < a + 51]),
+         ("depth/", "frame 번호의 파일이 31개 없음")),
+        ("깊이 파일이 자세보다 3장 많음", dict(odo=F.body[:n - 3]), ("depth/", "3개 더 있음")),
         ("영상이 짧음 (50장)", dict(files={"rgb.mp4": _video(50, 160, 120)}), ("rgb.mp4 가 50장뿐",)),
         ("영상이 4:3 아님 (16:9)", dict(files={"rgb.mp4": _video(n, 160, 90)}), "4:3 이 아님"),
         ("영상이 깨짐", dict(files={"rgb.mp4": b"\0" * 5000}), "rgb.mp4 를 열 수 없음"),
@@ -238,7 +239,33 @@ def check_inputs(C, F, out):
     C.add("입력: confidence/ 없음 → 주의만 · 깊이 규칙 no_confidence 로 변환", m["depth_rule"]["name"] == "no_confidence" and m["keyframes"] >= 2
           and any("confidence/ 가 없음" in s for s in w), f"규칙 {m['depth_rule']['name']} · 키프레임 {m['keyframes']} · {js(w, 120)}")
     errs, warns, _ = stray.validate(F.make("in_depth_m1", depth=range(n - 1)))
-    C.add("입력: 깊이 1장 모자람 → 오류 없이 주의", not errs and any("1개 다름" in s for s in warns), js(errs + warns, 160))
+    C.add("입력: 깊이 1장 모자람 → 오류 없이 주의", not errs and any("1개 없음" in s for s in warns), js(errs + warns, 160))
+    # 빠진 깊이 기준 (MISS_FRAC · MISS_RUN) — 시험 촬영은 짧아 1 % 가 COUNT_TOL 보다 작으므로 비율은 잠시 바꿔서 봄
+    spread = [a - 40 + 7 * j for j in range(12)]                # 1~2장씩 흩어진 12곳 · 18장 (12/6 17 Pro Max 촬영처럼)
+    spread = sorted(set(spread) | {s + 1 for s in spread[::2]})
+    keep_frac = stray.MISS_FRAC
+    try:
+        stray.MISS_FRAC = len(spread) / n + 1e-9
+        errs, warns, _ = stray.validate(F.make("in_miss_spread", depth=[i for i in range(n) if i not in spread],
+                                               conf=[i for i in range(n) if i not in spread]))
+        C.add(f"입력: 깊이 {len(spread)}장이 흩어져 빠짐 (비율 안) → 주의 · 변환은 됨", not errs and any(f"{len(spread)}개 없음" in s and "이어서 2장" in s for s in warns),
+              js(errs + warns, 200))
+        stray.MISS_FRAC = (len(spread) - 1) / n
+        errs, _, _ = stray.validate(F.make("in_miss_spread2", depth=[i for i in range(n) if i not in spread]))
+        C.add("입력: 같은 촬영에서 비율 한도를 한 장 낮춤 → 오류", any("까지만 받음" in s for s in errs), js(errs, 200))
+        stray.MISS_FRAC = 0.5
+        run = range(a, a + stray.MISS_RUN + 1)
+        errs, _, _ = stray.validate(F.make("in_miss_run", depth=[i for i in range(n) if i not in run]))
+        C.add(f"입력: 깊이가 이어서 {stray.MISS_RUN + 1}장 빠짐 (비율은 안) → 오류", any(f"이어서 {stray.MISS_RUN + 1}장" in s for s in errs), js(errs, 200))
+        run = range(a, a + stray.MISS_RUN)
+        d = F.make("in_miss_run_ok", depth=[i for i in range(n) if i not in run])
+        errs, warns, _ = stray.validate(d)
+        C.add(f"입력: 깊이가 이어서 {stray.MISS_RUN}장 빠짐 → 주의", not errs and any(f"이어서 {stray.MISS_RUN}장" in s for s in warns), js(errs + warns, 200))
+        d = F.make("in_miss_first", depth=range(1, n), conf=range(1, n))
+        m = stray.convert(d, os.path.join(out, "in_miss_first"), log=quiet)
+        C.add("입력: 첫 장의 깊이가 빠짐 → 변환됨", m["keyframes"] >= 2, f"키프레임 {m['keyframes']}")
+    finally:
+        stray.MISS_FRAC = keep_frac
     same = [",".join([c[0], " 000007"] + c[2:]) for c in (s.split(",") for s in F.body)]
     errs, warns, info = stray.validate(F.make("in_framecol", odo=same))
     C.add("입력: frame 열이 차례대로 커지지 않음 → 줄 순서로 짝짓고 주의", not errs and info.get("depth_pairing") == "row"

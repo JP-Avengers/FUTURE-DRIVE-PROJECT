@@ -75,6 +75,9 @@ NEED = ("rgb.mp4", "odometry.csv", "camera_matrix.csv", "depth")
 ZIP_HINT = "Stray Scanner 의 촬영 폴더 하나(rgb.mp4 · odometry.csv · camera_matrix.csv · depth/ · confidence/)를 통째로 zip 으로 묶어 올릴 것"
 MIN_ROWS, MIN_S = 100, 2.0                                      # 이보다 짧은 촬영은 맵이 안 됨
 COUNT_TOL, VIDEO_MIN = 2, 0.9                                   # 깊이 · 영상 장 수가 자세 줄 수와 다를 때: 2장까지는 주의, 영상은 90 % 밑이면 실패
+MISS_FRAC, MISS_RUN = 0.01, 30                                  # 자세 줄의 깊이 · 신뢰도 파일이 없을 때: 전체의 1 %(적어도 COUNT_TOL 장) · 이어서 30장(60장/초에서 0.5 초)까지는 주의.
+                                                                #   변환은 그 장을 빼고 넘어감. 12/6 실측: 17 Pro Max 촬영 16개 중 2개가 0.03 %(흩어진 1~2장) — 42,920장 중 14장 빠진
+                                                                #   촬영에서 키프레임 2,000장 중 1장만 걸림, 무작위 1 % 면 키프레임 사이 최대 21 cm · 이어서 0.5 초면 최악 60 cm(1 초면 1.1 m)
 QUAT_TOL = 0.01                                                 # 자세 사원수 길이가 1 에서 벗어나도 되는 정도
 MAX_KEYFRAMES = 2000                                            # 긴 촬영은 간격을 넓혀 이 수 안으로 — 맵 빌드 시간이 키프레임 수 × (바닥 + 벽 수)에 비례 (11/23 시간 측정)
 ZIP_MAX_FILES, ZIP_MAX_BYTES = 100_000, 6 * 1024 ** 3           # zip 폭탄 막기 (샘플 17 초 = 1682개 · 50 MB)
@@ -217,6 +220,14 @@ def _read_odometry(p):
     return np.array(rows, dtype=float).reshape(-1, 13), line_no, errs
 
 
+def _longest_run(mask):
+    """참(True)이 가장 길게 이어진 길이 (없으면 0)"""
+    if not mask.any():
+        return 0
+    e = np.diff(np.r_[0, mask.astype(np.int8), 0])
+    return int((np.nonzero(e == -1)[0] - np.nonzero(e == 1)[0]).max())
+
+
 def frame_ids(src, frame_col):
     """odometry.csv 줄마다 깊이 · 신뢰도 파일 번호 → (번호 배열, "frame" | "row"). frame 열이 0 이상 정수이고 차례대로 커지면 그 번호
     (Stray Scanner 는 파일 이름이 frame 번호 — 자세 줄이 빠진 촬영에서 줄 번호로 짝지으면 그 뒤 깊이가 모두 밀림).
@@ -284,11 +295,20 @@ def validate(src):
                 errs.append(f"{sub}/ 에 깊이 파일(.png)이 없음 — 촬영이 덜 저장됐거나 폴더 일부만 묶였음 (옛 Stray Scanner 의 .npy 깊이는 못 읽음)")
             else:
                 warns.append(f"{sub}/ 가 {'없음' if k is None else '비었음'} — 신뢰도로 거르지 않고 깊이를 모두 씀")
-        elif n and gaps:                                         # frame 번호로 짝지음 — 건너뛴 번호의 파일은 남아도 됨, 없는 것만 셈
-            m = sum(f"{int(i):06d}.png" not in names for i in fid)
+        elif n and fid is not None and len(fid) == n:            # 줄마다 짝지을 파일 번호가 있음 — 없는 파일 수 · 가장 길게 이어서 없는 장 수로 판정
+            gone = np.fromiter((f"{int(i):06d}.png" not in names for i in fid), dtype=bool, count=n)
+            m, run = int(gone.sum()), _longest_run(gone)
             if m:
-                (warns if m <= COUNT_TOL else errs).append(f"{sub}/ 에 자세(odometry.csv) frame 번호의 파일이 {m}개 없음" + (
-                    "" if m <= COUNT_TOL else f" — {COUNT_TOL}개까지만 받음. 촬영이 덜 저장됐거나 다른 촬영과 섞였음"))
+                lim = max(COUNT_TOL, int(MISS_FRAC * n))
+                msg = f"{sub}/ 에 자세(odometry.csv) frame 번호의 파일이 {m}개 없음 ({100 * m / n:.2f} %, 가장 길게 이어서 {run}장)"
+                if m > lim or run > MISS_RUN:
+                    errs.append(msg + f" — 전체의 {100 * MISS_FRAC:g} %({lim}개) · 이어서 {MISS_RUN}장까지만 받음. 촬영이 덜 저장됐거나 다른 촬영과 섞였음")
+                else:
+                    warns.append(msg + " — 그 장은 깊이 없이 넘어감")
+            extra = 0 if gaps else k - (n - m)                   # frame 번호가 건너뛰는 촬영은 건너뛴 번호의 파일이 남아도 됨
+            if extra > 0:
+                (warns if extra <= COUNT_TOL else errs).append(f"{sub}/ 에 자세 줄에 없는 파일이 {extra}개 더 있음" + (
+                    "" if extra <= COUNT_TOL else f" — {COUNT_TOL}개까지만 받음. 다른 촬영과 섞였거나 자세가 덜 저장됐음"))
         elif n and k != n:
             m = f"{sub}/ 의 파일 {k}개와 자세(odometry.csv) {n}줄의 수가 {abs(k - n)}개 다름"
             (warns if abs(k - n) <= COUNT_TOL else errs).append(m + ("" if abs(k - n) <= COUNT_TOL else f" — {COUNT_TOL}개까지만 받음. 촬영이 덜 저장됐거나 다른 촬영과 섞였음"))

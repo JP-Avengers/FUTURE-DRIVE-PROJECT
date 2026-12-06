@@ -109,9 +109,10 @@ def _load(src):
     step = np.r_[0, np.linalg.norm(np.diff(od[:, 2:5], axis=0), axis=1)]
     speed = np.convolve(step / np.r_[1, np.maximum(np.diff(t), 1e-3)], np.ones(5) / 5, mode="same")
     fid, _ = stray.frame_ids(src, od[:, 1])
-    z0 = cv2.imread(os.path.join(src, "depth", f"{int(fid[0]):06d}.png"), cv2.IMREAD_UNCHANGED)
+    f0 = next((f"{int(i):06d}.png" for i in fid if os.path.exists(os.path.join(src, "depth", f"{int(i):06d}.png"))), f"{int(fid[0]):06d}.png")
+    z0 = cv2.imread(os.path.join(src, "depth", f0), cv2.IMREAD_UNCHANGED)   # 크기만 봄 — 첫 장이 빠진 촬영(stray.MISS_FRAC 안)도 받게 처음으로 있는 파일
     if z0 is None:
-        raise stray.CaptureError(f"depth/{int(fid[0]):06d}.png 를 읽지 못함")
+        raise stray.CaptureError(f"depth/{f0} 를 읽지 못함")
     Kc = np.loadtxt(os.path.join(src, "camera_matrix.csv"), delimiter=",")
     cap = cv2.VideoCapture(os.path.join(src, "rgb.mp4"))
     W0, H0 = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1920, int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1440
