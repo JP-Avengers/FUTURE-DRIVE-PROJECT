@@ -24,7 +24,7 @@
 | 깊이 · 신뢰도 저장을 여러 줄로 | `Helpers/DatasetEncoder.swift`, `DepthEncoder.swift`, `ConfidenceEncoder.swift` | 원본은 PNG 를 한 줄로 쓰다가 밀리면 프레임을 버려 60장 설정에 여유가 없었음. 깊이 값 · 신뢰도 그림을 프레임에서 바로 복사해 두고 PNG 쓰기만 여러 줄에서 함(영상 · 자세는 순서대로 한 줄 그대로). 밀린 PNG 가 12장을 넘으면 그 프레임을 통째로 버려 깊이 수 = 자세 수를 지킴. **파일 이름 · 형식은 원본과 같음**(256×192, 깊이 16비트 mm, 신뢰도 8비트 0 · 1 · 2) |
 | 진단 기록 | `Scan2Sim.swift` 의 `Scan2SimLog` | 촬영 화면의 세션 상태 · 1초마다 화면 밝기 · 빠르기를 앱의 `Library/Caches/scan2sim_log.txt` 에 적음 |
 | 프로젝트 설정 | `StrayScanner.xcodeproj`, `Pods/`, `Podfile` | 앱 이름 `scan2sim`, 최소 iOS 15.0(Xcode 27 이 그 아래를 받지 않음), 번들 ID 변경, 같은 망의 http 서버 허용 |
-| 아이콘 파일 | `Assets.xcassets/AppIcon.appiconset/`, `images/stray-logo.png` | 원본 저장소는 Git LFS 로 두는데, 여기는 LFS 없이 실제 PNG 를 넣음(내용은 원본과 같음) |
+| 앱 아이콘 | `Assets.xcassets/AppIcon.appiconset/`, `images/scan2sim-icon.svg` | 원본 Stray 로고 대신 scan2sim 아이콘(블록으로 쌓이는 방 — 스캔한 공간이 3D 지도로 조립됨). 원본 그림은 `images/scan2sim-icon.svg`, 18개 크기 PNG 는 이 그림을 1024 px 로 그린 뒤 줄여 만듦(불투명, 파일 이름 · `Contents.json` 그대로). 원본 저장소는 Git LFS 로 두는데, 여기는 LFS 없이 실제 PNG 를 넣음. `images/stray-logo.png` 는 원본 그대로 |
 
 ### 덜 찍힌 곳 표시의 기준
 
