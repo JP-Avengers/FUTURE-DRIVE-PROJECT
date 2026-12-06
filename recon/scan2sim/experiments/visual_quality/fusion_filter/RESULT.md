@@ -64,4 +64,50 @@ Timing: PYTHONUTF8=1 "$PY" timing.py
 
 ## 따로 검증한 결과
 
-아직 검증 전.
+**확인됨: False**
+
+다시 잰 것:
+
+Everything below is in verify/ under the fusion_filter folder (v1.py, v2.py, v3.py, p1.png). The poses are P_fix: there is no poses.npy, and this experiment only changes the fusion.
+
+Poses are sane:
+- All 1999 are rigid (det 1.0, orthonormality error 2e-15).
+- Consecutive-frame step has a median of 9.1 cm, p99 11.5 cm and max 25 cm, with no jumps over 0.3 m.
+- Camera heights run from -0.39 to 6.08 in the map y axis, which is plausible for the map frame.
+
+Violation rate on LAB, default seed / seed 1 / every=5:
+- Engine mesh: 1.12 / 1.12 / 3.82. The baseline reproduces exactly: pieces 3165, small pieces 3075, small area 1.12 %, triangles 1,887,389.
+- w0: 1.83 / 1.82 / 5.30.
+- w3: 1.66 / 1.66 / 5.53.
+- w8: 1.85 / 1.86 / 6.21.
+- Engine minus pieces under 200 triangles: 0.98 / 0.99 / 3.72, with 0 small pieces and 1,845,991 triangles.
+
+All of these match the report. The ordering is stable across seeds. With denser sampling (every=5), w3 and w8 are worse than w0, so no weight threshold lowers the violation rate.
+
+A fresh engine rebuild with build_mesh gives 1.12 % and the same piece counts as the saved mesh. A fresh w3 fuse gives the same 1830 pieces and 1,515,894 triangles but 1.61 % violation instead of 1.66 %. That is about 0.05 of sampling noise, probably because the vertex order is not deterministic.
+
+Timing does not reproduce. On the loaded laptop I ran build_mesh and the fuse.py w3 fusion back to back, in both orders:
+- Tensor first: tensor 46.9 s (integrate 43 s), engine 30.3 s, so 1.5x.
+- Engine first: engine 19.1 s, tensor 57.4 s (integrate 55 s), so about 3x.
+
+The report claims 14 to 19 s of integration, and that the tensor path is not slower than the engine. That is not supported. Under load the tensor path was 1.5x to 3x the engine, so the roughly 2x time criterion is not reliably met either. The load is noisy, but the claim cannot be confirmed.
+
+새로 망가진 것:
+
+Pictures: p1.png at viewpoints 0, 1650 and 1183, which the report did not show. The columns are photo, engine, w0, w3 and the engine mesh minus small pieces.
+- w3 opens white holes in real surface. At 0 and 1650 there are white slits and patches along the top of the ceiling and the upper left of the frame, and the ceiling light strip edge breaks up. At 1183 a large white tear opens along the right wall and corner. Neither the engine nor w0 has these. This matches the report's "holes at w3", and its claim of ceiling and wall-edge holes on the corridor.
+- w0 has a small white floating blob on the ceiling at 1650 that the engine does not. That is consistent with w0 being worse than the engine.
+- The melted furniture (chair, jacket, table underside) is unchanged across all columns. Nothing real is removed beyond the holes above.
+- The engine minus small pieces looks the same as the engine, with no new holes at the three views. It also drops the engine's small floating specks, such as the ceiling bits at 0. The report said this variant was not checked visually, and my check is that it is clean at views 0, 1650 and 1183. I did not look at 79, 1032, 1446 or 1776 for it, nor at the corridor.
+
+No new undisclosed damage found.
+
+권고:
+
+Drop the weight threshold; the report's recommendation not to adopt it stands. I set confirmed=false only because the timing claim ("not slower", about 20 s) did not reproduce. The violation and piece-count numbers and the hole pictures all do.
+
+No threshold lowers the violation rate: w0 is already worse than the engine (1.83 % against 1.12 %), and w3 and w8 are not better at higher sampling. The thresholds only cut small pieces, and they open visible holes in the ceiling and walls. The tensor path is also slower than the engine under load.
+
+Adopt with changes instead: the small-piece post-filter on the engine mesh, deleting pieces under 200 triangles, using postfilter.py. It gives violation 0.98 % against 1.12 %, 0 small pieces, 0 % small area and only 2.2 % fewer triangles. It adds no holes at the three views I checked, and the engine stays the fusion path. Before adopting it, run the check on the remaining LAB viewpoints (79, 1032, 1446, 1776) and on the corridor.
+
+Caveat: the post-filter only removes disconnected debris. It does not fix drift, doubled surfaces or the melted furniture.
