@@ -1,0 +1,9 @@
+{
+ "white_pct_whole_capture": {
+  "before": 2.382,
+  "backdrop_only": 0.011,
+  "backdrop_and_mirror": 0.011,
+  "mirror_only_no_backdrop": 2.382
+ },
+ "mirrors": []
+}

@@ -1,0 +1,30 @@
+{
+ "before": {
+  "violation": {
+   "violated_pct": 1.12,
+   "vertices": 200000,
+   "seen_pct": 97.8
+  },
+  "components": {
+   "pieces": 3165,
+   "small_pieces": 3075,
+   "small_area_pct": 1.12,
+   "triangles": 1887389
+  },
+  "triangles": 1887389
+ },
+ "after": {
+  "violation": {
+   "violated_pct": 1.13,
+   "vertices": 200000,
+   "seen_pct": 97.9
+  },
+  "components": {
+   "pieces": 3093,
+   "small_pieces": 3007,
+   "small_area_pct": 1.12,
+   "triangles": 1863241
+  },
+  "triangles": 1863241
+ }
+}

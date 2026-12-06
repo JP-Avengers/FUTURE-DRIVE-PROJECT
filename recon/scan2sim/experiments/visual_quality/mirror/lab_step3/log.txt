@@ -1,0 +1,79 @@
+   벽 방향 81.8° — 수직 면의 63% 가 이 두 방향
+   wall p00c0 n=[0.14, 0.99, 0.0] d=-3.52 grid 400x185 sup 17.9 m2  observe 0.9s
+   wall p03c0 n=[-0.14, -0.99, -0.0] d=-3.58 grid 180x165 sup 2.5 m2  observe 0.6s
+   wall p03c1 n=[-0.14, -0.99, -0.0] d=-3.58 grid 250x155 sup 4.0 m2  observe 0.5s
+   wall p04c0 n=[-0.14, -0.99, -0.0] d=-3.44 grid 390x190 sup 5.4 m2  observe 0.7s
+   wall p05c0 n=[-0.14, -0.99, -0.0] d=-2.90 grid 80x190 sup 2.1 m2  observe 0.3s
+   wall p06c0 n=[-0.14, -0.99, -0.0] d=-0.03 grid 155x100 sup 1.3 m2  observe 0.4s
+   wall p07c0 n=[-0.14, -0.99, -0.0] d=-3.65 grid 105x95 sup 1.3 m2  observe 0.2s
+   wall p08c0 n=[-0.99, 0.14, 0.0] d=-3.51 grid 400x195 sup 13.2 m2  observe 0.6s
+   wall p09c0 n=[-0.99, 0.14, 0.0] d=-3.42 grid 205x170 sup 4.4 m2  observe 0.2s
+   wall p10c0 n=[-0.99, 0.14, 0.0] d=+3.25 grid 295x190 sup 1.3 m2  observe 0.0s
+   wall p13c0 n=[-0.99, 0.14, 0.0] d=+0.15 grid 65x185 sup 1.4 m2  observe 0.1s
+   wall p14c0 n=[-0.99, 0.14, 0.0] d=+1.37 grid 170x70 sup 1.1 m2  observe 0.2s
+   wall p15c0 n=[-0.99, 0.14, 0.0] d=-3.21 grid 100x140 sup 1.1 m2  observe 0.1s
+   wall p16c0 n=[0.99, -0.14, -0.0] d=-3.18 grid 410x190 sup 11.6 m2  observe 1.0s
+   wall p19c0 n=[0.99, -0.14, -0.0] d=+0.57 grid 90x185 sup 1.8 m2  observe 0.1s
+   wall p20c0 n=[0.99, -0.14, -0.0] d=+3.49 grid 100x105 sup 1.8 m2  observe 0.0s
+# 0 recess           wall p03c0 0.53 m2 (0.60x1.06 z 1.03-2.09) unconf 0.99 thr 0.01 behind-pts 2584 enc 0.99 below 1.0 floor 0 | geo sym 0.0 inv 0.0 diag 0.0 (n 2584) | photo ncc 0.5 (12 views) ctrl 0.6 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 1 recess           wall p03c1 0.39 m2 (0.86x0.80 z 1.05-1.85) unconf 0.92 thr 0.00 behind-pts 0 enc 0.95 below 0.09 floor 0 | geo sym None inv None diag None (n None) | photo ncc None (0 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 2 recess           wall p04c0 0.52 m2 (0.76x1.10 z -0.29-0.81) unconf 0.94 thr 0.00 behind-pts 39 enc 0.87 below 0.0 floor 1 | geo sym None inv None diag None (n None) | photo ncc 0.08 (12 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 3 recess           wall p04c0 4.98 m2 (2.68x1.94 z 0.91-2.85) unconf 0.98 thr 0.96 behind-pts 128023 enc 0.99 below 0.96 floor 0 | geo sym 0.05 inv 0.01 diag 0.04 (n 7925) | photo ncc 0.19 (10 views) ctrl 0.76 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 4 recess           wall p04c0 2.92 m2 (1.62x1.88 z 0.99-2.87) unconf 1.00 thr 0.89 behind-pts 20547 enc 1.00 below 0.99 floor 0 | geo sym 0.05 inv 0.04 diag 0.01 (n 7679) | photo ncc 0.04 (5 views) ctrl 0.92 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 5 edge_or_doorway  wall p05c0 1.04 m2 (0.38x2.98 z -0.04-2.94) unconf 0.97 thr 0.92 behind-pts 49971 enc 0.84 below None floor 1 | geo sym 0.08 inv 0.06 diag 0.02 (n 7512) | photo ncc -0.21 (12 views) ctrl 0.97 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 6 recess           wall p05c0 1.05 m2 (0.38x2.78 z 0.04-2.82) unconf 1.00 thr 0.95 behind-pts 38789 enc 0.86 below 1.0 floor 1 | geo sym 0.17 inv 0.16 diag 0.01 (n 6729) | photo ncc -0.17 (12 views) ctrl 0.98 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 7 edge_or_doorway  wall p06c0 1.95 m2 (2.18x1.52 z 0.05-1.57) unconf 0.97 thr 0.25 behind-pts 7647 enc 0.71 below 1.0 floor 1 | geo sym 0.34 inv 0.27 diag 0.15 (n 5571) | photo ncc 0.36 (7 views) ctrl 0.89 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+# 8 edge_or_doorway  wall p06c0 0.66 m2 (0.90x1.50 z 0.07-1.57) unconf 0.97 thr 0.49 behind-pts 4615 enc 0.77 below 0.98 floor 1 | geo sym 0.86 inv 0.64 diag 0.65 (n 1666) | photo ncc 0.57 (4 views) ctrl 0.71 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': False}
+# 9 recess           wall p08c0 0.16 m2 (1.18x0.18 z -0.07-0.11) unconf 0.83 thr 0.00 behind-pts 0 enc 0.93 below 0.22 floor 1 | geo sym None inv None diag None (n None) | photo ncc 0.45 (10 views) ctrl -0.54 | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#10 recess           wall p08c0 0.62 m2 (2.72x0.66 z -0.05-0.61) unconf 0.92 thr 0.00 behind-pts 41 enc 1.00 below None floor 1 | geo sym None inv None diag None (n None) | photo ncc 0.1 (12 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#11 recess           wall p08c0 0.10 m2 (0.48x0.28 z 0.71-0.99) unconf 0.86 thr 0.00 behind-pts 30 enc 0.92 below 0.98 floor 0 | geo sym None inv None diag None (n None) | photo ncc 0.32 (8 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#12 recess           wall p09c0 4.88 m2 (4.02x3.00 z 0.03-3.03) unconf 0.97 thr 0.84 behind-pts 73015 enc 0.85 below 0.73 floor 1 | geo sym 0.07 inv 0.05 diag 0.02 (n 7577) | photo ncc None (0 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#13 recess           wall p09c0 0.32 m2 (0.44x0.88 z 1.75-2.63) unconf 0.91 thr 0.24 behind-pts 817 enc 0.50 below None floor 0 | geo sym 0.17 inv 0.0 diag 0.17 (n 817) | photo ncc 0.07 (4 views) ctrl 0.54 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#14 recess           wall p13c0 0.06 m2 (0.38x0.20 z -0.05-0.15) unconf 0.89 thr 0.00 behind-pts 14 enc 0.96 below None floor 1 | geo sym None inv None diag None (n None) | photo ncc 0.64 (10 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#15 edge_or_doorway  wall p13c0 0.74 m2 (0.28x2.80 z 0.03-2.83) unconf 0.99 thr 0.78 behind-pts 6708 enc 0.86 below 1.0 floor 1 | geo sym 0.28 inv 0.26 diag 0.07 (n 4976) | photo ncc None (0 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#16 edge_or_doorway  wall p14c0 0.52 m2 (0.64x1.22 z -0.17-1.04) unconf 0.96 thr 0.44 behind-pts 2967 enc 0.37 below 0.0 floor 1 | geo sym 0.76 inv 0.33 diag 0.84 (n 1980) | photo ncc 0.04 (7 views) ctrl 0.17 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': False}
+#17 recess           wall p14c0 0.38 m2 (1.08x0.94 z 0.10-1.04) unconf 0.96 thr 0.96 behind-pts 3885 enc 0.48 below None floor 1 | geo sym 0.8 inv 0.24 diag 0.75 (n 2949) | photo ncc 0.12 (12 views) ctrl 0.55 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': False}
+#18 recess           wall p14c0 0.11 m2 (0.38x0.30 z 0.74-1.04) unconf 0.99 thr 0.94 behind-pts 1443 enc 0.83 below 1.0 floor 0 | geo sym 0.88 inv 0.0 diag 0.88 (n 1443) | photo ncc 0.66 (7 views) ctrl 0.88 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': False}
+#19 recess           wall p15c0 4.42 m2 (1.86x2.46 z -0.06-2.40) unconf 0.75 thr 0.72 behind-pts 74105 enc 0.19 below None floor 1 | geo sym 0.07 inv 0.06 diag 0.01 (n 7517) | photo ncc -0.04 (2 views) ctrl 0.86 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#20 edge_or_doorway  wall p16c0 0.09 m2 (0.42x0.24 z -0.12-0.12) unconf 0.88 thr 0.00 behind-pts 0 enc 0.95 below None floor 1 | geo sym None inv None diag None (n None) | photo ncc -0.19 (1 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#21 recess           wall p16c0 1.39 m2 (1.78x1.48 z 0.80-2.28) unconf 0.77 thr 0.00 behind-pts 2226 enc 0.99 below 0.97 floor 0 | geo sym 0.71 inv 0.0 diag 0.71 (n 2226) | photo ncc 0.19 (12 views) ctrl 0.21 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': False}
+#22 mirror           wall p16c0 0.53 m2 (0.60x1.00 z 0.84-1.84) unconf 0.99 thr 0.07 behind-pts 1156 enc 1.00 below 1.0 floor 0 | geo sym 0.93 inv 0.76 diag 0.73 (n 279) | photo ncc 0.95 (6 views) ctrl 0.86 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': True, 'c1_geometry_mirrored': True, 'c2_photo_mirrored': True}
+#23 recess           wall p19c0 0.05 m2 (0.34x0.18 z -0.05-0.13) unconf 1.00 thr 0.00 behind-pts 0 enc 0.81 below None floor 1 | geo sym None inv None diag None (n None) | photo ncc 0.31 (9 views) ctrl None | {'a_wall_unconfirmed_and_seen_behind': False, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+#24 edge_or_doorway  wall p19c0 0.90 m2 (0.36x3.04 z 0.03-3.07) unconf 0.99 thr 0.74 behind-pts 27986 enc 0.81 below 0.92 floor 1 | geo sym 0.07 inv 0.07 diag 0.0 (n 7421) | photo ncc 0.14 (11 views) ctrl 0.98 | {'a_wall_unconfirmed_and_seen_behind': True, 'b_enclosed_not_floor': False, 'c1_geometry_mirrored': False, 'c2_photo_mirrored': False}
+   mirror #22: {'phantom_faces': 20264, 'phantom_area_m2': 2.96, 'phantom_depth_behind_m': [0.05, 0.8, 1.35], 'on_plane_faces_replaced': 4568, 'keyframes_through': 7, 'patch': 'one photo', 'patch_m': [0.62, 0.93], 'wall_rgb': [215, 220, 218]}  photo {'keyframe': 279, 'dist_m': 2.1, 'cos': 0.88}  snap {'moved_cm': {'left': -0.2, 'right': 1.4, 'top': 3.6, 'bottom': 10.6}, 'edge_strength': {'left': 0.691, 'right': 0.587, 'top': 0.601, 'bottom': 0.633}, 'found': {'left': True, 'right': True, 'top': True, 'bottom': True}}
+   배경막: 벽 조각 428개 × 16줄 · 천장 덮개 1024칸 (천장이 빈 곳 둘레만)
+{
+ "job": "<SCRATCH>/lab/base",
+ "keyframes": 667,
+ "walls": 16,
+ "regions": 25,
+ "classes": {
+  "edge_or_doorway": 7,
+  "mirror": 1,
+  "recess": 17
+ },
+ "mirrors": [
+  22
+ ],
+ "visual_faces_dropped": 24162,
+ "thresholds": {
+  "min_area": 0.05,
+  "min_thr": 3,
+  "unconfirmed": 0.5,
+  "enclosed": 0.7,
+  "below": 0.5,
+  "floor": 0.15,
+  "sym": 0.55,
+  "max_shift": 0.08,
+  "min_pts": 300,
+  "ncc": 0.8,
+  "min_views": 3,
+  "min_std": 0.03
+ },
+ "seconds": {
+  "evidence": 10.4,
+  "regions": 22.4,
+  "repair_backdrop": 1.3,
+  "total": 34.1
+ }
+}

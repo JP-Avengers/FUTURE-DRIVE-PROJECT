@@ -1,0 +1,12 @@
+{
+ "before": {
+  "violated_pct": 1.11,
+  "vertices": 967846,
+  "seen_pct": 97.8
+ },
+ "after": {
+  "violated_pct": 1.12,
+  "vertices": 955699,
+  "seen_pct": 97.9
+ }
+}

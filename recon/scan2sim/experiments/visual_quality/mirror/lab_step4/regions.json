@@ -1,0 +1,3816 @@
+{
+ "summary": {
+  "job": "<SCRATCH>/lab/base",
+  "keyframes": 500,
+  "walls": 16,
+  "regions": 28,
+  "classes": {
+   "edge_or_doorway": 8,
+   "mirror": 1,
+   "recess": 19
+  },
+  "mirrors": [
+   22
+  ],
+  "visual_faces_dropped": 24249,
+  "thresholds": {
+   "min_area": 0.05,
+   "min_thr": 3,
+   "unconfirmed": 0.5,
+   "enclosed": 0.7,
+   "below": 0.5,
+   "floor": 0.15,
+   "sym": 0.55,
+   "max_shift": 0.08,
+   "min_pts": 300,
+   "ncc": 0.8,
+   "min_views": 3,
+   "min_std": 0.03
+  },
+  "seconds": {
+   "evidence": 10.4,
+   "regions": 25.3,
+   "repair_backdrop": 1.8,
+   "total": 37.5
+  }
+ },
+ "regions": [
+  {
+   "id": 0,
+   "wall": "p03c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -3.58,
+   "area_m2": 0.134,
+   "seed_area_m2": 0.134,
+   "w_m": 0.4,
+   "h_m": 0.38,
+   "x": [
+    1.42,
+    1.82
+   ],
+   "z": [
+    1.192,
+    1.572
+   ],
+   "rect_fill": 0.88,
+   "bbox_cells": [
+    60,
+    61,
+    79,
+    79
+   ],
+   "unconfirmed_frac": 0.95,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 1843,
+    "behind": 732,
+    "in_front": 717,
+    "no_depth": 1934,
+    "keyframes": 34,
+    "keyframes_through": 3
+   },
+   "enclosed": 0.87,
+   "enclosed_sides": {
+    "below": 0.83,
+    "above": 0.85,
+    "left": 0.97,
+    "right": 0.83
+   },
+   "ring_hidden_frac": 0.0,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 0.5,
+    "offset_cm": -9.2,
+    "ring_cells": 448
+   },
+   "behind_pts": 732,
+   "behind_m_p10_50_90": [
+    0.07,
+    0.12,
+    0.17
+   ],
+   "geo": {
+    "sym": 0.11,
+    "sym_shift": -0.04,
+    "sym_at0": 0.02,
+    "sym_null": 0.0,
+    "invariant_frac": 0.0,
+    "diag_pts": 732,
+    "sym_diag": 0.11,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.01,
+     0.01,
+     0.11,
+     0.02,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 9,
+    "ncc_median": 0.85,
+    "ncc_min": 0.08,
+    "ncc_max": 0.97,
+    "ncc_through_median": 0.74,
+    "views_detail": [
+     {
+      "k": 1804,
+      "ncc": 0.918,
+      "ncc_through": 0.297
+     },
+     {
+      "k": 1800,
+      "ncc": 0.858,
+      "ncc_through": 0.713
+     },
+     {
+      "k": 100,
+      "ncc": 0.326,
+      "ncc_through": null
+     },
+     {
+      "k": 1752,
+      "ncc": 0.955,
+      "ncc_through": 0.959
+     },
+     {
+      "k": 1756,
+      "ncc": 0.969,
+      "ncc_through": null
+     },
+     {
+      "k": 1672,
+      "ncc": 0.736,
+      "ncc_through": 0.739
+     },
+     {
+      "k": 1760,
+      "ncc": 0.849,
+      "ncc_through": 0.857
+     },
+     {
+      "k": 72,
+      "ncc": 0.079,
+      "ncc_through": -0.09
+     },
+     {
+      "k": 1676,
+      "ncc": 0.818,
+      "ncc_through": 0.949
+     },
+     {
+      "k": 68,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 64,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 56,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": true
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 1,
+   "wall": "p03c1",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -3.58,
+   "area_m2": 0.34,
+   "seed_area_m2": 0.34,
+   "w_m": 0.74,
+   "h_m": 0.58,
+   "x": [
+    -4.4,
+    -3.66
+   ],
+   "z": [
+    1.032,
+    1.612
+   ],
+   "rect_fill": 0.79,
+   "bbox_cells": [
+    39,
+    38,
+    75,
+    66
+   ],
+   "unconfirmed_frac": 0.93,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.14,
+   "real_surface_within_60cm": 0.94,
+   "obs": {
+    "on_wall": 727,
+    "behind": 0,
+    "in_front": 2010,
+    "no_depth": 2706,
+    "keyframes": 11,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.89,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.92,
+    "left": 1.0,
+    "right": 0.36
+   },
+   "ring_hidden_frac": 0.45,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.9,
+    "offset_cm": 1.3,
+    "ring_cells": 648
+   },
+   "behind_pts": 0,
+   "geo": null,
+   "photo": {
+    "views": 5,
+    "scored": 0,
+    "ncc_median": null,
+    "ncc_min": null,
+    "ncc_max": null,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 688,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 376,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 380,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 280,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 276,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 2,
+   "wall": "p04c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -3.44,
+   "area_m2": 0.614,
+   "seed_area_m2": 0.614,
+   "w_m": 0.86,
+   "h_m": 1.2,
+   "x": [
+    2.066,
+    2.926
+   ],
+   "z": [
+    -0.366,
+    0.834
+   ],
+   "rect_fill": 0.59,
+   "bbox_cells": [
+    282,
+    5,
+    324,
+    64
+   ],
+   "unconfirmed_frac": 0.89,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.43,
+   "real_surface_within_60cm": 0.83,
+   "obs": {
+    "on_wall": 11032,
+    "behind": 82,
+    "in_front": 20686,
+    "no_depth": 22476,
+    "keyframes": 52,
+    "keyframes_through": 1
+   },
+   "enclosed": 0.73,
+   "enclosed_sides": {
+    "below": 0.0,
+    "above": 0.93,
+    "left": 0.91,
+    "right": 0.61
+   },
+   "ring_hidden_frac": 0.39,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.3,
+    "offset_cm": -2.5,
+    "ring_cells": 709
+   },
+   "behind_pts": 82,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": 0.12,
+    "ncc_min": 0.03,
+    "ncc_max": 0.65,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 1720,
+      "ncc": 0.061,
+      "ncc_through": null
+     },
+     {
+      "k": 1724,
+      "ncc": 0.032,
+      "ncc_through": null
+     },
+     {
+      "k": 1716,
+      "ncc": 0.054,
+      "ncc_through": null
+     },
+     {
+      "k": 1712,
+      "ncc": 0.112,
+      "ncc_through": null
+     },
+     {
+      "k": 1744,
+      "ncc": 0.168,
+      "ncc_through": null
+     },
+     {
+      "k": 1708,
+      "ncc": 0.137,
+      "ncc_through": null
+     },
+     {
+      "k": 1748,
+      "ncc": 0.246,
+      "ncc_through": null
+     },
+     {
+      "k": 1704,
+      "ncc": 0.052,
+      "ncc_through": null
+     },
+     {
+      "k": 1752,
+      "ncc": 0.439,
+      "ncc_through": null
+     },
+     {
+      "k": 1756,
+      "ncc": 0.411,
+      "ncc_through": null
+     },
+     {
+      "k": 1700,
+      "ncc": 0.095,
+      "ncc_through": null
+     },
+     {
+      "k": 1680,
+      "ncc": 0.653,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 3,
+   "wall": "p04c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -3.44,
+   "area_m2": 4.762,
+   "seed_area_m2": 4.762,
+   "w_m": 2.7,
+   "h_m": 1.92,
+   "x": [
+    0.606,
+    3.306
+   ],
+   "z": [
+    0.934,
+    2.854
+   ],
+   "rect_fill": 0.92,
+   "bbox_cells": [
+    209,
+    70,
+    343,
+    165
+   ],
+   "unconfirmed_frac": 0.99,
+   "through_frac": 0.96,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 3304,
+    "behind": 101819,
+    "in_front": 15849,
+    "no_depth": 23467,
+    "keyframes": 68,
+    "keyframes_through": 49
+   },
+   "enclosed": 0.99,
+   "enclosed_sides": {
+    "below": 0.99,
+    "above": 1.0,
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.33,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.5,
+    "offset_cm": -2.6,
+    "ring_cells": 1586
+   },
+   "behind_pts": 101819,
+   "behind_m_p10_50_90": [
+    0.11,
+    0.15,
+    0.2
+   ],
+   "geo": {
+    "sym": 0.05,
+    "sym_shift": 0.02,
+    "sym_at0": 0.05,
+    "sym_null": 0.01,
+    "invariant_frac": 0.01,
+    "diag_pts": 7950,
+    "sym_diag": 0.04,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.03,
+     0.05,
+     0.04,
+     0.04,
+     0.04,
+     0.04,
+     0.04
+    ]
+   },
+   "photo": {
+    "views": 9,
+    "scored": 9,
+    "ncc_median": 0.29,
+    "ncc_min": 0.17,
+    "ncc_max": 0.6,
+    "ncc_through_median": 0.8,
+    "views_detail": [
+     {
+      "k": 1672,
+      "ncc": 0.389,
+      "ncc_through": 0.725
+     },
+     {
+      "k": 1676,
+      "ncc": 0.273,
+      "ncc_through": 0.746
+     },
+     {
+      "k": 1668,
+      "ncc": 0.337,
+      "ncc_through": 0.805
+     },
+     {
+      "k": 1800,
+      "ncc": 0.236,
+      "ncc_through": 0.796
+     },
+     {
+      "k": 1660,
+      "ncc": 0.225,
+      "ncc_through": 0.885
+     },
+     {
+      "k": 1656,
+      "ncc": 0.167,
+      "ncc_through": 0.856
+     },
+     {
+      "k": 1652,
+      "ncc": 0.29,
+      "ncc_through": 0.806
+     },
+     {
+      "k": 260,
+      "ncc": 0.6,
+      "ncc_through": 0.305
+     },
+     {
+      "k": 256,
+      "ncc": 0.518,
+      "ncc_through": 0.311
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 4,
+   "wall": "p04c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -3.44,
+   "area_m2": 2.911,
+   "seed_area_m2": 2.835,
+   "w_m": 1.62,
+   "h_m": 1.88,
+   "x": [
+    -2.894,
+    -1.274
+   ],
+   "z": [
+    0.994,
+    2.874
+   ],
+   "rect_fill": 0.96,
+   "bbox_cells": [
+    34,
+    73,
+    114,
+    166
+   ],
+   "unconfirmed_frac": 0.99,
+   "through_frac": 0.74,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 560,
+    "behind": 14775,
+    "in_front": 954,
+    "no_depth": 2311,
+    "keyframes": 25,
+    "keyframes_through": 10
+   },
+   "enclosed": 0.98,
+   "enclosed_sides": {
+    "below": 0.99,
+    "above": 1.0,
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.14,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.7,
+    "offset_cm": -0.3,
+    "ring_cells": 1470
+   },
+   "behind_pts": 14775,
+   "behind_m_p10_50_90": [
+    0.09,
+    0.11,
+    0.15
+   ],
+   "geo": {
+    "sym": 0.06,
+    "sym_shift": 0.0,
+    "sym_at0": 0.06,
+    "sym_null": 0.03,
+    "invariant_frac": 0.05,
+    "diag_pts": 7562,
+    "sym_diag": 0.01,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.05,
+     0.06,
+     0.06,
+     0.06,
+     0.06,
+     0.06,
+     0.06
+    ]
+   },
+   "photo": {
+    "views": 3,
+    "scored": 3,
+    "ncc_median": 0.13,
+    "ncc_min": -0.09,
+    "ncc_max": 0.14,
+    "ncc_through_median": 0.93,
+    "views_detail": [
+     {
+      "k": 272,
+      "ncc": 0.135,
+      "ncc_through": 0.816
+     },
+     {
+      "k": 1788,
+      "ncc": -0.089,
+      "ncc_through": 0.95
+     },
+     {
+      "k": 1792,
+      "ncc": 0.129,
+      "ncc_through": 0.926
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 5,
+   "wall": "p05c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -2.9,
+   "area_m2": 1.035,
+   "seed_area_m2": 1.035,
+   "w_m": 0.38,
+   "h_m": 2.92,
+   "x": [
+    0.589,
+    0.969
+   ],
+   "z": [
+    0.018,
+    2.938
+   ],
+   "rect_fill": 0.93,
+   "bbox_cells": [
+    59,
+    23,
+    77,
+    168
+   ],
+   "unconfirmed_frac": 0.97,
+   "through_frac": 0.91,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 0.33,
+   "obs": {
+    "on_wall": 1617,
+    "behind": 39431,
+    "in_front": 8011,
+    "no_depth": 13428,
+    "keyframes": 62,
+    "keyframes_through": 43
+   },
+   "enclosed": 0.85,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": null,
+    "left": 1.0,
+    "right": 0.02
+   },
+   "ring_hidden_frac": 0.15,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 4.9,
+    "offset_cm": -0.5,
+    "ring_cells": 1131
+   },
+   "behind_pts": 39431,
+   "behind_m_p10_50_90": [
+    0.16,
+    0.48,
+    0.71
+   ],
+   "geo": {
+    "sym": 0.08,
+    "sym_shift": -0.02,
+    "sym_at0": 0.08,
+    "sym_null": 0.04,
+    "invariant_frac": 0.06,
+    "diag_pts": 7526,
+    "sym_diag": 0.02,
+    "curve_m20_p20": [
+     0.02,
+     0.03,
+     0.04,
+     0.05,
+     0.08,
+     0.08,
+     0.08,
+     0.07,
+     0.07,
+     0.06,
+     0.06
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": -0.05,
+    "ncc_min": -0.36,
+    "ncc_max": 0.73,
+    "ncc_through_median": 0.97,
+    "views_detail": [
+     {
+      "k": 1768,
+      "ncc": -0.22,
+      "ncc_through": 0.96
+     },
+     {
+      "k": 1764,
+      "ncc": -0.327,
+      "ncc_through": 0.974
+     },
+     {
+      "k": 56,
+      "ncc": -0.216,
+      "ncc_through": 0.963
+     },
+     {
+      "k": 1760,
+      "ncc": -0.364,
+      "ncc_through": 0.968
+     },
+     {
+      "k": 52,
+      "ncc": 0.206,
+      "ncc_through": 0.979
+     },
+     {
+      "k": 1756,
+      "ncc": -0.252,
+      "ncc_through": 0.974
+     },
+     {
+      "k": 1648,
+      "ncc": 0.208,
+      "ncc_through": 0.939
+     },
+     {
+      "k": 44,
+      "ncc": 0.729,
+      "ncc_through": 0.975
+     },
+     {
+      "k": 32,
+      "ncc": 0.653,
+      "ncc_through": 0.976
+     },
+     {
+      "k": 28,
+      "ncc": 0.553,
+      "ncc_through": 0.964
+     },
+     {
+      "k": 24,
+      "ncc": 0.013,
+      "ncc_through": 0.92
+     },
+     {
+      "k": 20,
+      "ncc": -0.116,
+      "ncc_through": 0.966
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 6,
+   "wall": "p05c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -2.9,
+   "area_m2": 1.054,
+   "seed_area_m2": 1.054,
+   "w_m": 0.38,
+   "h_m": 2.78,
+   "x": [
+    -0.551,
+    -0.171
+   ],
+   "z": [
+    0.038,
+    2.818
+   ],
+   "rect_fill": 1.0,
+   "bbox_cells": [
+    2,
+    24,
+    20,
+    162
+   ],
+   "unconfirmed_frac": 1.0,
+   "through_frac": 0.95,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 1359,
+    "behind": 32354,
+    "in_front": 3281,
+    "no_depth": 8446,
+    "keyframes": 46,
+    "keyframes_through": 38
+   },
+   "enclosed": 0.86,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 0.99,
+    "left": 0.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.04,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.0,
+    "offset_cm": 0.0,
+    "ring_cells": 1136
+   },
+   "behind_pts": 32354,
+   "behind_m_p10_50_90": [
+    0.19,
+    0.53,
+    0.58
+   ],
+   "geo": {
+    "sym": 0.16,
+    "sym_shift": -0.04,
+    "sym_at0": 0.15,
+    "sym_null": 0.1,
+    "invariant_frac": 0.15,
+    "diag_pts": 6793,
+    "sym_diag": 0.01,
+    "curve_m20_p20": [
+     0.06,
+     0.08,
+     0.11,
+     0.14,
+     0.16,
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15,
+     0.15
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": -0.17,
+    "ncc_min": -0.36,
+    "ncc_max": 0.15,
+    "ncc_through_median": 0.98,
+    "views_detail": [
+     {
+      "k": 140,
+      "ncc": -0.144,
+      "ncc_through": 0.955
+     },
+     {
+      "k": 136,
+      "ncc": -0.217,
+      "ncc_through": 0.962
+     },
+     {
+      "k": 68,
+      "ncc": -0.164,
+      "ncc_through": 0.985
+     },
+     {
+      "k": 1772,
+      "ncc": -0.172,
+      "ncc_through": 0.982
+     },
+     {
+      "k": 64,
+      "ncc": -0.16,
+      "ncc_through": 0.978
+     },
+     {
+      "k": 60,
+      "ncc": 0.002,
+      "ncc_through": 0.985
+     },
+     {
+      "k": 1768,
+      "ncc": -0.242,
+      "ncc_through": 0.985
+     },
+     {
+      "k": 56,
+      "ncc": 0.061,
+      "ncc_through": 0.986
+     },
+     {
+      "k": 1764,
+      "ncc": -0.258,
+      "ncc_through": 0.992
+     },
+     {
+      "k": 52,
+      "ncc": 0.147,
+      "ncc_through": 0.984
+     },
+     {
+      "k": 1760,
+      "ncc": -0.195,
+      "ncc_through": 0.995
+     },
+     {
+      "k": 1756,
+      "ncc": -0.365,
+      "ncc_through": 0.991
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 7,
+   "wall": "p06c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -0.03,
+   "area_m2": 2.056,
+   "seed_area_m2": 2.012,
+   "w_m": 2.46,
+   "h_m": 1.52,
+   "x": [
+    -1.799,
+    0.661
+   ],
+   "z": [
+    0.047,
+    1.567
+   ],
+   "rect_fill": 0.55,
+   "bbox_cells": [
+    30,
+    22,
+    152,
+    97
+   ],
+   "unconfirmed_frac": 0.95,
+   "through_frac": 0.17,
+   "mesh_hole_frac": 0.86,
+   "real_surface_within_60cm": 0.25,
+   "obs": {
+    "on_wall": 1392,
+    "behind": 5349,
+    "in_front": 15087,
+    "no_depth": 25015,
+    "keyframes": 40,
+    "keyframes_through": 12
+   },
+   "enclosed": 0.68,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 0.0,
+    "left": 0.0,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.45,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.6,
+    "offset_cm": 1.0,
+    "ring_cells": 443
+   },
+   "behind_pts": 5349,
+   "behind_m_p10_50_90": [
+    0.11,
+    0.22,
+    1.11
+   ],
+   "geo": {
+    "sym": 0.37,
+    "sym_shift": 0.04,
+    "sym_at0": 0.34,
+    "sym_null": 0.25,
+    "invariant_frac": 0.29,
+    "diag_pts": 3794,
+    "sym_diag": 0.13,
+    "curve_m20_p20": [
+     0.18,
+     0.23,
+     0.28,
+     0.34,
+     0.37,
+     0.34,
+     0.37,
+     0.37,
+     0.37,
+     0.37,
+     0.37
+    ]
+   },
+   "photo": {
+    "views": 6,
+    "scored": 6,
+    "ncc_median": 0.35,
+    "ncc_min": 0.21,
+    "ncc_max": 0.55,
+    "ncc_through_median": 0.83,
+    "views_detail": [
+     {
+      "k": 0,
+      "ncc": 0.31,
+      "ncc_through": 0.821
+     },
+     {
+      "k": 1448,
+      "ncc": 0.384,
+      "ncc_through": 0.836
+     },
+     {
+      "k": 36,
+      "ncc": 0.553,
+      "ncc_through": 0.944
+     },
+     {
+      "k": 40,
+      "ncc": 0.537,
+      "ncc_through": 0.941
+     },
+     {
+      "k": 944,
+      "ncc": 0.207,
+      "ncc_through": -0.254
+     },
+     {
+      "k": 932,
+      "ncc": 0.244,
+      "ncc_through": 0.727
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 8,
+   "wall": "p06c0",
+   "wall_n": [
+    -0.14,
+    -0.99,
+    -0.0
+   ],
+   "wall_d": -0.03,
+   "area_m2": 0.612,
+   "seed_area_m2": 0.612,
+   "w_m": 0.54,
+   "h_m": 1.5,
+   "x": [
+    -2.359,
+    -1.819
+   ],
+   "z": [
+    0.067,
+    1.567
+   ],
+   "rect_fill": 0.76,
+   "bbox_cells": [
+    2,
+    23,
+    28,
+    97
+   ],
+   "unconfirmed_frac": 0.98,
+   "through_frac": 0.45,
+   "mesh_hole_frac": 0.96,
+   "real_surface_within_60cm": 0.12,
+   "obs": {
+    "on_wall": 427,
+    "behind": 3403,
+    "in_front": 3663,
+    "no_depth": 3859,
+    "keyframes": 25,
+    "keyframes_through": 11
+   },
+   "enclosed": 0.72,
+   "enclosed_sides": {
+    "below": 0.96,
+    "above": 0.0,
+    "left": 0.0,
+    "right": 0.96
+   },
+   "ring_hidden_frac": 0.33,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.5,
+    "offset_cm": -0.8,
+    "ring_cells": 385
+   },
+   "behind_pts": 3403,
+   "behind_m_p10_50_90": [
+    0.15,
+    0.42,
+    1.71
+   ],
+   "geo": {
+    "sym": 0.92,
+    "sym_shift": 0.06,
+    "sym_at0": 0.81,
+    "sym_null": 0.48,
+    "invariant_frac": 0.66,
+    "diag_pts": 1158,
+    "sym_diag": 0.82,
+    "curve_m20_p20": [
+     0.4,
+     0.48,
+     0.57,
+     0.67,
+     0.74,
+     0.81,
+     0.88,
+     0.91,
+     0.89,
+     0.88,
+     0.86
+    ]
+   },
+   "photo": {
+    "views": 2,
+    "scored": 2,
+    "ncc_median": 0.39,
+    "ncc_min": 0.31,
+    "ncc_max": 0.48,
+    "ncc_through_median": 0.54,
+    "views_detail": [
+     {
+      "k": 912,
+      "ncc": 0.477,
+      "ncc_through": 0.751
+     },
+     {
+      "k": 1988,
+      "ncc": 0.309,
+      "ncc_through": 0.334
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 9,
+   "wall": "p08c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.51,
+   "area_m2": 0.702,
+   "seed_area_m2": 0.702,
+   "w_m": 2.68,
+   "h_m": 0.76,
+   "x": [
+    -2.683,
+    -0.003
+   ],
+   "z": [
+    -0.048,
+    0.712
+   ],
+   "rect_fill": 0.34,
+   "bbox_cells": [
+    59,
+    19,
+    192,
+    56
+   ],
+   "unconfirmed_frac": 0.86,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.16,
+   "real_surface_within_60cm": 0.93,
+   "obs": {
+    "on_wall": 7484,
+    "behind": 5,
+    "in_front": 12647,
+    "no_depth": 13908,
+    "keyframes": 43,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.99,
+   "enclosed_sides": {
+    "below": null,
+    "above": 1.0,
+    "left": 1.0,
+    "right": 0.98
+   },
+   "ring_hidden_frac": 0.39,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.3,
+    "offset_cm": -0.9,
+    "ring_cells": 1398
+   },
+   "behind_pts": 5,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": 0.24,
+    "ncc_min": -0.34,
+    "ncc_max": 0.59,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 1844,
+      "ncc": 0.232,
+      "ncc_through": null
+     },
+     {
+      "k": 1848,
+      "ncc": -0.128,
+      "ncc_through": null
+     },
+     {
+      "k": 1712,
+      "ncc": 0.359,
+      "ncc_through": null
+     },
+     {
+      "k": 100,
+      "ncc": 0.254,
+      "ncc_through": null
+     },
+     {
+      "k": 96,
+      "ncc": -0.044,
+      "ncc_through": null
+     },
+     {
+      "k": 92,
+      "ncc": -0.34,
+      "ncc_through": null
+     },
+     {
+      "k": 88,
+      "ncc": 0.47,
+      "ncc_through": null
+     },
+     {
+      "k": 84,
+      "ncc": 0.344,
+      "ncc_through": null
+     },
+     {
+      "k": 80,
+      "ncc": -0.305,
+      "ncc_through": null
+     },
+     {
+      "k": 76,
+      "ncc": -0.188,
+      "ncc_through": null
+     },
+     {
+      "k": 28,
+      "ncc": 0.589,
+      "ncc_through": null
+     },
+     {
+      "k": 24,
+      "ncc": 0.335,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 10,
+   "wall": "p08c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.51,
+   "area_m2": 0.083,
+   "seed_area_m2": 0.083,
+   "w_m": 0.54,
+   "h_m": 0.16,
+   "x": [
+    1.057,
+    1.597
+   ],
+   "z": [
+    -0.048,
+    0.112
+   ],
+   "rect_fill": 0.96,
+   "bbox_cells": [
+    246,
+    19,
+    272,
+    26
+   ],
+   "unconfirmed_frac": 0.8,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.58,
+   "real_surface_within_60cm": 0.72,
+   "obs": {
+    "on_wall": 335,
+    "behind": 0,
+    "in_front": 428,
+    "no_depth": 815,
+    "keyframes": 11,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.97,
+   "enclosed_sides": {
+    "below": null,
+    "above": 1.0,
+    "left": 0.97,
+    "right": 0.97
+   },
+   "ring_hidden_frac": 0.38,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.4,
+    "offset_cm": -0.0,
+    "ring_cells": 374
+   },
+   "behind_pts": 0,
+   "geo": null,
+   "photo": {
+    "views": 7,
+    "scored": 7,
+    "ncc_median": 0.69,
+    "ncc_min": 0.38,
+    "ncc_max": 0.96,
+    "ncc_through_median": 0.85,
+    "views_detail": [
+     {
+      "k": 1512,
+      "ncc": 0.624,
+      "ncc_through": null
+     },
+     {
+      "k": 1516,
+      "ncc": 0.662,
+      "ncc_through": null
+     },
+     {
+      "k": 1508,
+      "ncc": 0.763,
+      "ncc_through": null
+     },
+     {
+      "k": 1580,
+      "ncc": 0.383,
+      "ncc_through": 0.85
+     },
+     {
+      "k": 1520,
+      "ncc": 0.824,
+      "ncc_through": null
+     },
+     {
+      "k": 1504,
+      "ncc": 0.695,
+      "ncc_through": null
+     },
+     {
+      "k": 1524,
+      "ncc": 0.958,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 11,
+   "wall": "p08c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.51,
+   "area_m2": 0.191,
+   "seed_area_m2": 0.191,
+   "w_m": 0.84,
+   "h_m": 0.28,
+   "x": [
+    -3.523,
+    -2.683
+   ],
+   "z": [
+    0.712,
+    0.992
+   ],
+   "rect_fill": 0.81,
+   "bbox_cells": [
+    17,
+    57,
+    58,
+    70
+   ],
+   "unconfirmed_frac": 0.92,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.52,
+   "real_surface_within_60cm": 0.92,
+   "obs": {
+    "on_wall": 2156,
+    "behind": 58,
+    "in_front": 1562,
+    "no_depth": 2711,
+    "keyframes": 21,
+    "keyframes_through": 1
+   },
+   "enclosed": 0.98,
+   "enclosed_sides": {
+    "below": 0.89,
+    "above": 1.0,
+    "left": null,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.32,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.5,
+    "offset_cm": -2.1,
+    "ring_cells": 623
+   },
+   "behind_pts": 58,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 7,
+    "ncc_median": 0.34,
+    "ncc_min": -0.78,
+    "ncc_max": 0.71,
+    "ncc_through_median": 0.58,
+    "views_detail": [
+     {
+      "k": 1844,
+      "ncc": 0.543,
+      "ncc_through": null
+     },
+     {
+      "k": 1840,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 100,
+      "ncc": 0.709,
+      "ncc_through": null
+     },
+     {
+      "k": 96,
+      "ncc": 0.343,
+      "ncc_through": null
+     },
+     {
+      "k": 1804,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 92,
+      "ncc": 0.593,
+      "ncc_through": null
+     },
+     {
+      "k": 88,
+      "ncc": 0.219,
+      "ncc_through": null
+     },
+     {
+      "k": 84,
+      "ncc": -0.78,
+      "ncc_through": null
+     },
+     {
+      "k": 80,
+      "ncc": 0.278,
+      "ncc_through": null
+     },
+     {
+      "k": 76,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 72,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 1752,
+      "ncc": null,
+      "ncc_through": 0.584
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 12,
+   "wall": "p09c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.42,
+   "area_m2": 4.842,
+   "seed_area_m2": 4.842,
+   "w_m": 4.02,
+   "h_m": 3.0,
+   "x": [
+    -2.172,
+    1.848
+   ],
+   "z": [
+    0.026,
+    3.026
+   ],
+   "rect_fill": 0.4,
+   "bbox_cells": [
+    2,
+    2,
+    202,
+    151
+   ],
+   "unconfirmed_frac": 0.97,
+   "through_frac": 0.79,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 7147,
+    "behind": 56363,
+    "in_front": 23103,
+    "no_depth": 27487,
+    "keyframes": 77,
+    "keyframes_through": 44
+   },
+   "enclosed": 0.86,
+   "enclosed_sides": {
+    "below": 0.75,
+    "above": 1.0,
+    "left": 0.0,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.25,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.9,
+    "offset_cm": -0.8,
+    "ring_cells": 1560
+   },
+   "behind_pts": 56363,
+   "behind_m_p10_50_90": [
+    0.04,
+    0.06,
+    0.08
+   ],
+   "geo": {
+    "sym": 0.06,
+    "sym_shift": 0.04,
+    "sym_at0": 0.06,
+    "sym_null": 0.04,
+    "invariant_frac": 0.05,
+    "diag_pts": 7573,
+    "sym_diag": 0.02,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.01,
+     0.06,
+     0.06,
+     0.06,
+     0.07,
+     0.07,
+     0.08
+    ]
+   },
+   "photo": {
+    "views": 0,
+    "scored": 0,
+    "ncc_median": null,
+    "ncc_min": null,
+    "ncc_max": null,
+    "ncc_through_median": null,
+    "views_detail": []
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 13,
+   "wall": "p09c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.42,
+   "area_m2": 0.135,
+   "seed_area_m2": 0.135,
+   "w_m": 0.42,
+   "h_m": 0.44,
+   "x": [
+    1.428,
+    1.848
+   ],
+   "z": [
+    1.746,
+    2.186
+   ],
+   "rect_fill": 0.73,
+   "bbox_cells": [
+    182,
+    88,
+    202,
+    109
+   ],
+   "unconfirmed_frac": 0.99,
+   "through_frac": 0.58,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 207,
+    "behind": 514,
+    "in_front": 351,
+    "no_depth": 87,
+    "keyframes": 16,
+    "keyframes_through": 3
+   },
+   "enclosed": 0.72,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.27,
+    "left": 1.0,
+    "right": null
+   },
+   "ring_hidden_frac": 0.55,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": false,
+    "tilt": 0.164
+   },
+   "behind_pts": 514,
+   "behind_m_p10_50_90": [
+    0.06,
+    0.07,
+    0.08
+   ],
+   "geo": {
+    "sym": 0.73,
+    "sym_shift": 0.06,
+    "sym_at0": 0.0,
+    "sym_null": 0.0,
+    "invariant_frac": 0.0,
+    "diag_pts": 514,
+    "sym_diag": 0.73,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.43,
+     0.67,
+     0.02,
+     0.0,
+     0.0
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 11,
+    "ncc_median": -0.07,
+    "ncc_min": -0.57,
+    "ncc_max": 0.73,
+    "ncc_through_median": 0.98,
+    "views_detail": [
+     {
+      "k": 1548,
+      "ncc": -0.38,
+      "ncc_through": 0.994
+     },
+     {
+      "k": 1552,
+      "ncc": -0.157,
+      "ncc_through": 0.994
+     },
+     {
+      "k": 1544,
+      "ncc": 0.05,
+      "ncc_through": 0.993
+     },
+     {
+      "k": 1556,
+      "ncc": -0.568,
+      "ncc_through": 0.963
+     },
+     {
+      "k": 1492,
+      "ncc": 0.363,
+      "ncc_through": 0.981
+     },
+     {
+      "k": 1496,
+      "ncc": 0.002,
+      "ncc_through": 0.994
+     },
+     {
+      "k": 1540,
+      "ncc": 0.033,
+      "ncc_through": 0.972
+     },
+     {
+      "k": 1632,
+      "ncc": -0.065,
+      "ncc_through": 0.974
+     },
+     {
+      "k": 1560,
+      "ncc": -0.475,
+      "ncc_through": null
+     },
+     {
+      "k": 1564,
+      "ncc": -0.183,
+      "ncc_through": null
+     },
+     {
+      "k": 1536,
+      "ncc": 0.735,
+      "ncc_through": 0.936
+     },
+     {
+      "k": 1532,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 14,
+   "wall": "p13c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": 0.15,
+   "area_m2": 0.733,
+   "seed_area_m2": 0.658,
+   "w_m": 0.3,
+   "h_m": 2.78,
+   "x": [
+    -2.862,
+    -2.562
+   ],
+   "z": [
+    0.052,
+    2.832
+   ],
+   "rect_fill": 0.88,
+   "bbox_cells": [
+    48,
+    22,
+    62,
+    160
+   ],
+   "unconfirmed_frac": 1.0,
+   "through_frac": 0.66,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 0.0,
+   "obs": {
+    "on_wall": 15,
+    "behind": 4911,
+    "in_front": 1337,
+    "no_depth": 889,
+    "keyframes": 20,
+    "keyframes_through": 12
+   },
+   "enclosed": 0.82,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 1.0,
+    "left": 0.93,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.07,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 7.3,
+    "offset_cm": 1.4,
+    "ring_cells": 642
+   },
+   "behind_pts": 4911,
+   "behind_m_p10_50_90": [
+    0.15,
+    0.28,
+    0.53
+   ],
+   "geo": {
+    "sym": 0.26,
+    "sym_shift": 0.08,
+    "sym_at0": 0.22,
+    "sym_null": 0.15,
+    "invariant_frac": 0.18,
+    "diag_pts": 4027,
+    "sym_diag": 0.1,
+    "curve_m20_p20": [
+     0.06,
+     0.09,
+     0.12,
+     0.18,
+     0.21,
+     0.22,
+     0.24,
+     0.26,
+     0.27,
+     0.27,
+     0.25
+    ]
+   },
+   "photo": {
+    "views": 0,
+    "scored": 0,
+    "ncc_median": null,
+    "ncc_min": null,
+    "ncc_max": null,
+    "ncc_through_median": null,
+    "views_detail": []
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 15,
+   "wall": "p14c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": 1.37,
+   "area_m2": 0.388,
+   "seed_area_m2": 0.388,
+   "w_m": 0.56,
+   "h_m": 0.88,
+   "x": [
+    -1.894,
+    -1.334
+   ],
+   "z": [
+    -0.075,
+    0.805
+   ],
+   "rect_fill": 0.79,
+   "bbox_cells": [
+    2,
+    12,
+    29,
+    55
+   ],
+   "unconfirmed_frac": 0.95,
+   "through_frac": 0.47,
+   "mesh_hole_frac": 0.97,
+   "real_surface_within_60cm": 0.06,
+   "obs": {
+    "on_wall": 513,
+    "behind": 2059,
+    "in_front": 2502,
+    "no_depth": 4200,
+    "keyframes": 21,
+    "keyframes_through": 6
+   },
+   "enclosed": 0.67,
+   "enclosed_sides": {
+    "below": null,
+    "above": null,
+    "left": 0.0,
+    "right": 0.9
+   },
+   "ring_hidden_frac": 0.67,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 2.0,
+    "offset_cm": 0.6,
+    "ring_cells": 112
+   },
+   "behind_pts": 2059,
+   "behind_m_p10_50_90": [
+    0.13,
+    0.23,
+    0.39
+   ],
+   "geo": {
+    "sym": 0.75,
+    "sym_shift": -0.06,
+    "sym_at0": 0.7,
+    "sym_null": 0.25,
+    "invariant_frac": 0.42,
+    "diag_pts": 1190,
+    "sym_diag": 0.85,
+    "curve_m20_p20": [
+     0.07,
+     0.19,
+     0.38,
+     0.66,
+     0.75,
+     0.7,
+     0.67,
+     0.66,
+     0.64,
+     0.58,
+     0.5
+    ]
+   },
+   "photo": {
+    "views": 10,
+    "scored": 10,
+    "ncc_median": 0.3,
+    "ncc_min": -0.38,
+    "ncc_max": 0.43,
+    "ncc_through_median": 0.37,
+    "views_detail": [
+     {
+      "k": 492,
+      "ncc": 0.388,
+      "ncc_through": 0.615
+     },
+     {
+      "k": 480,
+      "ncc": 0.417,
+      "ncc_through": 0.818
+     },
+     {
+      "k": 496,
+      "ncc": 0.389,
+      "ncc_through": 0.742
+     },
+     {
+      "k": 556,
+      "ncc": 0.266,
+      "ncc_through": 0.209
+     },
+     {
+      "k": 476,
+      "ncc": 0.331,
+      "ncc_through": 0.834
+     },
+     {
+      "k": 920,
+      "ncc": -0.344,
+      "ncc_through": -0.271
+     },
+     {
+      "k": 924,
+      "ncc": -0.27,
+      "ncc_through": -0.198
+     },
+     {
+      "k": 916,
+      "ncc": -0.375,
+      "ncc_through": -0.398
+     },
+     {
+      "k": 964,
+      "ncc": -0.257,
+      "ncc_through": -0.301
+     },
+     {
+      "k": 912,
+      "ncc": 0.427,
+      "ncc_through": 0.528
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 16,
+   "wall": "p14c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": 1.37,
+   "area_m2": 0.268,
+   "seed_area_m2": 0.268,
+   "w_m": 0.6,
+   "h_m": 0.94,
+   "x": [
+    0.766,
+    1.366
+   ],
+   "z": [
+    0.105,
+    1.045
+   ],
+   "rect_fill": 0.47,
+   "bbox_cells": [
+    135,
+    21,
+    164,
+    67
+   ],
+   "unconfirmed_frac": 0.98,
+   "through_frac": 0.94,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 0.46,
+   "obs": {
+    "on_wall": 0,
+    "behind": 2490,
+    "in_front": 7043,
+    "no_depth": 1850,
+    "keyframes": 38,
+    "keyframes_through": 10
+   },
+   "enclosed": 0.44,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 0.0,
+    "left": null,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.27,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": false,
+    "tilt": 0.296
+   },
+   "behind_pts": 2490,
+   "behind_m_p10_50_90": [
+    0.1,
+    0.21,
+    0.8
+   ],
+   "geo": {
+    "sym": 0.84,
+    "sym_shift": -0.02,
+    "sym_at0": 0.83,
+    "sym_null": 0.25,
+    "invariant_frac": 0.28,
+    "diag_pts": 1783,
+    "sym_diag": 0.8,
+    "curve_m20_p20": [
+     0.24,
+     0.32,
+     0.43,
+     0.6,
+     0.82,
+     0.83,
+     0.81,
+     0.77,
+     0.7,
+     0.62,
+     0.49
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 11,
+    "ncc_median": 0.2,
+    "ncc_min": -0.24,
+    "ncc_max": 0.94,
+    "ncc_through_median": 0.49,
+    "views_detail": [
+     {
+      "k": 948,
+      "ncc": 0.327,
+      "ncc_through": -0.135
+     },
+     {
+      "k": 976,
+      "ncc": -0.008,
+      "ncc_through": 0.889
+     },
+     {
+      "k": 972,
+      "ncc": 0.172,
+      "ncc_through": 0.913
+     },
+     {
+      "k": 596,
+      "ncc": -0.244,
+      "ncc_through": 0.205
+     },
+     {
+      "k": 600,
+      "ncc": 0.352,
+      "ncc_through": -0.173
+     },
+     {
+      "k": 980,
+      "ncc": 0.136,
+      "ncc_through": 0.685
+     },
+     {
+      "k": 604,
+      "ncc": 0.204,
+      "ncc_through": -0.09
+     },
+     {
+      "k": 640,
+      "ncc": 0.479,
+      "ncc_through": 0.896
+     },
+     {
+      "k": 644,
+      "ncc": 0.445,
+      "ncc_through": 0.854
+     },
+     {
+      "k": 648,
+      "ncc": 0.937,
+      "ncc_through": 0.84
+     },
+     {
+      "k": 512,
+      "ncc": 0.001,
+      "ncc_through": -0.0
+     },
+     {
+      "k": 500,
+      "ncc": null,
+      "ncc_through": 0.288
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 17,
+   "wall": "p14c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": 1.37,
+   "area_m2": 0.101,
+   "seed_area_m2": 0.101,
+   "w_m": 0.34,
+   "h_m": 0.3,
+   "x": [
+    -0.574,
+    -0.234
+   ],
+   "z": [
+    0.745,
+    1.045
+   ],
+   "rect_fill": 0.99,
+   "bbox_cells": [
+    68,
+    53,
+    84,
+    67
+   ],
+   "unconfirmed_frac": 0.98,
+   "through_frac": 0.9,
+   "mesh_hole_frac": 1.0,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 16,
+    "behind": 737,
+    "in_front": 608,
+    "no_depth": 250,
+    "keyframes": 13,
+    "keyframes_through": 6
+   },
+   "enclosed": 0.81,
+   "enclosed_sides": {
+    "below": 0.98,
+    "above": 0.0,
+    "left": null,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.48,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 7.2,
+    "offset_cm": -0.2,
+    "ring_cells": 106
+   },
+   "behind_pts": 737,
+   "behind_m_p10_50_90": [
+    0.09,
+    0.13,
+    0.15
+   ],
+   "geo": {
+    "sym": 0.76,
+    "sym_shift": 0.06,
+    "sym_at0": 0.73,
+    "sym_null": 0.0,
+    "invariant_frac": 0.0,
+    "diag_pts": 737,
+    "sym_diag": 0.76,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.0,
+     0.02,
+     0.7,
+     0.73,
+     0.74,
+     0.75,
+     0.77,
+     0.78,
+     0.8
+    ]
+   },
+   "photo": {
+    "views": 6,
+    "scored": 4,
+    "ncc_median": 0.63,
+    "ncc_min": -0.07,
+    "ncc_max": 0.73,
+    "ncc_through_median": 0.96,
+    "views_detail": [
+     {
+      "k": 560,
+      "ncc": -0.072,
+      "ncc_through": 0.063
+     },
+     {
+      "k": 636,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 472,
+      "ncc": 0.551,
+      "ncc_through": 0.969
+     },
+     {
+      "k": 512,
+      "ncc": 0.732,
+      "ncc_through": 0.955
+     },
+     {
+      "k": 500,
+      "ncc": 0.705,
+      "ncc_through": 0.971
+     },
+     {
+      "k": 912,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 18,
+   "wall": "p15c0",
+   "wall_n": [
+    -0.99,
+    0.14,
+    0.0
+   ],
+   "wall_d": -3.21,
+   "area_m2": 4.408,
+   "seed_area_m2": 4.408,
+   "w_m": 1.86,
+   "h_m": 2.46,
+   "x": [
+    0.897,
+    2.757
+   ],
+   "z": [
+    -0.057,
+    2.403
+   ],
+   "rect_fill": 0.96,
+   "bbox_cells": [
+    2,
+    12,
+    94,
+    134
+   ],
+   "unconfirmed_frac": 0.75,
+   "through_frac": 0.72,
+   "mesh_hole_frac": 0.75,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 28516,
+    "behind": 53919,
+    "in_front": 2560,
+    "no_depth": 7285,
+    "keyframes": 41,
+    "keyframes_through": 36
+   },
+   "enclosed": 0.21,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.0,
+    "left": 0.06,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.14,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": false
+   },
+   "behind_pts": 53919,
+   "behind_m_p10_50_90": [
+    0.19,
+    0.28,
+    0.29
+   ],
+   "geo": {
+    "sym": 0.08,
+    "sym_shift": -0.04,
+    "sym_at0": 0.07,
+    "sym_null": 0.04,
+    "invariant_frac": 0.07,
+    "diag_pts": 7446,
+    "sym_diag": 0.01,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.04,
+     0.07,
+     0.08,
+     0.07,
+     0.07,
+     0.07,
+     0.07,
+     0.07,
+     0.07
+    ]
+   },
+   "photo": {
+    "views": 2,
+    "scored": 2,
+    "ncc_median": -0.08,
+    "ncc_min": -0.16,
+    "ncc_max": -0.0,
+    "ncc_through_median": 0.86,
+    "views_detail": [
+     {
+      "k": 1632,
+      "ncc": -0.001,
+      "ncc_through": 0.837
+     },
+     {
+      "k": 1504,
+      "ncc": -0.163,
+      "ncc_through": 0.883
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 19,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.058,
+   "seed_area_m2": 0.058,
+   "w_m": 0.34,
+   "h_m": 0.22,
+   "x": [
+    2.357,
+    2.697
+   ],
+   "z": [
+    -0.099,
+    0.121
+   ],
+   "rect_fill": 0.78,
+   "bbox_cells": [
+    314,
+    18,
+    330,
+    28
+   ],
+   "unconfirmed_frac": 0.95,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.68,
+   "real_surface_within_60cm": 0.41,
+   "obs": {
+    "on_wall": 708,
+    "behind": 0,
+    "in_front": 1229,
+    "no_depth": 2013,
+    "keyframes": 31,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.87,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.99,
+    "left": 0.5,
+    "right": null
+   },
+   "ring_hidden_frac": 0.61,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 2.7,
+    "offset_cm": 0.2,
+    "ring_cells": 163
+   },
+   "behind_pts": 0,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 1,
+    "ncc_median": -0.26,
+    "ncc_min": -0.26,
+    "ncc_max": -0.26,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 404,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 400,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 408,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 392,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 372,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 388,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 384,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 368,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 364,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 360,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 356,
+      "ncc": -0.258,
+      "ncc_through": null
+     },
+     {
+      "k": 440,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  },
+  {
+   "id": 20,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.087,
+   "seed_area_m2": 0.087,
+   "w_m": 0.4,
+   "h_m": 0.28,
+   "x": [
+    1.317,
+    1.717
+   ],
+   "z": [
+    0.501,
+    0.781
+   ],
+   "rect_fill": 0.78,
+   "bbox_cells": [
+    262,
+    48,
+    281,
+    61
+   ],
+   "unconfirmed_frac": 0.81,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.53,
+   "real_surface_within_60cm": 0.98,
+   "obs": {
+    "on_wall": 1712,
+    "behind": 93,
+    "in_front": 3392,
+    "no_depth": 2365,
+    "keyframes": 50,
+    "keyframes_through": 1
+   },
+   "enclosed": 0.95,
+   "enclosed_sides": {
+    "below": 0.79,
+    "above": 0.94,
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.28,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 7.6,
+    "offset_cm": 2.3,
+    "ring_cells": 386
+   },
+   "behind_pts": 93,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": 0.48,
+    "ncc_min": -0.45,
+    "ncc_max": 0.76,
+    "ncc_through_median": -0.89,
+    "views_detail": [
+     {
+      "k": 452,
+      "ncc": 0.442,
+      "ncc_through": null
+     },
+     {
+      "k": 456,
+      "ncc": 0.509,
+      "ncc_through": null
+     },
+     {
+      "k": 448,
+      "ncc": 0.239,
+      "ncc_through": null
+     },
+     {
+      "k": 444,
+      "ncc": 0.301,
+      "ncc_through": null
+     },
+     {
+      "k": 460,
+      "ncc": -0.072,
+      "ncc_through": null
+     },
+     {
+      "k": 688,
+      "ncc": 0.763,
+      "ncc_through": null
+     },
+     {
+      "k": 440,
+      "ncc": -0.452,
+      "ncc_through": null
+     },
+     {
+      "k": 692,
+      "ncc": 0.561,
+      "ncc_through": null
+     },
+     {
+      "k": 436,
+      "ncc": 0.569,
+      "ncc_through": null
+     },
+     {
+      "k": 412,
+      "ncc": 0.656,
+      "ncc_through": null
+     },
+     {
+      "k": 396,
+      "ncc": 0.521,
+      "ncc_through": -0.887
+     },
+     {
+      "k": 280,
+      "ncc": 0.326,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 21,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.332,
+   "seed_area_m2": 0.332,
+   "w_m": 0.94,
+   "h_m": 0.52,
+   "x": [
+    0.057,
+    0.997
+   ],
+   "z": [
+    0.781,
+    1.301
+   ],
+   "rect_fill": 0.68,
+   "bbox_cells": [
+    199,
+    62,
+    245,
+    87
+   ],
+   "unconfirmed_frac": 0.9,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.26,
+   "real_surface_within_60cm": 0.98,
+   "obs": {
+    "on_wall": 5448,
+    "behind": 971,
+    "in_front": 10036,
+    "no_depth": 7779,
+    "keyframes": 61,
+    "keyframes_through": 4
+   },
+   "enclosed": 0.96,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 1.0,
+    "left": null,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.4,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 4.5,
+    "offset_cm": 0.8,
+    "ring_cells": 654
+   },
+   "behind_pts": 971,
+   "behind_m_p10_50_90": [
+    0.1,
+    0.16,
+    0.26
+   ],
+   "geo": {
+    "sym": 0.74,
+    "sym_shift": -0.04,
+    "sym_at0": 0.53,
+    "sym_null": 0.0,
+    "invariant_frac": 0.0,
+    "diag_pts": 971,
+    "sym_diag": 0.74,
+    "curve_m20_p20": [
+     0.0,
+     0.0,
+     0.13,
+     0.37,
+     0.74,
+     0.53,
+     0.45,
+     0.44,
+     0.19,
+     0.0,
+     0.0
+    ]
+   },
+   "photo": {
+    "views": 12,
+    "scored": 10,
+    "ncc_median": 0.36,
+    "ncc_min": 0.14,
+    "ncc_max": 0.58,
+    "ncc_through_median": 0.66,
+    "views_detail": [
+     {
+      "k": 668,
+      "ncc": 0.481,
+      "ncc_through": 0.764
+     },
+     {
+      "k": 676,
+      "ncc": 0.289,
+      "ncc_through": 0.405
+     },
+     {
+      "k": 664,
+      "ncc": 0.142,
+      "ncc_through": 0.875
+     },
+     {
+      "k": 660,
+      "ncc": 0.345,
+      "ncc_through": 0.205
+     },
+     {
+      "k": 460,
+      "ncc": 0.563,
+      "ncc_through": 0.758
+     },
+     {
+      "k": 1784,
+      "ncc": 0.569,
+      "ncc_through": 0.372
+     },
+     {
+      "k": 516,
+      "ncc": 0.581,
+      "ncc_through": 0.901
+     },
+     {
+      "k": 184,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 180,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 196,
+      "ncc": 0.22,
+      "ncc_through": 0.56
+     },
+     {
+      "k": 192,
+      "ncc": 0.363,
+      "ncc_through": 0.799
+     },
+     {
+      "k": 176,
+      "ncc": 0.349,
+      "ncc_through": -0.489
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 22,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.538,
+   "seed_area_m2": 0.511,
+   "w_m": 0.56,
+   "h_m": 1.08,
+   "x": [
+    2.677,
+    3.237
+   ],
+   "z": [
+    0.761,
+    1.841
+   ],
+   "rect_fill": 0.89,
+   "bbox_cells": [
+    330,
+    61,
+    357,
+    114
+   ],
+   "unconfirmed_frac": 0.96,
+   "through_frac": 0.29,
+   "mesh_hole_frac": 0.81,
+   "real_surface_within_60cm": 0.75,
+   "obs": {
+    "on_wall": 2487,
+    "behind": 1773,
+    "in_front": 623,
+    "no_depth": 5318,
+    "keyframes": 23,
+    "keyframes_through": 5
+   },
+   "enclosed": 0.96,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.84,
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.12,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.8,
+    "offset_cm": -2.9,
+    "ring_cells": 897
+   },
+   "behind_pts": 1773,
+   "behind_m_p10_50_90": [
+    0.33,
+    0.84,
+    1.29
+   ],
+   "geo": {
+    "sym": 0.79,
+    "sym_shift": -0.04,
+    "sym_at0": 0.76,
+    "sym_null": 0.59,
+    "invariant_frac": 0.71,
+    "diag_pts": 520,
+    "sym_diag": 0.32,
+    "curve_m20_p20": [
+     0.59,
+     0.66,
+     0.67,
+     0.74,
+     0.79,
+     0.76,
+     0.71,
+     0.72,
+     0.73,
+     0.74,
+     0.74
+    ]
+   },
+   "photo": {
+    "views": 7,
+    "scored": 7,
+    "ncc_median": 0.94,
+    "ncc_min": 0.62,
+    "ncc_max": 0.98,
+    "ncc_through_median": 0.83,
+    "views_detail": [
+     {
+      "k": 380,
+      "ncc": 0.836,
+      "ncc_through": 0.379
+     },
+     {
+      "k": 376,
+      "ncc": 0.622,
+      "ncc_through": 0.037
+     },
+     {
+      "k": 276,
+      "ncc": 0.906,
+      "ncc_through": 0.833
+     },
+     {
+      "k": 280,
+      "ncc": 0.944,
+      "ncc_through": 0.878
+     },
+     {
+      "k": 1792,
+      "ncc": 0.94,
+      "ncc_through": 0.925
+     },
+     {
+      "k": 1788,
+      "ncc": 0.969,
+      "ncc_through": 0.814
+     },
+     {
+      "k": 1780,
+      "ncc": 0.976,
+      "ncc_through": 0.883
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": true,
+    "c2_photo_mirrored": true
+   },
+   "cls": "mirror",
+   "patch_photo": {
+    "keyframe": 276,
+    "dist_m": 2.07,
+    "cos": 0.91
+   },
+   "snap": {
+    "moved_cm": {
+     "left": -1.0,
+     "right": 4.4,
+     "top": 2.4,
+     "bottom": 4.2
+    },
+    "edge_strength": {
+     "left": 0.502,
+     "right": 0.4,
+     "top": 0.561,
+     "bottom": 0.144
+    },
+    "found": {
+     "left": true,
+     "right": true,
+     "top": true,
+     "bottom": true
+    }
+   },
+   "rect_x": [
+    2.667,
+    3.281
+   ],
+   "rect_z": [
+    0.803,
+    1.865
+   ],
+   "union_x": [
+    2.6670000000000003,
+    3.281
+   ],
+   "union_z": [
+    0.761,
+    1.8649999999999998
+   ],
+   "repair": {
+    "phantom_faces": 20158,
+    "phantom_area_m2": 2.95,
+    "phantom_depth_behind_m": [
+     0.05,
+     0.81,
+     1.35
+    ],
+    "on_plane_faces_replaced": 4682,
+    "keyframes_through": 6,
+    "patch": "one photo",
+    "patch_m": [
+     0.61,
+     1.06
+    ],
+    "wall_rgb": [
+     215,
+     221,
+     218
+    ]
+   },
+   "rect_corners_scene": [
+    [
+     -2.7591,
+     3.0898,
+     0.8035
+    ],
+    [
+     -2.6714,
+     3.6975,
+     0.8035
+    ],
+    [
+     -2.7108,
+     3.7032,
+     1.8655
+    ],
+    [
+     -2.7986,
+     3.0955,
+     1.8655
+    ]
+   ],
+   "plane_n": [
+    0.98905,
+    -0.14277,
+    0.03752
+   ],
+   "plane_d": -3.1518
+  },
+  {
+   "id": 23,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.102,
+   "seed_area_m2": 0.102,
+   "w_m": 0.68,
+   "h_m": 0.2,
+   "x": [
+    1.117,
+    1.797
+   ],
+   "z": [
+    1.401,
+    1.601
+   ],
+   "rect_fill": 0.75,
+   "bbox_cells": [
+    252,
+    93,
+    285,
+    102
+   ],
+   "unconfirmed_frac": 0.89,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.3,
+   "real_surface_within_60cm": 1.0,
+   "obs": {
+    "on_wall": 925,
+    "behind": 14,
+    "in_front": 1626,
+    "no_depth": 1442,
+    "keyframes": 21,
+    "keyframes_through": 0
+   },
+   "enclosed": 1.0,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 1.0,
+    "left": 0.98,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.07,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.7,
+    "offset_cm": 0.2,
+    "ring_cells": 688
+   },
+   "behind_pts": 14,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": 0.25,
+    "ncc_min": 0.0,
+    "ncc_max": 0.52,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 420,
+      "ncc": 0.034,
+      "ncc_through": null
+     },
+     {
+      "k": 684,
+      "ncc": 0.478,
+      "ncc_through": null
+     },
+     {
+      "k": 508,
+      "ncc": 0.248,
+      "ncc_through": null
+     },
+     {
+      "k": 688,
+      "ncc": 0.257,
+      "ncc_through": null
+     },
+     {
+      "k": 280,
+      "ncc": 0.438,
+      "ncc_through": null
+     },
+     {
+      "k": 416,
+      "ncc": 0.211,
+      "ncc_through": null
+     },
+     {
+      "k": 504,
+      "ncc": 0.001,
+      "ncc_through": null
+     },
+     {
+      "k": 412,
+      "ncc": 0.148,
+      "ncc_through": null
+     },
+     {
+      "k": 1788,
+      "ncc": 0.454,
+      "ncc_through": null
+     },
+     {
+      "k": 1784,
+      "ncc": 0.516,
+      "ncc_through": null
+     },
+     {
+      "k": 192,
+      "ncc": 0.399,
+      "ncc_through": null
+     },
+     {
+      "k": 1780,
+      "ncc": 0.183,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 24,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.076,
+   "seed_area_m2": 0.076,
+   "w_m": 0.54,
+   "h_m": 0.2,
+   "x": [
+    0.457,
+    0.997
+   ],
+   "z": [
+    1.441,
+    1.641
+   ],
+   "rect_fill": 0.71,
+   "bbox_cells": [
+    219,
+    95,
+    245,
+    104
+   ],
+   "unconfirmed_frac": 0.95,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.54,
+   "real_surface_within_60cm": 0.93,
+   "obs": {
+    "on_wall": 709,
+    "behind": 1,
+    "in_front": 1154,
+    "no_depth": 1104,
+    "keyframes": 18,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.98,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 0.97,
+    "left": 0.97,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.04,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 1.3,
+    "offset_cm": -0.0,
+    "ring_cells": 542
+   },
+   "behind_pts": 1,
+   "geo": null,
+   "photo": {
+    "views": 12,
+    "scored": 12,
+    "ncc_median": 0.56,
+    "ncc_min": 0.18,
+    "ncc_max": 0.76,
+    "ncc_through_median": 0.35,
+    "views_detail": [
+     {
+      "k": 680,
+      "ncc": 0.74,
+      "ncc_through": 0.495
+     },
+     {
+      "k": 684,
+      "ncc": 0.749,
+      "ncc_through": 0.156
+     },
+     {
+      "k": 688,
+      "ncc": 0.22,
+      "ncc_through": 0.348
+     },
+     {
+      "k": 1788,
+      "ncc": 0.714,
+      "ncc_through": null
+     },
+     {
+      "k": 1784,
+      "ncc": 0.482,
+      "ncc_through": null
+     },
+     {
+      "k": 508,
+      "ncc": 0.178,
+      "ncc_through": null
+     },
+     {
+      "k": 504,
+      "ncc": 0.287,
+      "ncc_through": null
+     },
+     {
+      "k": 1780,
+      "ncc": 0.633,
+      "ncc_through": null
+     },
+     {
+      "k": 512,
+      "ncc": 0.294,
+      "ncc_through": null
+     },
+     {
+      "k": 1776,
+      "ncc": 0.764,
+      "ncc_through": null
+     },
+     {
+      "k": 156,
+      "ncc": 0.691,
+      "ncc_through": null
+     },
+     {
+      "k": 1068,
+      "ncc": 0.226,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 25,
+   "wall": "p16c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": -3.18,
+   "area_m2": 0.206,
+   "seed_area_m2": 0.114,
+   "w_m": 0.44,
+   "h_m": 0.52,
+   "x": [
+    1.377,
+    1.817
+   ],
+   "z": [
+    1.761,
+    2.281
+   ],
+   "rect_fill": 0.9,
+   "bbox_cells": [
+    265,
+    111,
+    286,
+    136
+   ],
+   "unconfirmed_frac": 0.71,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.06,
+   "real_surface_within_60cm": 0.99,
+   "obs": {
+    "on_wall": 1489,
+    "behind": 0,
+    "in_front": 2119,
+    "no_depth": 2412,
+    "keyframes": 16,
+    "keyframes_through": 0
+   },
+   "enclosed": 1.0,
+   "enclosed_sides": {
+    "below": 1.0,
+    "above": 1.0,
+    "left": 1.0,
+    "right": 1.0
+   },
+   "ring_hidden_frac": 0.0,
+   "reaches_floor": false,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 5.2,
+    "offset_cm": -2.1,
+    "ring_cells": 911
+   },
+   "behind_pts": 0,
+   "geo": null,
+   "photo": {
+    "views": 11,
+    "scored": 7,
+    "ncc_median": 0.16,
+    "ncc_min": -0.01,
+    "ncc_max": 0.88,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 508,
+      "ncc": -0.006,
+      "ncc_through": null
+     },
+     {
+      "k": 416,
+      "ncc": -0.002,
+      "ncc_through": null
+     },
+     {
+      "k": 684,
+      "ncc": 0.102,
+      "ncc_through": null
+     },
+     {
+      "k": 1788,
+      "ncc": 0.881,
+      "ncc_through": null
+     },
+     {
+      "k": 1784,
+      "ncc": 0.584,
+      "ncc_through": null
+     },
+     {
+      "k": 1780,
+      "ncc": 0.164,
+      "ncc_through": null
+     },
+     {
+      "k": 1776,
+      "ncc": 0.295,
+      "ncc_through": null
+     },
+     {
+      "k": 1068,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 1064,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 1060,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 904,
+      "ncc": null,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": true,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 26,
+   "wall": "p19c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": 0.57,
+   "area_m2": 0.06,
+   "seed_area_m2": 0.06,
+   "w_m": 0.44,
+   "h_m": 0.2,
+   "x": [
+    2.932,
+    3.372
+   ],
+   "z": [
+    -0.051,
+    0.149
+   ],
+   "rect_fill": 0.68,
+   "bbox_cells": [
+    22,
+    17,
+    43,
+    26
+   ],
+   "unconfirmed_frac": 0.98,
+   "through_frac": 0.0,
+   "mesh_hole_frac": 0.44,
+   "real_surface_within_60cm": 0.73,
+   "obs": {
+    "on_wall": 796,
+    "behind": 1,
+    "in_front": 1305,
+    "no_depth": 1518,
+    "keyframes": 28,
+    "keyframes_through": 0
+   },
+   "enclosed": 0.91,
+   "enclosed_sides": {
+    "below": null,
+    "above": 0.99,
+    "left": 0.9,
+    "right": null
+   },
+   "ring_hidden_frac": 0.53,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 2.6,
+    "offset_cm": 0.1,
+    "ring_cells": 143
+   },
+   "behind_pts": 1,
+   "geo": null,
+   "photo": {
+    "views": 7,
+    "scored": 6,
+    "ncc_median": 0.41,
+    "ncc_min": 0.29,
+    "ncc_max": 0.71,
+    "ncc_through_median": null,
+    "views_detail": [
+     {
+      "k": 1828,
+      "ncc": 0.384,
+      "ncc_through": null
+     },
+     {
+      "k": 1824,
+      "ncc": 0.438,
+      "ncc_through": null
+     },
+     {
+      "k": 124,
+      "ncc": 0.383,
+      "ncc_through": null
+     },
+     {
+      "k": 1820,
+      "ncc": 0.287,
+      "ncc_through": null
+     },
+     {
+      "k": 120,
+      "ncc": 0.588,
+      "ncc_through": null
+     },
+     {
+      "k": 116,
+      "ncc": null,
+      "ncc_through": null
+     },
+     {
+      "k": 128,
+      "ncc": 0.709,
+      "ncc_through": null
+     }
+    ]
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": false,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "recess"
+  },
+  {
+   "id": 27,
+   "wall": "p19c0",
+   "wall_n": [
+    0.99,
+    -0.14,
+    -0.0
+   ],
+   "wall_d": 0.57,
+   "area_m2": 1.148,
+   "seed_area_m2": 1.083,
+   "w_m": 0.94,
+   "h_m": 3.18,
+   "x": [
+    2.532,
+    3.472
+   ],
+   "z": [
+    0.029,
+    3.209
+   ],
+   "rect_fill": 0.38,
+   "bbox_cells": [
+    2,
+    21,
+    48,
+    179
+   ],
+   "unconfirmed_frac": 1.0,
+   "through_frac": 0.56,
+   "mesh_hole_frac": 0.97,
+   "real_surface_within_60cm": 0.04,
+   "obs": {
+    "on_wall": 263,
+    "behind": 20942,
+    "in_front": 1847,
+    "no_depth": 4527,
+    "keyframes": 34,
+    "keyframes_through": 26
+   },
+   "enclosed": 0.69,
+   "enclosed_sides": {
+    "below": 0.98,
+    "above": 0.0,
+    "left": 0.0,
+    "right": 0.0
+   },
+   "ring_hidden_frac": 0.1,
+   "reaches_floor": true,
+   "local_plane": {
+    "refit": true,
+    "tilt_cm_per_m": 3.5,
+    "offset_cm": 0.1,
+    "ring_cells": 929
+   },
+   "behind_pts": 20942,
+   "behind_m_p10_50_90": [
+    0.08,
+    0.14,
+    0.26
+   ],
+   "geo": {
+    "sym": 0.08,
+    "sym_shift": 0.04,
+    "sym_at0": 0.08,
+    "sym_null": 0.04,
+    "invariant_frac": 0.08,
+    "diag_pts": 7355,
+    "sym_diag": 0.0,
+    "curve_m20_p20": [
+     0.0,
+     0.01,
+     0.01,
+     0.03,
+     0.07,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08,
+     0.08
+    ]
+   },
+   "photo": {
+    "views": 0,
+    "scored": 0,
+    "ncc_median": null,
+    "ncc_min": null,
+    "ncc_max": null,
+    "ncc_through_median": null,
+    "views_detail": []
+   },
+   "tests": {
+    "a_wall_unconfirmed_and_seen_behind": true,
+    "b_enclosed_not_floor": false,
+    "c1_geometry_mirrored": false,
+    "c2_photo_mirrored": false
+   },
+   "cls": "edge_or_doorway"
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "white_pct_whole_capture": {
+  "before": 0.093,
+  "backdrop_only": 0.008,
+  "backdrop_and_mirror": 0.008,
+  "mirror_only_no_backdrop": 0.091
+ },
+ "mirrors": [
+  {
+   "id": 18,
+   "keyframes": 68,
+   "before": {
+    "white_pct": 9.7,
+    "into_wall_pct": 19.32
+   },
+   "after_no_backdrop": {
+    "white_pct": 0.0,
+    "into_wall_pct": 0.0
+   },
+   "after": {
+    "white_pct": 0.0,
+    "into_wall_pct": 0.0
+   }
+  }
+ ]
+}
