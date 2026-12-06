@@ -130,4 +130,110 @@ What did not improve or is unverified:
 
 ## 따로 검증한 결과
 
-아직 검증 전.
+**확인됨: False**
+
+다시 잰 것:
+
+Every headline number reproduces, and the mirror repair itself holds up. I am still returning confirmed=false, because the pictures show damage the report did not mention (see regressions).
+
+**Re-run of its code** (into `verify/out_lab` and `verify/out_cor`)
+- LAB: 18 proposals, 1 mirror, 0 glass, 23,444 of 1,887,389 faces removed, photo 279, patch x 2.655-3.349 m, z 0.912-1.910 m, mirror size 0.634 x 0.938 m. The removal mask, patch, texture, backdrop and all region scores are identical to the saved outputs.
+- CORRIDOR: 178 proposals, 0 mirrors, 0 glass, 0 faces removed, identical to the saved result. 0 of 178 pass size + enclosure + off-floor; 9 pass the depth test, 4 the photo test, 1 both.
+- LAB: 2 of 18 pass size + enclosure + off-floor, as claimed.
+- Dropping any single test still gives exactly 1 mirror on LAB and 0 on CORRIDOR.
+
+**Shared metrics on its saved `mesh_fixed.ply`** (LAB, `s2c`)
+| Metric | Before | After |
+|---|---|---|
+| violation_rate, default sample | 1.12 % | 1.10 % |
+| violation_rate, seed=1 | 1.12 % | 1.11 % |
+| violation_rate, all vertices | 1.11 % | 1.12 % |
+| pieces | 3165 | 3129 |
+| small pieces | 3075 | 3042 |
+| small area | 1.12 % | 1.11 % |
+
+- `mesh_fixed.ply` is exactly `mesh_raw.ply` minus the dropped faces; kept faces are untouched.
+- Poses: this step changes none and there is no `poses.npy`. `P_fix` is rigid (rotation error 2e-15, determinant 1).
+- Baseline drift reproduces: short 0.88 cm, long 4.76 cm, ratio 5.41. With seed=1, step=5: 0.84 / 3.96 / 4.71.
+
+**White pixels** (my own loop, same sampling as `cmpv`)
+| Capture | Views | Before | Mirror fix only | Backdrop only | Both |
+|---|---|---|---|---|---|
+| LAB | 154 | 0.093 % | 0.093 % | 0.008 % | 0.008 % |
+| CORRIDOR | 153 | 2.382 % | 2.382 % | 0.011 % | 0.011 % |
+
+LAB views 1776 and 1790: 0.31 % and 0.33 % before, 0.00 % after.
+
+**Independent check of the mirror evidence** (my own code, not `mir.py`)
+- 48 of 1999 keyframes look at the mirror glass: 24.3 % measure the wall, 13.5 % measure behind it, 55.4 % have no depth (report: 20.1 / 14.7 / 59.4).
+- 1004 behind-wall points from 18 keyframes, median 0.75 m behind (report: 1190 / 18 / 0.76 m).
+- Reflected points within 6 cm of the scan in front: 85.1 %; within 10 cm: 94.9 % (report: 82.7 / 94.8).
+- Reflecting across a plane shifted by 20 cm still gives 80.8 % within 6 cm, which confirms the report's own caveat that the depth test is nearly uninformative here.
+- Photo correlation, my version: median 0.645 over 30 keyframes (report: 0.70 over 23). Up-down flipped control: -0.08. Left-right flipped control: 0.46.
+- No camera is ever behind the mirror wall, so everything removed there was only seen from the front.
+- Removed faces: 3.44 m2 in total, none more than 1.5 cm in front of the patch plane, up to 1.69 m behind.
+
+**Sensitivity** (its detector, keyframe subsets it did not try)
+- Every 2nd keyframe, both offsets: found. Its reported 698 points / 11 keyframes / 0.82 / 0.71 reproduce.
+- Every 3rd keyframe, all 3 offsets: found.
+- Every 4th keyframe: found at offsets 0, 1 and 2, each exactly at the 5-keyframe minimum (447 / 5 / 0.83 / 0.60 reproduces at offset 0). Not found at offset 3, where only 1 keyframe has depth behind the wall.
+- Every 8th keyframe: no proposal at the mirror, as reported.
+- No false mirror in any subset.
+
+**Fairness**
+- Same inputs and same poses for before and after; baseline reproduced.
+- Its close-up at view 279 is the texture source photo, so it is not independent evidence. Views 1776, 1790, 1060 and 50 are independent.
+
+My scripts and pictures are in `<SCRATCH>/vt2/mirror/verify` (`v1.py` to `v11.py`; pictures `my_room.png`, `my_room2.png`, `my_mirror.png`, `my_close.png`, `my_holes.png`, `my_cor.png`, `tex.png`).
+
+새로 망가진 것:
+
+**What I looked at**
+- LAB: views 0, 1446, 1650, 1032, 1919, 447, plus mirror views it did not show (40, 905, 1069, 1727, 1765, 685, 690).
+- CORRIDOR: views 40, 720, 200, 1300.
+- A scan of every 5th LAB keyframe (400 views) for any pixel changed outside the patch.
+
+**LAB: no real object is missing**
+- The mirror patch is the right size and place, with a plausible reflection (views 1446, 1765, 1069, 0).
+- Views 1650, 1032, 1919 and 447 are unchanged apart from small holes filled by the backdrop.
+- The backdrop hides almost no visible scan on LAB (0.019 % of pixels, and that is the phantom geometry behind the mirror).
+
+**Damage the report did not mention**
+1. **CORRIDOR, backdrop wall covers real scanned surfaces at the stairwell.**
+   - From the keyframe viewpoints, 0.51 % of all pixels that showed scan are now hidden behind the backdrop.
+   - 22 of 191 views lose more than 1 %, 5 views more than 5 %, worst is view 40 at 11.9 %.
+   - In views 40 and 720 the photographed white stairwell wall and part of the handrail are replaced by a dark grey-brown streaked curtain, 1.1-1.8 m in front of the real wall (`my_cor.png`).
+   - The report's corridor picture (views 60, 528, 995, 1463) does not include the stairwell; it only mentions grey ceiling patches.
+   - So the 2.382 % -> 0.011 % white-pixel gain on CORRIDOR is partly bought by hiding correct geometry. This comes from the unchanged shared `vt.backdrop`, not from the mirror code.
+2. **LAB, the mirror fix alone opens new white holes beside the bookshelf in close oblique views.**
+   - Removing the phantom geometry also removes blobs that happened to plug a gap.
+   - View 685 gains 1.4 % white, view 690 gains 1.0 %; views 905, 1060 and 1070 gain a little. That is 5 of 400 views (`my_holes.png`).
+   - The whole-capture number does not show it, because the patch closes the mirror hole elsewhere. The holes disappear once the backdrop is on.
+
+**Smaller points**
+- At grazing angle (view 685) the frozen reflection shows stretched blinds where the real mirror shows white wall. This is the same defect the report admits for view 1060.
+- In view 1446 (7 m away, a later pass) the patch sits about half a mirror-width right of the mirror in the photo. The scan itself has the same offset, so this is pose drift, not a patch error.
+- "7,385 faces on the wall inside the patch (1.05 m2)" is loosely worded: about 2,400 of the faces inside the outline are more than 6 cm behind the wall. The totals are right.
+- The left-right flipped control is weak: horizontal blind stripes look the same flipped, and my version of it scores 0.46, above the detector's own 0.45 threshold. The up-down flip (-0.08) is the meaningful control.
+- "Survives every 4th keyframe" holds for 3 of 4 offsets; it fails at offset 3.
+
+권고:
+
+**Adopt with changes.**
+
+**Keep: the mirror detector and repair.**
+- It finds the one LAB mirror and nothing else, in every keyframe subset I tried, and gives zero mirrors and zero glass on CORRIDOR even with any single test dropped.
+- The repair looks right from viewpoints the author did not show, and no real object is removed.
+- It is the team's own rule, tuned on one mirror, and should be described that way.
+
+**Changes before relying on it**
+1. **Do not count the CORRIDOR white-pixel gain as a win until the backdrop is fixed.** It hides real scanned stairwell wall (up to 11.9 % of a view). A backdrop wall segment should be skipped or pushed back wherever scan surface exists behind it from the keyframe viewpoints. This is a fix to the shared backdrop, separate from the mirror work.
+2. **Always ship the mirror fix together with the backdrop.** On its own, the phantom removal opens holes beside the bookshelf (up to 1.4 % of a view).
+3. **Treat detection as best-effort and add the one-tap manual mark in the app as the fallback.**
+   - The evidence is thin: 18 of 1999 keyframes carry depth behind the wall.
+   - The 5-keyframe minimum is met exactly at every 4th keyframe, and missed at one of the four offsets.
+   - The depth test barely discriminates on this mirror, so the decision rests on enclosure plus the photo test.
+4. **Replace or supplement the left-right flipped control with an up-down flip or a shifted-region control.** The left-right one is nearly blind to horizontal stripes.
+5. **Still untested:** a second mirror, a mirror with a scanned room behind its wall (the removal rule would delete that geometry inside the patch outline), a real glass region reaching the "glass" label, and export back into the USD bundle.
+
+The shared metrics (violation rate, components, drift) do not move with this step and cannot be used to judge it.
