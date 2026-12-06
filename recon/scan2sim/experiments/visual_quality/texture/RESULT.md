@@ -126,4 +126,115 @@ Seen in the pictures:
 
 ## 따로 검증한 결과
 
-아직 검증 전.
+**확인됨: False**
+
+다시 잰 것:
+
+Verdict in one line: the numbers reproduce and "keep A, adopt none of B/B2/C/D" holds, but the report describes A as cleaner than my pictures show, so by the stated rule this is not confirmed.
+
+All work is under <SCRATCH>/vt2/texture/verify (one slip: a failed pip lookup created an empty /tmp/_x, which I removed).
+
+**Evaluation table (evalx.py re-run from the saved outputs)**
+- All 6 rows x 3 regions match the report to 3 decimals. Plane e_f1: base 0.164, A 0.470, B stock 0.018, B2 0.476, B2+C poses 0.482, C vertex 0.344. Other e_f1: 0.322, 0.324, 0.038, 0.511, 0.522, 0.469.
+- Per-view plane and other e_f1 match the saved metrics.json.
+- Corridor numbers match its json (plane e_f1 0.308 -> 0.389); I did not re-run the corridor.
+
+**A re-run from scratch**
+- Output is byte-identical to A_lab (28 of 28 sheet files, same visual_drop).
+- It took 51.2 s here, against the reported 122.9 s.
+
+**B2 re-run from scratch (new atlas + projection)**
+- Plane e_f1 0.474 and other 0.514, against 0.476 and 0.511.
+- The atlas is not deterministic: 3158 charts here, 3226 in the report.
+- Time was 126.1 s (clean 4.7, simplify 42.5, atlas 78.9) plus 167.6 s projection, 293.7 s in total, with another agent's job running. The reported 436.6 s was load; B2 lands at about the 5-minute bar, not clearly over it.
+
+**My own scores on the same renders (skimage Canny, distance-transform tolerance)**
+| plane pixels | base | A | B2 | C vertex |
+|---|---|---|---|---|
+| edge F1 at 3 px | 0.198 | 0.496 | 0.495 | 0.387 |
+| precision at 3 px | 0.619 | 0.511 | 0.454 | 0.375 |
+| low-frequency colour error (CIELAB dE, blur 12 px) | 3.97 | 4.04 | 5.34 | 7.03 |
+- A and B2 tie on plane edge F1 at all three tolerances (1 px 0.274 / 0.263, 5 px 0.635 / 0.631).
+- With this detector A wins 3 of 7 views, not 5 of 7, so "A wins 5 of 7" depends on the detector.
+- The colour-error row puts a number on the patches: A equals the baseline, B2 is 35% worse, C is 77% worse.
+- Other pixels, edge F1 at 3 px: base 0.540, A 0.540, B2 0.656, C 0.625. B2 wins all 7 views, as reported.
+
+**Shared metrics (s2c)**
+- Baseline reproduced exactly with P_fix: short 0.88, 10-30 s 1.67, 60-120 s 3.11, 120-240 s 6.31, 240-480 s 9.05, long 4.76, ratio 5.41; violation 1.12 %; pieces 3165 / small 3075 / small area 1.12 %.
+- C poses, default seed: short 0.90, long 4.69, ratio 5.21, violation 1.11 %.
+- seed=1, step=5: P_fix 0.84 / 3.96 / 4.71; C poses 0.87 / 4.02 / 4.62.
+- No measurable gain from C. I did not rebuild a mesh with the C poses: only 200 of 1999 poses change and they are not being adopted.
+- My own depth-vs-mesh check gives 1.576 -> 1.749 cm, 53.5 % of frames worse and 32.0 % better, identical to the report.
+
+**C pose sanity**
+- Rigid (orthogonality error 3e-15, det 1.000), finite, same height range as P_fix (z -1.36 to 0.48 m), 200 poses changed, all in the selected set.
+- Median move 9.64 mm / 0.444 deg and p90 23.4 mm / 1.29 deg match.
+- Not reported: the largest move is 25.8 cm / 9.2 deg, and the largest consecutive-frame step grows from 25.4 to 41.2 cm. At least one refined pose jumped.
+
+**Other checks**
+- Open3D darkening re-run (12 photos): ratios 0.17 / 0.32 / 0.44 / 0.53 / 0.76 reproduce exactly; mean brightness 135 with 1 photo, 68 with 4, 42 with 12 (photo mean 142).
+- texrecon: no cl, no cmake, MinGW g++ 15.2 and mingw32-make only; WSL Ubuntu-24.04 has g++, make and git but no cmake and none of the dev packages; the GitHub API returns empty releases and tags; pip finds no package. All as stated.
+- USD files reopen: A has 14 meshes, 8544 triangles, 14 textures, 0 missing; B2 has 1 mesh, 299,693 triangles, 0 missing.
+- Timing, memory and size figures match the json and log files, including the two B totals.
+
+**Fairness**
+- The 200 frames used by B, B2 and C are identical lists, and the nearest one to any held-out view is 11 keyframes away.
+- A read 124 full-resolution photos, none inside the hidden +-10 bands.
+- A did read 16 of the 256x192 keyframe thumbnails inside those bands (for example 7, 8, 10, 85-87, 1646, 1780). They are used only as the partner image in its off-plane mask test and put no colour into the texture, so the effect is negligible, but "hidden from every method" is not strictly true.
+
+**Number errors found**
+- The C residual start is misquoted: the log gives 0.005821 at iteration 1 (0.005707 is iteration 5), ending at 0.005247.
+- prep_B was called with parts=8 but Open3D used 20 partitions.
+
+새로 망가진 것:
+
+The pictures show damage the report did not mention, mostly in A, the method it recommends keeping. The report calls A "cleanest walls, floor and ceiling" and "walls are clean", and lists only the two whiteboard defects.
+
+**A, LAB**
+- **View 1776 (one of its own held-out views):** the left corner of the right ceiling lamp is torn. A blocky grey piece about 16 cm wide covers part of the lit panel, with a staircase seam, and the ceiling tiles above it are streaked. See verify/crop_1776_lightzoom.png.
+- **View 1776:** the wall sheet eats into the left edge of the blind, leaving a jagged white-dotted seam. See verify/crop_1776_light.png.
+- **View 1580 (my viewpoint, and an input frame for A):** one floor tile joint is broken into segments offset by about 11 cm, and the horizontal joints sit in the wrong places. The yellow/grey floor boundary is a hard staircase, and there is an unblended blurry rectangle under the whiteboard stand. 131 pure-white hole pixels appear along the wall base where the baseline had none. See verify/crop_1580_floor.png and verify/crop_1580_top.png.
+- **View 260:** the edge of the ceiling lamp is smeared.
+- So A itself breaks the "no double edges wider than about 1 cm" bar on the floor and ceiling, not only on the whiteboard in view 1650 as admitted.
+- No holes overall: white pixels over 133 keyframe views are 0.01 % for A against 0.10 % for the baseline. Four viewpoints that are not capture poses (verify/novel.png) show no gaps between sheets and mesh.
+- The whiteboard descriptions for views 0 and 1650 are accurate.
+
+**A, corridor**
+- "No new artefacts" is generous. Where the baseline ceiling had holes, the A render shows a flat grey patchwork with torn-looking boundaries (views 450, 750, 1350).
+- The ceiling lamps and hanging sign visible in the photos are absent there. They were holes in the baseline too, so nothing real is lost, but it does not look clean. See verify/crop_cor450.png and verify/crop_cor750.png.
+
+**B2 (not recommended; this matters for the follow-up idea of using it on furniture)**
+- **View 447:** the dotted pattern is not limited to thin whiteboard lines. It covers whole textured surfaces: the cardboard box lettering is combed, and the shelf boards are torn and shifted.
+- **View 1183:** dark pieces of a perforated tray are splattered in the wrong places on a white desk, with jagged edges.
+- **View 1919:** a hard vertical brightness seam runs down a jacket, and a stray dark fragment sits on the floor.
+- **View 1580:** a heavy comb artefact on the radiator and whiteboard edge, and dark blotches on the floor.
+- Views 447, 1183 and 1919 are close-ups with under 6 % plane pixels, and 447 is itself a B2 input frame, so this is B2 under favourable conditions.
+- The reported patches, torn door and displaced whiteboard text are all confirmed. From viewpoints that are not capture poses the wall and floor patches are just as visible.
+
+**B stock and C vertex colours** look as reported: nearly black, and strong grey polygon patches.
+
+**Missing real objects:** none removed by A in the LAB views I checked.
+
+권고:
+
+Adopt the report's choice, keep A, with changes to the write-up before anyone relies on it. Do not adopt B, B2, C or D.
+
+**Why the choice holds**
+- Stock B is black. This is measured and I reproduced it.
+- C does not improve poses: drift and violation are unchanged, depth agreement gets worse, and one pose jumps 26 cm.
+- D cannot be built here without installing software.
+- B2 only ties A on plane sharpness. It adds 35 % more low-frequency colour error on walls, floor and ceiling, and it shows torn and displaced textures that A does not.
+
+**Changes needed in the report**
+1. State A's real defects: the torn ceiling lamp (about 16 cm, view 1776), floor tile joints broken by about 11 cm with small white holes at the wall base (view 1580), and the sheet edge cutting into the blind. A does not meet the 1 cm double-edge bar on the floor and ceiling either; it is kept as the least-damaging option, not as a clean one.
+2. Drop time as a reason against B2. It ran in 294 s here (atlas 126 s + projection 168 s), about at the limit. The reasons that stand are patches and tears.
+3. Replace "A wins 5 of 7 views" with "tie on plane edge F1". With a second edge detector it is 3 of 7, with means of 0.496 against 0.495.
+4. Correct the C residual to 0.005821 -> 0.005247 and mention the 25.8 cm / 9.2 deg outlier pose.
+5. Note that A's off-plane test read 16 low-resolution thumbnails inside the hidden bands. No colour leaked.
+6. Reword the corridor result from "no new artefacts" to "holes replaced by flat patchwork, small gain".
+
+**On the follow-up lead (A for planes, projection for the rest)**
+- The numbers support it: on non-plane pixels edge F1 goes from 0.54 to 0.66 with my detector, and B2 wins all 7 views.
+- The close-up pictures show it is not ready: comb patterns over whole surfaces, stray dark fragments and hard seams at views 447, 1183, 1580 and 1919. That needs fixing and a held-out close-up test first.
+
+Since the visible A defects are tile joints and fixtures placed differently by different passes, they come from pose drift across passes, which texturing cannot fix. That is a reason to put pose and drift work ahead of any texturing change.

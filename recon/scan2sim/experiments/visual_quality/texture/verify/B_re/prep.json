@@ -1,0 +1,19 @@
+{
+ "tris_raw": 1887389,
+ "tris_clean": 1845991,
+ "tris": 299693,
+ "verts": 154048,
+ "area_m2": 287.4,
+ "atlas": 8192,
+ "charts": 3158,
+ "max_stretch": 0.1665201187133789,
+ "partitions": 20,
+ "uv_fill_pct": 71.5,
+ "texel_mm_median": 2.52,
+ "seconds": {
+  "read_clean": 4.7,
+  "simplify": 42.5,
+  "uvatlas": 78.9
+ },
+ "peak_mb": 1577
+}
