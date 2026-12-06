@@ -1,0 +1,94 @@
+"""시험용 공통: 작업 폴더 읽기 · 카메라 자세(씬 좌표) · 광선 그리기. 저장소 밖 시험 코드."""
+import os, sys, json, glob, math, csv
+import numpy as np, open3d as o3d, cv2
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))        # recon/
+sys.path.insert(0, REPO)
+from pxr import Usd, UsdGeom, UsdPhysics
+
+def lin2srgb(c): return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
+def srgb2lin(c): return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+def usd_path(job):
+    return glob.glob(os.path.join(job, "bundle", "usd", "*_mesh.usdc"))[0]
+
+def read_prims(usd):
+    """→ {이름: (v float32, f int, 색 sRGB 0~1 정점마다)} — 메쉬 prim 전부 (Collision · Boundary 포함)"""
+    st = Usd.Stage.Open(usd); G = {}
+    for p in st.Traverse():
+        if not p.IsA(UsdGeom.Mesh): continue
+        m = UsdGeom.Mesh(p); v = np.array(m.GetPointsAttr().Get(), np.float32)
+        f = np.array(m.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+        dc = UsdGeom.PrimvarsAPI(p).GetPrimvar("displayColor"); c = None
+        if dc and dc.Get() is not None:
+            c = np.array(dc.Get(), np.float32)
+            c = c if len(c) == len(v) else np.tile(c[:1], (len(v), 1))
+            c = lin2srgb(c).astype(np.float32)
+        G[p.GetName()] = (v, f, c)
+    return G
+
+def cameras(job):
+    """키프레임마다 씬 좌표 자세 (카메라 광학 → 씬), 시각, id, 깊이·색 경로, K(깊이 크기), 영상 줄 번호"""
+    from scan2sim import stray_mesh, stray_quality, stray_fix
+    mp, bd = os.path.join(job, "input_map"), os.path.join(job, "build")
+    fr = stray_mesh.read_map(mp)
+    info, _ = stray_quality._pose_fix(mp, bd)
+    P = stray_fix.apply_fix(fr["times"], fr["poses"], info) if info else fr["poses"]
+    T = np.array(json.load(open(os.path.join(bd, "transform.json"), encoding="utf-8"))["T_input_to_scene"])
+    P = np.einsum("ij,njk->nik", T, P)
+    w, h, fx, fy, cx, cy = fr["intrinsic"]
+    src = [d for d in glob.glob(os.path.join(mp, "_unzip", "*")) if os.path.isdir(d)]
+    src = [d for d in src if os.path.exists(os.path.join(d, "odometry.csv"))] or \
+          [os.path.dirname(p) for p in glob.glob(os.path.join(mp, "_unzip", "**", "odometry.csv"), recursive=True)]
+    src = src[0]
+    od = np.array([[float(r[0])] for r in list(csv.reader(open(os.path.join(src, "odometry.csv"))))[1:]])[:, 0]
+    row = np.abs(od[None, :] - fr["times"][:, None]).argmin(1) if len(od) * len(fr["times"]) < 5e7 else \
+          np.clip(np.searchsorted(od, fr["times"]), 0, len(od) - 1)
+    return dict(T=P, t=fr["times"], ids=fr["ids"], color=fr["color"], depth=fr["depth"], K=(w, h, fx, fy, cx, cy), row=row,
+                video=os.path.join(src, "rgb.mp4"), src=src, fixed=bool(info))
+
+class Scene:
+    """정점 색 메쉬 + 텍스쳐 붙은 판을 같이 그림 (광선). parts: [(v, f, 색 또는 None, uv 또는 None, 텍스쳐 번호 -1)]"""
+    def __init__(self, parts, textures=()):
+        V, F, C, UV, TX = [], [], [], [], []; b = 0
+        for v, f, c, uv, tx in parts:
+            V.append(v.astype(np.float32)); F.append(f + b); b += len(v)
+            C.append(c if c is not None else np.full((len(v), 3), .7, np.float32))
+            UV.append(uv if uv is not None else np.zeros((len(v), 2), np.float32)); TX.append(np.full(len(f), tx, np.int32))
+        self.V, self.F, self.C, self.UV, self.TX = np.vstack(V), np.vstack(F).astype(np.uint32), np.vstack(C), np.vstack(UV), np.concatenate(TX)
+        self.tex = [t.astype(np.float32) / 255 for t in textures]      # sRGB, 위가 v=1 (USD 관례) — 그림 행 0 이 v=1
+        self.sc = o3d.t.geometry.RaycastingScene(); self.sc.add_triangles(o3d.core.Tensor(self.V), o3d.core.Tensor(self.F))
+    def cast(self, o, d):
+        rays = np.concatenate([np.broadcast_to(np.asarray(o, np.float32), d.shape), d], -1).astype(np.float32)
+        a = self.sc.cast_rays(o3d.core.Tensor(rays))
+        return a["t_hit"].numpy(), a["primitive_ids"].numpy(), a["primitive_uvs"].numpy()
+    def shade(self, t, pid, buv, bg=1.0):
+        hit = np.isfinite(t); img = np.full(t.shape + (3,), bg, np.float32)
+        f = self.F[pid[hit]]; w1, w2 = buv[hit][:, 0:1], buv[hit][:, 1:2]; w0 = 1 - w1 - w2
+        col = self.C[f[:, 0]] * w0 + self.C[f[:, 1]] * w1 + self.C[f[:, 2]] * w2
+        tx = self.TX[pid[hit]]
+        if (tx >= 0).any():
+            uv = self.UV[f[:, 0]] * w0 + self.UV[f[:, 1]] * w1 + self.UV[f[:, 2]] * w2
+            for k in np.unique(tx[tx >= 0]):
+                m = tx == k; T = self.tex[k]; H, W = T.shape[:2]
+                x = (uv[m, 0] * W - .5).astype(np.float32); y = ((1 - uv[m, 1]) * H - .5).astype(np.float32)
+                x = np.clip(x, 0, W - 1.001); y = np.clip(y, 0, H - 1.001); xi, yi = x.astype(int), y.astype(int); ax, ay = (x - xi)[:, None], (y - yi)[:, None]
+                col[m] = (T[yi, xi] * (1 - ax) + T[yi, xi + 1] * ax) * (1 - ay) + (T[yi + 1, xi] * (1 - ax) + T[yi + 1, xi + 1] * ax) * ay
+        img[hit] = col
+        return img, hit
+    def view(self, T, K, size=None):
+        """카메라 광학 → 씬 자세 T, K=(w,h,fx,fy,cx,cy), size=(W,H) 로 크기 바꿈 → (그림 uint8, 맞음, 거리 z)"""
+        w, h, fx, fy, cx, cy = K
+        W, H = size or (w, h); s = W / w
+        u, v = np.meshgrid((np.arange(W) + .5) / s - .5, (np.arange(H) + .5) / s - .5)
+        dc = np.stack([(u - cx) / fx, (v - cy) / fy, np.ones_like(u)], -1)
+        nrm = np.linalg.norm(dc, axis=-1, keepdims=True)
+        d = (dc / nrm) @ T[:3, :3].T
+        t, pid, buv = self.cast(T[:3, 3], d.astype(np.float32))
+        img, hit = self.shade(t, pid, buv)
+        return (np.clip(img, 0, 1) * 255).astype(np.uint8), hit, t / nrm[..., 0]
+
+def base_parts(G, names=("Visual", "FloorFill", "FloorPatch")):
+    return [(G[n][0], G[n][1], G[n][2], None, -1) for n in names if n in G]
+
+def read_depth(p):
+    return cv2.imread(p, cv2.IMREAD_UNCHANGED).astype(np.float32) / 1000.0
