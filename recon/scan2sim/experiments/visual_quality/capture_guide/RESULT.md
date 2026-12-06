@@ -58,4 +58,44 @@ Warning: m3_speed_depth.py and m4_range.py also write contact-sheet PNGs that co
 
 ## 따로 검증한 결과
 
-아직 검증 전.
+**확인됨: False**
+
+다시 잰 것:
+
+Reproduced exactly: LAB drift table at the default seed (0.88/1.12/1.67/1.95/3.11/6.31/9.05/3.13 cm, n = 115/224/229/156/113/66/26/131; score 0.88/4.76/5.41). m2 (acceptance, error by distance), m3 (error by hand speed, usable-depth fraction) and m4 (range percentiles) re-ran to JSON identical to the author's. Poses are sane: P_fix is rigid (rotation orthogonality error 2e-15, det = 1), camera height -1.36 to +0.48 m, largest step between consecutive keyframes 0.25 m, no jumps over 0.3 m. Capture facts also match (714.55 s, 1999 keyframes, 168.0 m path).
+
+Did not reproduce, or not robust:
+- Drift curve with other seeds or step. seed=1 gives 60-120 s 3.74, 120-240 s 6.78, 240-480 s 9.2. step=5 gives 60-120 s 4.18, 120-240 s 4.84, 240-480 s 7.12. step=5 with seed=1 gives 3.15 / 4.98 / 6.35, and seed=2 gives 3.59 / 4.51 / 5.07. The 120-240 s over 60-120 s ratio is 1.16 to 1.58 across these runs, not "doubles". The 1.95 cm at 30-60 s and the non-monotonic 480-900 s bin (about 3 cm) do hold. The 90th percentile is 13.1 cm already at 30-60 s and 16.5 cm at 60-120 s, higher than the 13.9 cm at 120-240 s, so the curve gives no clean knee at 2 min.
+- Violation rate 1.12 % vs 0.07 %. Whole mesh: 1.12 % at seed 0 and seed 1. The first-3-min mesh was built from 504 keyframes with the map's own ARKit poses (P_raw), not P_fix. The two differ by up to 7 cm in the first 504 frames, and the pose fix is a translation-only correction. Against its own 504 keyframes with those poses it scores 1.25 % (seed 0) and 1.27 % (seed 1). Against all 1999 keyframes it scores 8.1 %. The whole mesh scored against only the first 504 keyframes gives 0.08 %. So 0.07 % is an artifact of scoring against fewer keyframes with fewer revisits, not a cleaner mesh. The draft's sentence that floating pieces fell from 1.12 % to 0.07 % is not supported. Small-piece area is worse for the 3-min mesh (1.75 % vs 1.12 %), and the draft does not mention it.
+
+Pictures (own renders, viewpoints 447, 1183, 1278, 815, 1032, 1650; photos contain no people): the first-3-min mesh shows no visible gain over the whole mesh.
+- #447 (inside the 3-min window): nearly identical, with a few extra white holes on the 3-min mesh.
+- #1183 and #1278 (outside the window): 3-min mesh is empty or almost empty. That is expected, but it is a hole problem the draft only mentions in general.
+- #815 and #1032: 3-min mesh has blocky, torn patches and large holes in the bookshelf, and is not crisper.
+- #1650: similar to the whole mesh, with a holey ceiling.
+- The author's own pictures at #79 and #40 show only a small difference, with holes on the 3-min side.
+So "chairs and tables are less melted" is overstated.
+
+새로 망가진 것:
+
+New damage in the pictures that the report did not state: the first-3-min mesh has torn, blocky patches at #815 and #1032, and is empty outside its window (#1183, #1278), with no visible crispness gain at the four new viewpoints. The author did admit holes and "modest gain". The comparison pictures are also not a fair same-input pair. The 3-min mesh was fused from 504 keyframes with raw ARKit poses (offset 2-7 cm from P_fix), while the whole mesh uses P_fix. It is then rendered from P_fix viewpoints. The draft does not say this, and the report does not either. No person is visible in the figure photos (#79, #40); the dark shapes are a jacket and a bag.
+
+Text and figure defects:
+- Internal inconsistency in the 2-minute limit. The draft calls "within 1 voxel (2 cm)" the criterion, and the figure says gaps under 60 s stay within it. A 120 s capture puts the start/end meeting in the 60-120 s bin, which is 3.1 to 4.2 cm (1.5 to 2 voxels), above its own criterion. The 2-minute number is a judgement call, not derived. It also rests on a ratio that is unstable across seeds. The draft states it as a derivation.
+- The 0.5 m/s upper speed bound is not supported. The 0.35-0.6 m/s bin has 0.70 cm and the 0.6+ bin has 0.67 cm, so the data show no speed effect at all, which the draft itself says.
+- "격자 한 칸" is used for voxel, a forced paraphrase against the wording rule, and "공중에 뜬 조각(카메라가 뚫고 본 점)" is internal jargon.
+- Figure: bars at 120 s and above are labelled "3+ voxels", but the 480-900 s bar is 3.13 cm (about 1.5 voxels). The 30-60 s bar is labelled "within 1 voxel" while its 90th-percentile whisker is 13 cm.
+- "방 둘레 36 m 의 4.7바퀴" is the author's calculation, not a measurement, and is not marked as such in the draft.
+- The draft is 39 lines and numbers are traceable to scripts, but the 1.12 to 0.07 number is traceable only to a mismatched comparison.
+
+권고:
+
+Adopt with changes. The headline drift table and the supporting m2-m4 numbers are real and reproduce at the default seed. The guide text is useful, and the rule "do not re-scan; split big rooms into zones" is consistent with the data. The following claims do not hold up and must be fixed before pasting.
+
+1. Delete the "1.12 % to 0.07 %" floating-pieces sentence and the "chairs and tables are less melted" claim. Replace them with an honest statement: a first-3-min mesh shows no clear visible gain in our pictures, has holes, and scores 0.08 % (whole mesh) vs 0.07 % (3-min mesh) when both are scored against the same early keyframes. Alternatively, rebuild the 3-min mesh with P_fix and score both against the same keyframes. If the comparison picture stays, caption it as an unfair pair (different poses, different frame sets), or drop it.
+2. Re-derive the duration limit with seed and step variants. Either say plainly that the limit is a judgement call, or choose 60 s per pass, which fits the draft's own 1-voxel criterion. If the 2-minute limit stays, say that the error at that gap is 3 to 4 cm, not within a voxel, and do not call it a measured doubling. Present the curve as a trend: the median error rises from about 1 cm at 3-10 s to about 3-4 cm at 60-120 s, and is noisy beyond that.
+3. Drop the 0.5 m/s upper speed bound, or mark it as an assumption. The data show no speed effect.
+4. Fix the figure legend ("3+ voxels" label, "within 1 voxel" wording) and replace "격자 한 칸" with voxel, as the guide does for mesh and TSDF.
+5. Mark the 36 m perimeter and 4.7 laps as the author's estimate.
+
+Nothing else needs rework. No repo file was edited and no people-containing image remains in the verify folder.
