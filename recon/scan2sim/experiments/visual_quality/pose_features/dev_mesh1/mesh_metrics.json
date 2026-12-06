@@ -1,0 +1,24 @@
+{
+ "violation_new": {
+  "violated_pct": 0.68,
+  "vertices": 200000,
+  "seen_pct": 97.7
+ },
+ "components_new": {
+  "pieces": 2323,
+  "small_pieces": 2235,
+  "small_area_pct": 1.05,
+  "triangles": 1685439
+ },
+ "violation_base": {
+  "violated_pct": 1.12,
+  "vertices": 200000,
+  "seen_pct": 97.8
+ },
+ "components_base": {
+  "pieces": 3165,
+  "small_pieces": 3075,
+  "small_area_pct": 1.12,
+  "triangles": 1887389
+ }
+}

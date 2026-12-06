@@ -1,0 +1,339 @@
+{
+ "job": "<SCRATCH>/lab/base",
+ "keyframes": 1999,
+ "anchors": 886,
+ "params": {
+  "anchor_move": 0.2,
+  "anchor_turn": 12.0,
+  "anchor_dt": 1.0,
+  "min_gap": 20.0,
+  "cand_overlap": 0.15,
+  "cand_angle": 60.0,
+  "gate": 0.75,
+  "min_inl": 12,
+  "odo_sig_t": 0.004,
+  "odo_sig_t_rel": 0.01,
+  "odo_sig_r_deg": 0.06,
+  "loop_info_scale": 0.1,
+  "dense_info_scale": 0.1,
+  "sig_anchor_t": 0.1,
+  "sig_tilt_deg": 0.3,
+  "dense_gap": 3.0,
+  "dense_overlap": 0.1,
+  "dense_per_anchor": 20,
+  "dense_outer": 3
+ },
+ "candidate_pairs": 6415,
+ "accepted_edges": 611,
+ "pruned_edges": 7,
+ "reject_reasons": {
+  "few_matches": 3507,
+  "ransac": 1886,
+  "spread": 204,
+  "prior": 5,
+  "refine": 0,
+  "dense": 25,
+  "feat_rms": 177,
+  "accepted": 611
+ },
+ "arkit_jumps": [
+  {
+   "keyframe": 1779,
+   "step_cm": 3.2
+  },
+  {
+   "keyframe": 1780,
+   "step_cm": 2.2
+  },
+  {
+   "keyframe": 1813,
+   "step_cm": 2.1
+  },
+  {
+   "keyframe": 1877,
+   "step_cm": 0.8
+  }
+ ],
+ "edge_stats": {
+  "gap_s_pct_10_50_90": [
+   22.7,
+   49.0,
+   623.9
+  ],
+  "inliers_pct_10_50_90": [
+   15,
+   32,
+   84
+  ],
+  "shift_vs_prior_cm_pct_50_90_max": [
+   2.6,
+   5.5,
+   31.6
+  ],
+  "rot_vs_prior_deg_pct_50_90_max": [
+   1.52,
+   3.58,
+   10.54
+  ],
+  "dense_agree_frac_median": 0.993
+ },
+ "dense": [],
+ "moved_vs_engine_poses": {
+  "median_cm": 2.6,
+  "p90_cm": 7.3,
+  "max_cm": 27.6,
+  "rot_median_deg": 0.22,
+  "rot_max_deg": 0.69
+ },
+ "moved_by_dense_stage": {
+  "median_cm": 0.0,
+  "p90_cm": 0.0,
+  "max_cm": 0.0,
+  "rot_median_deg": 0.0,
+  "rot_max_deg": 0.0
+ },
+ "edges_vs_final_poses": {
+  "shift_cm_pct_50_90": [
+   0.9,
+   2.6
+  ],
+  "rot_deg_pct_50_90": [
+   1.0,
+   2.31
+  ],
+  "consistent_pct": 84.0
+ },
+ "runtime_s": {
+  "load": 0.9,
+  "features": 11.6,
+  "dense_maps": 3.8,
+  "loop_edges": 61.7,
+  "pose_graph": 0.6,
+  "dense": 0.0,
+  "total": 78.7
+ },
+ "drift_before": {
+  "score": {
+   "short_cm": 0.88,
+   "long_cm": 4.76,
+   "ratio": 5.41
+  },
+  "curve": [
+   {
+    "gap_s": "0-3",
+    "pairs": 115,
+    "med_cm": 0.88,
+    "p90_cm": 2.26
+   },
+   {
+    "gap_s": "3-10",
+    "pairs": 224,
+    "med_cm": 1.12,
+    "p90_cm": 4.04
+   },
+   {
+    "gap_s": "10-30",
+    "pairs": 229,
+    "med_cm": 1.67,
+    "p90_cm": 8.36
+   },
+   {
+    "gap_s": "30-60",
+    "pairs": 156,
+    "med_cm": 1.95,
+    "p90_cm": 13.07
+   },
+   {
+    "gap_s": "60-120",
+    "pairs": 113,
+    "med_cm": 3.11,
+    "p90_cm": 16.5
+   },
+   {
+    "gap_s": "120-240",
+    "pairs": 66,
+    "med_cm": 6.31,
+    "p90_cm": 13.86
+   },
+   {
+    "gap_s": "240-480",
+    "pairs": 26,
+    "med_cm": 9.05,
+    "p90_cm": 23.27
+   },
+   {
+    "gap_s": "480-900",
+    "pairs": 131,
+    "med_cm": 3.13,
+    "p90_cm": 8.31
+   }
+  ],
+  "score_other_sample": {
+   "short_cm": 0.89,
+   "long_cm": 4.36,
+   "ratio": 4.9
+  },
+  "curve_other_sample": [
+   {
+    "gap_s": "0-3",
+    "pairs": 181,
+    "med_cm": 0.89,
+    "p90_cm": 2.3
+   },
+   {
+    "gap_s": "3-10",
+    "pairs": 281,
+    "med_cm": 1.18,
+    "p90_cm": 5.91
+   },
+   {
+    "gap_s": "10-30",
+    "pairs": 315,
+    "med_cm": 1.83,
+    "p90_cm": 11.71
+   },
+   {
+    "gap_s": "30-60",
+    "pairs": 185,
+    "med_cm": 1.98,
+    "p90_cm": 16.36
+   },
+   {
+    "gap_s": "60-120",
+    "pairs": 117,
+    "med_cm": 3.17,
+    "p90_cm": 14.17
+   },
+   {
+    "gap_s": "120-240",
+    "pairs": 72,
+    "med_cm": 5.34,
+    "p90_cm": 14.57
+   },
+   {
+    "gap_s": "240-480",
+    "pairs": 25,
+    "med_cm": 5.7,
+    "p90_cm": 15.04
+   },
+   {
+    "gap_s": "480-900",
+    "pairs": 121,
+    "med_cm": 3.5,
+    "p90_cm": 9.5
+   }
+  ]
+ },
+ "drift_after": {
+  "score": {
+   "short_cm": 0.95,
+   "long_cm": 4.28,
+   "ratio": 4.51
+  },
+  "curve": [
+   {
+    "gap_s": "0-3",
+    "pairs": 115,
+    "med_cm": 0.95,
+    "p90_cm": 2.27
+   },
+   {
+    "gap_s": "3-10",
+    "pairs": 221,
+    "med_cm": 1.26,
+    "p90_cm": 4.58
+   },
+   {
+    "gap_s": "10-30",
+    "pairs": 232,
+    "med_cm": 2.14,
+    "p90_cm": 10.28
+   },
+   {
+    "gap_s": "30-60",
+    "pairs": 155,
+    "med_cm": 1.98,
+    "p90_cm": 18.87
+   },
+   {
+    "gap_s": "60-120",
+    "pairs": 109,
+    "med_cm": 4.27,
+    "p90_cm": 15.51
+   },
+   {
+    "gap_s": "120-240",
+    "pairs": 69,
+    "med_cm": 5.87,
+    "p90_cm": 16.15
+   },
+   {
+    "gap_s": "240-480",
+    "pairs": 24,
+    "med_cm": 8.09,
+    "p90_cm": 23.11
+   },
+   {
+    "gap_s": "480-900",
+    "pairs": 130,
+    "med_cm": 2.74,
+    "p90_cm": 7.93
+   }
+  ],
+  "score_other_sample": {
+   "short_cm": 0.95,
+   "long_cm": 3.36,
+   "ratio": 3.54
+  },
+  "curve_other_sample": [
+   {
+    "gap_s": "0-3",
+    "pairs": 179,
+    "med_cm": 0.95,
+    "p90_cm": 2.37
+   },
+   {
+    "gap_s": "3-10",
+    "pairs": 277,
+    "med_cm": 1.41,
+    "p90_cm": 5.9
+   },
+   {
+    "gap_s": "10-30",
+    "pairs": 315,
+    "med_cm": 2.25,
+    "p90_cm": 15.68
+   },
+   {
+    "gap_s": "30-60",
+    "pairs": 191,
+    "med_cm": 2.4,
+    "p90_cm": 19.08
+   },
+   {
+    "gap_s": "60-120",
+    "pairs": 122,
+    "med_cm": 3.49,
+    "p90_cm": 14.84
+   },
+   {
+    "gap_s": "120-240",
+    "pairs": 69,
+    "med_cm": 3.18,
+    "p90_cm": 16.72
+   },
+   {
+    "gap_s": "240-480",
+    "pairs": 26,
+    "med_cm": 4.35,
+    "p90_cm": 11.25
+   },
+   {
+    "gap_s": "480-900",
+    "pairs": 122,
+    "med_cm": 3.25,
+    "p90_cm": 9.32
+   }
+  ]
+ }
+}

@@ -1,0 +1,63 @@
+{
+ "config": null,
+ "builder": "scan2sim.stray_mesh",
+ "map_root": "<SCRATCH>\\lab\\base\\input_map",
+ "tsdf": {
+  "frame_step": 1,
+  "voxel": 0.02,
+  "sdf_trunc_voxels": 4,
+  "depth_trunc": 5.0,
+  "far_depth_trunc": 0,
+  "image_step": 1
+ },
+ "frames_total": 1999,
+ "frames_used": 1999,
+ "seconds": 8.8,
+ "vertices": 864509,
+ "triangles": 1685439,
+ "far_triangles": 0,
+ "up_hint_camera": [
+  -0.050193259673557006,
+  0.010419808650322977,
+  0.9986851677435855
+ ],
+ "poses_rows": 1999,
+ "frames_skipped": 0,
+ "frame": "맵 폴더 세계 (Z 위) — trajectory_camera_optical.txt 와 같은 좌표",
+ "pose_fix": {
+  "name": "<lambda>",
+  "file": "pose_fix.json",
+  "sha256": "6405935c8d4e88905f324d380e7798a665cd0f28b21ccbf53973a57bbe8b12e9",
+  "method": "given",
+  "applied": true,
+  "status": "applied",
+  "steps": [],
+  "moved_m": {
+   "median": 0.0425,
+   "max": 0.1573
+  },
+  "moved_xy_m": {
+   "median": 0.0409,
+   "max": 0.1573
+  },
+  "moved_z_m": {
+   "median": 0.0054,
+   "max": 0.041
+  },
+  "turned_deg": {
+   "median": 0.307,
+   "max": 1.396
+  }
+ },
+ "timing": {
+  "read_map_s": 0.86,
+  "auto_s": 0,
+  "pose_fix_s": 0.0,
+  "integrate_s": 7.4,
+  "read_wait_s": 0.68,
+  "extract_s": 1.39,
+  "write_s": 0.28,
+  "total_s": 9.94
+ },
+ "peak_rss_mb": null
+}
