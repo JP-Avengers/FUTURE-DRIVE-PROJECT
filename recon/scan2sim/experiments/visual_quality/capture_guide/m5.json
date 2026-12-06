@@ -1,0 +1,69 @@
+{
+ "n_first3": 488,
+ "viol_full": {
+  "violated_pct": 1.12,
+  "vertices": 200000,
+  "seen_pct": 97.8
+ },
+ "viol_first3": {
+  "violated_pct": 0.07,
+  "vertices": 200000,
+  "seen_pct": 75.5
+ },
+ "comp_full": {
+  "pieces": 3165,
+  "small_pieces": 3075,
+  "small_area_pct": 1.12,
+  "triangles": 1887389
+ },
+ "comp_first3": {
+  "pieces": 2683,
+  "small_pieces": 2627,
+  "small_area_pct": 1.75,
+  "triangles": 959016
+ },
+ "corridor_curve": [
+  {
+   "gap_s": "0-3",
+   "pairs": 214,
+   "med_cm": 1.8,
+   "p90_cm": 2.93
+  },
+  {
+   "gap_s": "3-10",
+   "pairs": 55,
+   "med_cm": 1.79,
+   "p90_cm": 4.14
+  },
+  {
+   "gap_s": "10-30",
+   "pairs": 12,
+   "med_cm": null,
+   "p90_cm": null
+  },
+  {
+   "gap_s": "30-60",
+   "pairs": 0,
+   "med_cm": null,
+   "p90_cm": null
+  },
+  {
+   "gap_s": "60-120",
+   "pairs": 0,
+   "med_cm": null,
+   "p90_cm": null
+  },
+  {
+   "gap_s": "120-240",
+   "pairs": 0,
+   "med_cm": null,
+   "p90_cm": null
+  }
+ ],
+ "corridor_score": {
+  "short_cm": 1.8,
+  "long_cm": null,
+  "ratio": null
+ },
+ "corridor_dur_s": 142.72013100003824
+}
