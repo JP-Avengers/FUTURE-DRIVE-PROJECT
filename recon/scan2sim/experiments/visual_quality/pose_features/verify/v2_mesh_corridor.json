@@ -1,0 +1,104 @@
+{
+ "engine_stock_mesh": {
+  "violation": {
+   "violated_pct": 0.02,
+   "vertices": 200000,
+   "seen_pct": 85.8
+  },
+  "components": {
+   "pieces": 12476,
+   "small_pieces": 12304,
+   "small_area_pct": 1.2,
+   "triangles": 5936707
+  },
+  "vertices": 3089018,
+  "area_m2": 922.08,
+  "bbox_min": [
+   -20.22,
+   -73.89,
+   -1.83
+  ],
+  "bbox_max": [
+   5.13,
+   5.13,
+   1.69
+  ]
+ },
+ "rebuilt_baseline": {
+  "violation": {
+   "violated_pct": 0.02,
+   "vertices": 200000,
+   "seen_pct": 85.8
+  },
+  "components": {
+   "pieces": 12476,
+   "small_pieces": 12304,
+   "small_area_pct": 1.2,
+   "triangles": 5936707
+  },
+  "vertices": 3089018,
+  "area_m2": 922.08,
+  "bbox_min": [
+   -20.22,
+   -73.89,
+   -1.83
+  ],
+  "bbox_max": [
+   5.13,
+   5.13,
+   1.69
+  ],
+  "build_s": 35.3
+ },
+ "rebuilt_new": {
+  "violation": {
+   "violated_pct": 0.02,
+   "vertices": 200000,
+   "seen_pct": 85.5
+  },
+  "components": {
+   "pieces": 11958,
+   "small_pieces": 11776,
+   "small_area_pct": 1.2,
+   "triangles": 5865156
+  },
+  "vertices": 3052193,
+  "area_m2": 911.07,
+  "bbox_min": [
+   -20.23,
+   -73.85,
+   -1.81
+  ],
+  "bbox_max": [
+   5.19,
+   5.11,
+   1.69
+  ],
+  "build_s": 37.8
+ },
+ "their_new_mesh": {
+  "violation": {
+   "violated_pct": 0.02,
+   "vertices": 200000,
+   "seen_pct": 85.5
+  },
+  "components": {
+   "pieces": 11958,
+   "small_pieces": 11776,
+   "small_area_pct": 1.2,
+   "triangles": 5865156
+  },
+  "vertices": 3052193,
+  "area_m2": 911.07,
+  "bbox_min": [
+   -20.23,
+   -73.85,
+   -1.81
+  ],
+  "bbox_max": [
+   5.19,
+   5.11,
+   1.69
+  ]
+ }
+}

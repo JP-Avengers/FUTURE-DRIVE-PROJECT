@@ -1,0 +1,39 @@
+{
+ "baseline": {
+  "views": 100,
+  "depth_med_cm": 1.21,
+  "frac_gt10cm_pct": 8.68,
+  "colour_L1": 27.12,
+  "hole_pct": 0.103
+ },
+ "both": {
+  "views": 100,
+  "depth_med_cm": 0.72,
+  "frac_gt10cm_pct": 5.89,
+  "colour_L1": 25.41,
+  "hole_pct": 0.037
+ },
+ "dense_only": {
+  "views": 100,
+  "depth_med_cm": 0.76,
+  "frac_gt10cm_pct": 7.26,
+  "colour_L1": 26.16,
+  "hole_pct": 0.052
+ },
+ "both_vs_dense_only_colour": {
+  "both_better_views": 60,
+  "dense_only_better_views": 8,
+  "mean_diff": -0.754
+ },
+ "violation_dense_only": {
+  "violated_pct": 0.69,
+  "vertices": 200000,
+  "seen_pct": 97.6
+ },
+ "components_dense_only": {
+  "pieces": 2553,
+  "small_pieces": 2464,
+  "small_area_pct": 1.12,
+  "triangles": 1715045
+ }
+}
