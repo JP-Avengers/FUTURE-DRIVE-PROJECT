@@ -1,0 +1,97 @@
+{
+ "engine_nosmall.ply": {
+  "ply": "engine_nosmall.ply",
+  "violated_pct": 0.98,
+  "vertices": 200000,
+  "seen_pct": 97.8,
+  "comp": {
+   "pieces": 90,
+   "small_pieces": 0,
+   "small_area_pct": 0.0,
+   "triangles": 1845991
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 0.0,
+   "a_to_b_p99_cm": 7.38,
+   "b_to_a_med_mm": 0.0,
+   "b_to_a_p99_cm": 0.0,
+   "b_to_a_gt5cm_pct": 0.0
+  }
+ },
+ "full_c2/mesh_w0.ply": {
+  "ply": "full_c2/mesh_w0.ply",
+  "violated_pct": 2.97,
+  "vertices": 200000,
+  "seen_pct": 97.4,
+  "comp": {
+   "pieces": 2259,
+   "small_pieces": 2178,
+   "small_area_pct": 0.87,
+   "triangles": 1719743
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.15,
+   "a_to_b_p99_cm": 14.11,
+   "b_to_a_med_mm": 14.15,
+   "b_to_a_p99_cm": 7.48,
+   "b_to_a_gt5cm_pct": 1.79
+  }
+ },
+ "full_c2/mesh_w3.ply": {
+  "ply": "full_c2/mesh_w3.ply",
+  "violated_pct": 2.96,
+  "vertices": 200000,
+  "seen_pct": 98.0,
+  "comp": {
+   "pieces": 1685,
+   "small_pieces": 1644,
+   "small_area_pct": 0.81,
+   "triangles": 1383020
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.17,
+   "a_to_b_p99_cm": 20.14,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 5.61,
+   "b_to_a_gt5cm_pct": 1.21
+  }
+ },
+ "full_c2_3m/mesh_w0.ply": {
+  "ply": "full_c2_3m/mesh_w0.ply",
+  "violated_pct": 4.95,
+  "vertices": 200000,
+  "seen_pct": 97.9,
+  "comp": {
+   "pieces": 1068,
+   "small_pieces": 1022,
+   "small_area_pct": 0.45,
+   "triangles": 1441276
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.94,
+   "a_to_b_p99_cm": 21.29,
+   "b_to_a_med_mm": 14.22,
+   "b_to_a_p99_cm": 10.44,
+   "b_to_a_gt5cm_pct": 3.49
+  }
+ },
+ "full_c2_3m/mesh_w3.ply": {
+  "ply": "full_c2_3m/mesh_w3.ply",
+  "violated_pct": 4.76,
+  "vertices": 200000,
+  "seen_pct": 98.6,
+  "comp": {
+   "pieces": 782,
+   "small_pieces": 755,
+   "small_area_pct": 0.39,
+   "triangles": 1243449
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 15.74,
+   "a_to_b_p99_cm": 33.08,
+   "b_to_a_med_mm": 14.2,
+   "b_to_a_p99_cm": 8.96,
+   "b_to_a_gt5cm_pct": 2.49
+  }
+ }
+}

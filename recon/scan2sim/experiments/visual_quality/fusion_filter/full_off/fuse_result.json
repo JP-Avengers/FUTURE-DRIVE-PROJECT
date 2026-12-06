@@ -1,0 +1,42 @@
+{
+ "integrate_s": 14.2,
+ "frames": 1999,
+ "meshes": {
+  "0": {
+   "ply": "full_off\\mesh_w0.ply",
+   "extract_s": 1.8,
+   "triangles": 1850475,
+   "vertices": 946859,
+   "has_colors": true
+  },
+  "2": {
+   "ply": "full_off\\mesh_w2.ply",
+   "extract_s": 1.7,
+   "triangles": 1593844,
+   "vertices": 817674,
+   "has_colors": true
+  },
+  "3": {
+   "ply": "full_off\\mesh_w3.ply",
+   "extract_s": 1.4,
+   "triangles": 1515894,
+   "vertices": 778182,
+   "has_colors": true
+  },
+  "5": {
+   "ply": "full_off\\mesh_w5.ply",
+   "extract_s": 2.2,
+   "triangles": 1404383,
+   "vertices": 720440,
+   "has_colors": true
+  },
+  "8": {
+   "ply": "full_off\\mesh_w8.ply",
+   "extract_s": 1.1,
+   "triangles": 1284692,
+   "vertices": 661947,
+   "has_colors": true
+  }
+ },
+ "total_s": 22.4
+}

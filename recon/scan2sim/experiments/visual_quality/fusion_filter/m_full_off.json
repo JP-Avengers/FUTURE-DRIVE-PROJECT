@@ -1,0 +1,97 @@
+{
+ "full_off/mesh_w0.ply": {
+  "ply": "full_off/mesh_w0.ply",
+  "violated_pct": 1.83,
+  "vertices": 200000,
+  "seen_pct": 97.7,
+  "comp": {
+   "pieces": 2723,
+   "small_pieces": 2622,
+   "small_area_pct": 1.04,
+   "triangles": 1850475
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.14,
+   "a_to_b_p99_cm": 5.23,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 4.06,
+   "b_to_a_gt5cm_pct": 0.79
+  }
+ },
+ "full_off/mesh_w2.ply": {
+  "ply": "full_off/mesh_w2.ply",
+  "violated_pct": 1.61,
+  "vertices": 200000,
+  "seen_pct": 97.7,
+  "comp": {
+   "pieces": 1940,
+   "small_pieces": 1892,
+   "small_area_pct": 0.67,
+   "triangles": 1593844
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.15,
+   "a_to_b_p99_cm": 14.84,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 2.7,
+   "b_to_a_gt5cm_pct": 0.33
+  }
+ },
+ "full_off/mesh_w3.ply": {
+  "ply": "full_off/mesh_w3.ply",
+  "violated_pct": 1.66,
+  "vertices": 200000,
+  "seen_pct": 97.9,
+  "comp": {
+   "pieces": 1830,
+   "small_pieces": 1789,
+   "small_area_pct": 0.7,
+   "triangles": 1515894
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.15,
+   "a_to_b_p99_cm": 16.67,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 2.6,
+   "b_to_a_gt5cm_pct": 0.31
+  }
+ },
+ "full_off/mesh_w5.ply": {
+  "ply": "full_off/mesh_w5.ply",
+  "violated_pct": 1.67,
+  "vertices": 200000,
+  "seen_pct": 98.3,
+  "comp": {
+   "pieces": 1413,
+   "small_pieces": 1384,
+   "small_area_pct": 0.56,
+   "triangles": 1404383
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.15,
+   "a_to_b_p99_cm": 23.24,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 2.38,
+   "b_to_a_gt5cm_pct": 0.25
+  }
+ },
+ "full_off/mesh_w8.ply": {
+  "ply": "full_off/mesh_w8.ply",
+  "violated_pct": 1.85,
+  "vertices": 200000,
+  "seen_pct": 99.0,
+  "comp": {
+   "pieces": 1265,
+   "small_pieces": 1231,
+   "small_area_pct": 0.47,
+   "triangles": 1284692
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.16,
+   "a_to_b_p99_cm": 61.51,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 2.25,
+   "b_to_a_gt5cm_pct": 0.21
+  }
+ }
+}

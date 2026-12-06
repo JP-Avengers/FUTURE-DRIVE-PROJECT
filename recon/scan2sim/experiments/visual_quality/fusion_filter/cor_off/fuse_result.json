@@ -1,0 +1,28 @@
+{
+ "integrate_s": 18.3,
+ "frames": 1524,
+ "meshes": {
+  "0": {
+   "ply": "cor_off\\mesh_w0.ply",
+   "extract_s": 3.0,
+   "triangles": 5769758,
+   "vertices": 2988093,
+   "has_colors": true
+  },
+  "3": {
+   "ply": "cor_off\\mesh_w3.ply",
+   "extract_s": 2.8,
+   "triangles": 4715362,
+   "vertices": 2432999,
+   "has_colors": true
+  },
+  "5": {
+   "ply": "cor_off\\mesh_w5.ply",
+   "extract_s": 3.2,
+   "triangles": 4414035,
+   "vertices": 2276069,
+   "has_colors": true
+  }
+ },
+ "total_s": 27.3
+}

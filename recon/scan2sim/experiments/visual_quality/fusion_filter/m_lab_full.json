@@ -1,0 +1,116 @@
+{
+ "<SCRATCH>/lab/base/build/mesh_raw.ply": {
+  "ply": "<SCRATCH>/lab/base/build/mesh_raw.ply",
+  "violated_pct": 1.12,
+  "vertices": 200000,
+  "seen_pct": 97.8,
+  "comp": {
+   "pieces": 3165,
+   "small_pieces": 3075,
+   "small_area_pct": 1.12,
+   "triangles": 1887389
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 0.0,
+   "a_to_b_p99_cm": 0.0,
+   "b_to_a_med_mm": 0.0,
+   "b_to_a_p99_cm": 0.0,
+   "b_to_a_gt5cm_pct": 0.0
+  }
+ },
+ "out_full/mesh_w0.ply": {
+  "ply": "out_full/mesh_w0.ply",
+  "violated_pct": 1.85,
+  "vertices": 200000,
+  "seen_pct": 97.8,
+  "comp": {
+   "pieces": 2955,
+   "small_pieces": 2848,
+   "small_area_pct": 1.2,
+   "triangles": 1843232
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.2,
+   "a_to_b_p99_cm": 5.34,
+   "b_to_a_med_mm": 14.18,
+   "b_to_a_p99_cm": 4.22,
+   "b_to_a_gt5cm_pct": 0.85
+  }
+ },
+ "out_full/mesh_w2.ply": {
+  "ply": "out_full/mesh_w2.ply",
+  "violated_pct": 1.64,
+  "vertices": 200000,
+  "seen_pct": 97.8,
+  "comp": {
+   "pieces": 2107,
+   "small_pieces": 2054,
+   "small_area_pct": 0.81,
+   "triangles": 1582979
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.32,
+   "a_to_b_p99_cm": 14.87,
+   "b_to_a_med_mm": 14.18,
+   "b_to_a_p99_cm": 2.81,
+   "b_to_a_gt5cm_pct": 0.34
+  }
+ },
+ "out_full/mesh_w3.ply": {
+  "ply": "out_full/mesh_w3.ply",
+  "violated_pct": 1.61,
+  "vertices": 200000,
+  "seen_pct": 97.9,
+  "comp": {
+   "pieces": 1974,
+   "small_pieces": 1929,
+   "small_area_pct": 0.81,
+   "triangles": 1505201
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.39,
+   "a_to_b_p99_cm": 17.04,
+   "b_to_a_med_mm": 14.18,
+   "b_to_a_p99_cm": 2.57,
+   "b_to_a_gt5cm_pct": 0.28
+  }
+ },
+ "out_full/mesh_w5.ply": {
+  "ply": "out_full/mesh_w5.ply",
+  "violated_pct": 1.7,
+  "vertices": 200000,
+  "seen_pct": 98.4,
+  "comp": {
+   "pieces": 1654,
+   "small_pieces": 1625,
+   "small_area_pct": 0.58,
+   "triangles": 1394384
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.52,
+   "a_to_b_p99_cm": 23.34,
+   "b_to_a_med_mm": 14.18,
+   "b_to_a_p99_cm": 2.4,
+   "b_to_a_gt5cm_pct": 0.23
+  }
+ },
+ "out_full/mesh_w8.ply": {
+  "ply": "out_full/mesh_w8.ply",
+  "violated_pct": 1.8,
+  "vertices": 200000,
+  "seen_pct": 99.1,
+  "comp": {
+   "pieces": 1382,
+   "small_pieces": 1354,
+   "small_area_pct": 0.52,
+   "triangles": 1269418
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.76,
+   "a_to_b_p99_cm": 65.18,
+   "b_to_a_med_mm": 14.18,
+   "b_to_a_p99_cm": 2.18,
+   "b_to_a_gt5cm_pct": 0.19
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "integrate_s": 20.1,
+ "frames": 1999,
+ "meshes": {
+  "0": {
+   "ply": "full_c2\\mesh_w0.ply",
+   "extract_s": 1.7,
+   "triangles": 1719743,
+   "vertices": 881137,
+   "has_colors": true
+  },
+  "3": {
+   "ply": "full_c2\\mesh_w3.ply",
+   "extract_s": 2.3,
+   "triangles": 1383020,
+   "vertices": 713806,
+   "has_colors": true
+  }
+ },
+ "total_s": 24.0
+}

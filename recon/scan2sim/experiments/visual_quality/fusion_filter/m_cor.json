@@ -1,0 +1,78 @@
+{
+ "<SCRATCH>/fill/base_inmun4/build/mesh_raw.ply": {
+  "ply": "<SCRATCH>/fill/base_inmun4/build/mesh_raw.ply",
+  "violated_pct": 0.02,
+  "vertices": 200000,
+  "seen_pct": 85.8,
+  "comp": {
+   "pieces": 12476,
+   "small_pieces": 12304,
+   "small_area_pct": 1.2,
+   "triangles": 5936707
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 0.0,
+   "a_to_b_p99_cm": 0.0,
+   "b_to_a_med_mm": 0.0,
+   "b_to_a_p99_cm": 0.0,
+   "b_to_a_gt5cm_pct": 0.0
+  }
+ },
+ "cor_off/mesh_w0.ply": {
+  "ply": "cor_off/mesh_w0.ply",
+  "violated_pct": 0.21,
+  "vertices": 200000,
+  "seen_pct": 85.5,
+  "comp": {
+   "pieces": 10549,
+   "small_pieces": 10370,
+   "small_area_pct": 1.06,
+   "triangles": 5769758
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.14,
+   "a_to_b_p99_cm": 4.48,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 3.27,
+   "b_to_a_gt5cm_pct": 0.52
+  }
+ },
+ "cor_off/mesh_w3.ply": {
+  "ply": "cor_off/mesh_w3.ply",
+  "violated_pct": 0.03,
+  "vertices": 200000,
+  "seen_pct": 92.1,
+  "comp": {
+   "pieces": 5997,
+   "small_pieces": 5950,
+   "small_area_pct": 0.65,
+   "triangles": 4715362
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.15,
+   "a_to_b_p99_cm": 31.55,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 2.01,
+   "b_to_a_gt5cm_pct": 0.07
+  }
+ },
+ "cor_off/mesh_w5.ply": {
+  "ply": "cor_off/mesh_w5.ply",
+  "violated_pct": 0.02,
+  "vertices": 200000,
+  "seen_pct": 94.3,
+  "comp": {
+   "pieces": 4882,
+   "small_pieces": 4861,
+   "small_area_pct": 0.51,
+   "triangles": 4414035
+  },
+  "vs_ref": {
+   "a_to_b_med_mm": 14.16,
+   "a_to_b_p99_cm": 56.42,
+   "b_to_a_med_mm": 14.14,
+   "b_to_a_p99_cm": 1.82,
+   "b_to_a_gt5cm_pct": 0.03
+  }
+ }
+}
