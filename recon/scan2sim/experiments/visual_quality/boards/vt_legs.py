@@ -1,5 +1,5 @@
 """끊긴 다리 잇기: 좌석 높이 아래에 떠 있는 토막(의자 다리 · 기둥 · 바퀴 조각)을 지우지 않고, 가장 가까운 것(다른 토막 · 좌석 · 바닥)과 막대로 이어 다리가 되게 함.
-python vt_legs.py <작업> <vt 출력(바탕)> <새 출력> [--zmax=0.60] [--reach=0.15] [--dry]
+python vt_legs.py <작업> <vt 출력(바탕)> <새 출력> [--zmax=0.60] [--reach=0.15] [--dry] [--dump=<npz>]
 사용자: "더 이어서 다리를 만들어야지. 토막을 지우는 게 아니라." (떠 있는 조각 지우기가 끊긴 다리 토막까지 지워 다리가 더 없어졌었다)
 방법('아무것도 공중에 떠 있지 않다'를 지우는 대신 잇는 쪽으로 씀):
  - 남아 있는 원래 메쉬를 이어진 덩어리로 나눔. 넓이 0.25 m² 넘는 덩어리 · 판 · 덧붙인 면 · 바닥은 '받침'. 받침에 1.5 cm 안으로 닿은 작은 덩어리도 붙은 것.
@@ -56,38 +56,48 @@ for lim in (0.03, 0.06, 0.10, REACH):
         if new:
             for k in new: left.discard(k)
             att_pts = np.vstack([att_pts] + [info[k]["P"] for k in new]); changed = True; why["direction"] = 0
-# ② 좌석에서 내려온 다리 끝 ↔ 바닥의 바퀴: 실제 사진과 견줘 보니 가장 크게 끊긴 곳은 떠 있는 토막이 아니라 여기였다(둘 다 '붙어 있는 것'이라 ①에서는 안 이어짐).
-#    다리 끝 = 바닥 위 12 ~ 50 cm 에서 아래로 가늘게 내려온 끝(2 cm 칸의 가장 낮은 면이, 둘레 6 cm 안에서 그보다 5 cm 안으로 낮은 칸이 12칸 아래 = 가는 것의 끝).
-#    바퀴 = 바닥 위 3 ~ 12 cm 로 솟은 작은 것(둘레 6 cm 안에 그런 칸이 30칸 아래)이고 그 바로 위 20 cm 가 비어 있는 자리.
-#    바퀴마다 수평 28 cm · 높이 차 4 ~ 42 cm 안에서 가장 가까운 다리 끝과 잇는다(수직에서 50도 안, 끝 하나에 바퀴 하나). 처음의 20 cm · 40도로는 밖으로 벌어진 의자 다리의 절반쯤만 이어졌다.
+# ② 의자의 바퀴 ↔ 그 의자의 몸(좌석 · 좌석에서 내려온 다리 토막): 실제 사진과 견줘 보니 가장 크게 끊긴 곳은 떠 있는 토막이 아니라 여기였다.
+#    처음 판(다리 끝 190곳 ↔ 바퀴 107곳을 가까운 것끼리)은 평면도로 보니 '다리 끝' · '바퀴'의 대부분이 벽 밑동 · 책상 발이었고, 이은 36개 가운데 벽 · 책상 옆의 엉뚱한 막대가 섞여 있었다
+#    (실제 사진으로 확인: 책상 서랍장 옆 구멍에 흰 막대 · 벽 모서리에 막대). 회의 의자 다리는 다리 끝 자체가 안 찍혀 절반이 그대로였다. → 의자인 것부터 확인하고 잇는다.
+#    바퀴 = 바닥 위 3 ~ 12 cm 로 솟은 작은 것 가운데 (가) 바닥 위 면만으로 이어 봤을 때 좌석 높이(30 cm)까지 닿지 않고(별 모양 받침처럼 이미 이어진 것은 뺌)
+#           (나) 수평 30 cm 안에 좌석(바닥 위 36 ~ 56 cm 의 누운 면)이 0.02 m² 넘게 있는 것 = 의자 밑의 바퀴.
+#    이을 곳 = 좌석 높이까지 닿는 덩어리(의자의 몸)의 면 가운데, 바퀴 위쪽 원뿔(수직에서 50도 · 수평 28 cm) 안에서 가장 가까운 점 — 다리 토막이 내려와 있으면 그 끝, 없으면 좌석 밑 가장자리.
 from scipy import ndimage as ndi
-lv = ck[:, 2] - zf; x0, y0 = ck[:, 0].min(), ck[:, 1].min(); CE = 0.02; gi = ((ck[:, 0] - x0) / CE).astype(int); gj = ((ck[:, 1] - y0) / CE).astype(int); Wg, Hg = gi.max() + 1, gj.max() + 1
-m1 = (lv > 0.12) & (lv < 0.50); low1 = np.full((Hg, Wg), np.inf); np.minimum.at(low1, (gj[m1], gi[m1]), lv[m1]); idx1 = np.full((Hg, Wg), -1); o1 = np.flatnonzero(m1); o1 = o1[np.argsort(-lv[o1])]; idx1[gj[o1], gi[o1]] = o1      # 칸마다 가장 낮은 면
-m2 = (lv > 0.03) & (lv < 0.12); top2 = np.full((Hg, Wg), -np.inf); np.maximum.at(top2, (gj[m2], gi[m2]), lv[m2]); idx2 = np.full((Hg, Wg), -1); o2 = np.flatnonzero(m2); o2 = o2[np.argsort(lv[o2])]; idx2[gj[o2], gi[o2]] = o2
-m3 = (lv > 0.13) & (lv < 0.33); above = np.zeros((Hg, Wg), bool); above[gj[m3], gi[m3]] = True
-fp = np.ones((7, 7), bool); tips = []
-for j, i in zip(*np.nonzero(np.isfinite(low1))):
-    j0, j1, i0, i1 = max(j - 3, 0), j + 4, max(i - 3, 0), i + 4; nb = low1[j0:j1, i0:i1]
-    if low1[j, i] <= nb.min() + 1e-6 and (nb < low1[j, i] + 0.05).sum() <= 12: tips.append(int(idx1[j, i]))
-bump = np.isfinite(top2) & (top2 > 0) & ~ndi.binary_dilation(above, iterations=1); labb, kb = ndi.label(ndi.binary_dilation(bump, iterations=1)); wheels = []
+nk = n[keep]; lv = ck[:, 2] - zf; SEAT0, SEAT1, REACH_Z, SEAT_R, SEAT_A, CONE, HMAX = 0.36, 0.56, 0.30, 0.30, 0.02, 50.0, 0.28
+hi = np.flatnonzero(lv > 0.03); m2 = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(V), o3d.utility.Vector3iVector(F[keep][hi])); c2 = np.asarray(m2.cluster_connected_triangles()[0]); top_c = np.zeros(c2.max() + 1 if len(c2) else 1); np.maximum.at(top_c, c2, lv[hi])
+comp = np.full(len(ck), -1); comp[hi] = c2; reach = np.zeros(len(ck), bool); reach[hi] = top_c[c2] > REACH_Z      # 면마다: 좌석 높이까지 닿는 덩어리에 속하나
+seat_i = np.flatnonzero((np.abs(nk[:, 2]) > 0.7) & (lv > SEAT0) & (lv < SEAT1)); TS = cKDTree(ck[seat_i, :2]) if len(seat_i) else None
+body_i = np.flatnonzero(reach & (lv > 0.10) & (lv < SEAT1)); TB = cKDTree(ck[body_i]) if len(body_i) else None
+x0, y0 = ck[:, 0].min(), ck[:, 1].min(); CE = 0.02; gi = ((ck[:, 0] - x0) / CE).astype(int); gj = ((ck[:, 1] - y0) / CE).astype(int); Wg, Hg = gi.max() + 1, gj.max() + 1
+mw = (lv > 0.03) & (lv < 0.12) & ~reach; top2 = np.full((Hg, Wg), -np.inf); np.maximum.at(top2, (gj[mw], gi[mw]), lv[mw]); idx2 = np.full((Hg, Wg), -1); o2 = np.flatnonzero(mw); o2 = o2[np.argsort(lv[o2])]; idx2[gj[o2], gi[o2]] = o2
+bump = np.isfinite(top2); labb, kb = ndi.label(ndi.binary_dilation(bump, iterations=1)); wheels, skip = [], dict(big=0, no_seat=0, no_body=0)
 for q in range(1, kb + 1):
     mq = (labb == q) & bump
-    if mq.sum() == 0 or (labb == q).sum() > 60: continue
-    jj, ii = np.nonzero(mq); t_ = int(np.argmax(top2[jj, ii])); wheels.append(int(idx2[jj[t_], ii[t_]]))
-tips = np.array(tips, int); used = set(); n2 = 0; TT = cKDTree(ck[tips]) if len(tips) else None
+    if mq.sum() == 0: continue
+    if (labb == q).sum() > 60: skip["big"] += 1; continue                                  # 바퀴보다 큰 것(걸레받이 · 상자 밑동)
+    jj, ii = np.nonzero(mq); t_ = int(np.argmax(top2[jj, ii])); wi = int(idx2[jj[t_], ii[t_]])
+    if TS is None or ark[seat_i[TS.query_ball_point(ck[wi, :2], SEAT_R)]].sum() < SEAT_A: skip["no_seat"] += 1; continue      # 위에 좌석이 없음 = 의자 바퀴가 아님
+    wheels.append(wi)
+n2 = 0; pairs = []; leg_cols = []; todo = []
 for wi in wheels:
-    if TT is None: break
     pw = ck[wi]; best = None
-    for ti in TT.query_ball_point(pw, 0.45):
-        if ti in used: continue
-        pt = ck[tips[ti]]; dz = pt[2] - pw[2]; dh = float(np.linalg.norm(pt[:2] - pw[:2]))
-        if 0.04 < dz < 0.42 and dh < 0.28 and dh < dz * np.tan(np.radians(50)) and (best is None or dh * dh + dz * dz < best[0]): best = (dh * dh + dz * dz, ti)
-    if best is None: continue
-    used.add(best[1]); pt = ck[tips[best[1]]]; col = np.median(cfk[TREE_ALL.query_ball_point(pt, 0.04)], 0); strut(pt, pw, 0.012, col); n2 += 1
-    made.append(dict(center=np.round((pt + pw) / 2, 3).tolist(), normal=[1.0, 0.0, 0.0], gap_cm=round(100 * float(np.linalg.norm(pt - pw)), 1), radius_cm=1.2, height=round(float((pt[2] + pw[2]) / 2 - zf), 2), kind="leg_to_wheel"))
-print(f"다리 끝 {len(tips)}곳 · 바퀴 {len(wheels)}곳 → 다리 끝 ↔ 바퀴 이음 {n2}개")
+    for bi in (TB.query_ball_point(pw, 0.60) if TB is not None else []):
+        pt = ck[body_i[bi]]; dz = pt[2] - pw[2]; dh = float(np.linalg.norm(pt[:2] - pw[:2]))
+        if dz > 0.04 and dh < HMAX and dh < dz * np.tan(np.radians(CONE)) and (best is None or dh * dh + dz * dz < best[0]): best = (dh * dh + dz * dz, int(body_i[bi]))
+    if best is None: skip["no_body"] += 1; continue
+    pt = ck[best[1]]; thin = lv[best[1]] < SEAT0 - 0.04; col = np.median(cfk[TREE_ALL.query_ball_point(pt, 0.04)], 0)      # 좌석보다 아래에 닿았으면 다리 토막 → 그 색이 다리 색
+    if thin: leg_cols.append(col)
+    todo.append((pt, pw, col, thin))
+leg_col = np.median(leg_cols, 0) if leg_cols else np.array([0.6, 0.6, 0.6])                # 토막이 없어 좌석에 바로 닿는 다리는 이 방의 다리 토막 색으로(좌석 천 색이 아니라)
+for pt, pw, col, thin in todo:
+    strut(pt, pw, 0.012, col if thin else leg_col); n2 += 1; pairs.append((pt, pw))
+    made.append(dict(center=np.round((pt + pw) / 2, 3).tolist(), normal=[1.0, 0.0, 0.0], gap_cm=round(100 * float(np.linalg.norm(pt - pw)), 1), radius_cm=1.2, height=round(float((pt[2] + pw[2]) / 2 - zf), 2), kind="leg_to_wheel", to="stub" if thin else "seat"))
+tips = np.zeros(0, int)
+print(f"의자 바퀴 {len(wheels)}곳(뺀 것: 큰 것 {skip['big']} · 위에 좌석 없음 {skip['no_seat']}) → 바퀴 ↔ 의자 몸 이음 {n2}개(다리 토막에 {sum(t[3] for t in todo)} · 좌석에 {sum(not t[3] for t in todo)}) · 이을 곳 없음 {skip['no_body']}")
 why["far"] = len(left); g = np.array([m_["gap_cm"] for m_ in made]) if made else np.zeros(0)
 print(f"좌석 아래 작은 덩어리 {len(cand)}개: 닿아 있음 {n_touch} · 떠 있음 {len(free)} → 이음 {len(made)}개(틈 가운데값 {np.median(g) if len(g) else 0:.1f} cm · 가장 긴 것 {g.max() if len(g) else 0:.1f} cm) · 못 이음 {len(left)}(멀거나 방향이 안 맞음) · {time.time() - t0:.0f}초")
+dump = next((x[7:] for x in sys.argv if x.startswith("--dump=")), None)      # 살펴보기용: 다리 끝 · 바퀴 · 이은 쌍의 자리
+if dump: np.savez(dump, tips=ck[tips] if len(tips) else np.zeros((0, 3)), wheels=ck[np.array(wheels, int)] if wheels else np.zeros((0, 3)), pairs=np.array(pairs).reshape(-1, 2, 3), zf=zf)
 if DRY: sys.exit()
 if os.path.isdir(out): shutil.rmtree(out)
 shutil.copytree(src, out); res = json.load(open(os.path.join(out, "result.json"), encoding="utf-8"))
