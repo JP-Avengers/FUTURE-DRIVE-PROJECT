@@ -33,34 +33,51 @@ def chair_frames(VS, ch, every=2):
 
 def frame_points(VS, i, lo, hi):
     D = vtc.read_depth(VS["depth"].format(i)); cf = cv2.imread(VS["conf"].format(i), cv2.IMREAD_UNCHANGED); s = D.shape[1] / VW; fx, fy, cx, cy = VS["K"][i] * s; T = VS["T"][i]
-    jj, ii = np.nonzero((D > 0) & ((cf >= 1) if cf is not None else True)); dz = D[jj, ii]
+    Dn = np.where(D > 0, D, np.nan); k3 = np.ones((3, 3), np.uint8)
+    dmin = cv2.erode(np.nan_to_num(Dn, nan=99.0), k3); dmax = cv2.dilate(np.nan_to_num(Dn, nan=0.0), k3)
+    flying = (D - dmin > 0.03) & (dmax - D > 0.03)                                      # 떠 있는 점: 가는 것 가장자리의 화소에 앞(다리) · 뒤(배경)의 중간 깊이가 찍힌 것 — 이웃의 가장 가까운 · 먼 깊이 둘 다와 3 cm 넘게 다름
+    jj, ii = np.nonzero((D > 0) & ~flying & ((cf >= 1) if cf is not None else True)); dz = D[jj, ii]
     Q = np.c_[(ii - cx) * dz / fx, (jj - cy) * dz / fy, dz] @ T[:3, :3].T + T[:3, 3]; return Q[(Q >= lo).all(1) & (Q <= hi).all(1)]
 
 
+def grid_align(pass_pts, lo, hi, zf, sxy=4, sz=3, minpts=2000, min_overlap=0.3, ref=None):
+    """회차끼리 맞춤(ICP 대신): 회차마다 1 cm 칸의 '점 2개 넘음' 지도(바닥 위 3 cm 넘는 곳 — 바닥은 뺌) → 점이 가장 많은 회차를 기준으로,
+    다른 회차를 x · y ±sxy cm, z ±sz cm 를 1 cm 마다 다 밀어 보고 겹침(같이 찬 칸 / 그 회차의 찬 칸)이 가장 큰 자리. 겹침이 min_overlap 아래면 안 씀.
+    (ICP 는 의자 둘레의 책상 · 옆 의자 면에 끌려 15 ~ 20 cm 미끄러졌다 — 다 밀어 보기는 미끄러질 수 없다.)  → (회차마다 이동 벡터 또는 None, 겹침)"""
+    lo2 = lo.copy(); lo2[2] = zf + 0.03; shp = np.ceil((hi - lo2) / VOX).astype(int)
+    def occ(P):
+        I = np.floor((P - lo2) / VOX).astype(int); ok = (I >= 0).all(1) & (I < shp).all(1); g = np.zeros(shp, np.int32); np.add.at(g, tuple(I[ok].T), 1); return g >= 2
+    G = [occ(P) for P in pass_pts]
+    if isinstance(ref, np.ndarray):                                                     # 기준 = 지금 메쉬 면(1 칸 넓힘): 겹침 = 회차의 찬 칸 중 메쉬 면 1 cm 안인 비율
+        R = ndi.binary_dilation(occ(np.repeat(ref, 2, 0)), iterations=1); ref = -1
+    else:
+        ref = int(np.argmax([len(P) for P in pass_pts])) if ref is None else ref; R = G[ref]
+    out, fits = [], []
+    for k, g in enumerate(G):
+        if k == ref: out.append(np.zeros(3)); fits.append(1.0); continue
+        if len(pass_pts[k]) < minpts or g.sum() == 0: out.append(None); fits.append(0.0); continue
+        best = (-1, None)
+        for dx in range(-sxy, sxy + 1):
+            for dy in range(-sxy, sxy + 1):
+                for dz in range(-sz, sz + 1):
+                    s = (np.roll(g, (dx, dy, dz), (0, 1, 2)) & R).sum() / g.sum()
+                    if s > best[0]: best = (s, np.array([dx, dy, dz]) * VOX)
+        z0 = (g & R).sum() / g.sum()
+        out.append(best[1] if best[0] >= min_overlap else None); fits.append(float(best[0])); print(f"    회차 {k}: 겹침 {z0:.2f} → {best[0]:.2f} (이동 {np.round(100 * best[1]).tolist()} cm)")
+    return out, fits
+
+
+BODY_Z = 0.25                   # 회차 맞춤은 바닥 위 이 높이 넘는 것(좌석 · 등받이 · 팔걸이)만 — 바닥이 맞춤을 끌고 가지 않게, 의자가 회차 사이에 움직였어도 의자에 맞게
+
+
 def align(P, ref, refn):
-    """회차 점 → 지금 메쉬(면 가운데 · 법선)로 점-면 ICP. 바뀐 만큼이 작을 때만(5 cm · 5도 안) 씀."""
-    if len(P) < 200: return np.eye(4), 0.0
+    """회차 점 → 지금 메쉬의 의자 몸(면 가운데 · 법선)으로 점-면 ICP. 바뀐 만큼 6 cm · 6도 안이고 겹침 0.3 넘을 때만 씀 → (T, 겹침, 씀?)"""
+    if len(P) < 200 or len(ref) < 50: return np.eye(4), 0.0, False
     a = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(P)); b = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(ref)); b.normals = o3d.utility.Vector3dVector(refn)
     a = a.voxel_down_sample(0.01); r = o3d.pipelines.registration.registration_icp(a, b, 0.04, np.eye(4), o3d.pipelines.registration.TransformationEstimationPointToPlane())
     T = np.asarray(r.transformation); ang = np.degrees(np.arccos(np.clip((np.trace(T[:3, :3]) - 1) / 2, -1, 1)))
-    return (T, r.fitness) if np.linalg.norm(T[:3, 3]) < 0.05 and ang < 5 else (np.eye(4), -r.fitness)
-
-
-def legs_from_mask(keep, lo, shape, zf, seat_z):
-    """남은 칸 → 이어진 덩어리 → 높이 1 cm 마다 가운데를 이은 중심선. 위아래로 LEG_MINZ 넘게 뻗은 것만."""
-    lab, k = ndi.label(keep, structure=np.ones((3, 3, 3))); out = []
-    for q in range(1, k + 1):
-        I = np.argwhere(lab == q); P = lo + (I + 0.5) * VOX; z0, z1 = P[:, 2].min(), P[:, 2].max()
-        if z1 - z0 < LEG_MINZ: continue
-        if np.ptp(P[:, 0]) > 0.25 or np.ptp(P[:, 1]) > 0.25: continue                       # 판처럼 넓은 것(좌석 밑판 · 상자)은 다리 아님
-        cl = []; rr = []
-        for z in np.arange(z0, z1 + 1e-6, VOX):
-            s = P[np.abs(P[:, 2] - z) < VOX / 2]
-            if len(s): cl.append([*s[:, :2].mean(0), z]); rr.append(np.sqrt(((s[:, :2] - s[:, :2].mean(0)) ** 2).sum(1).mean()) if len(s) > 1 else 0)
-        cl = np.array(cl); w = np.ones(5) / 5
-        if len(cl) >= 5: cl[2:-2, :2] = np.c_[np.convolve(cl[:, 0], w, "valid"), np.convolve(cl[:, 1], w, "valid")]
-        out.append(dict(line=cl, r=float(np.clip(np.median(rr) + VOX / 2, R_MIN, R_MAX)), n=len(I), zspan=float(z1 - z0)))
-    return out
+    ok = np.linalg.norm(T[:3, 3]) < 0.06 and ang < 6 and r.fitness > 0.3
+    return T, float(r.fitness), bool(ok)
 
 
 def legs_from_slices(keep, lo, zf, ch, blob_max=0.045, link=0.02, skip=3, top_reach=0.12, foot=0.05):
@@ -100,16 +117,31 @@ def legs_from_slices(keep, lo, zf, ch, blob_max=0.045, link=0.02, skip=3, top_re
         line = np.c_[N[:, 1:3], z][::-1]; w = np.ones(3) / 3
         if len(line) >= 3: line[1:-1, :2] = np.c_[np.convolve(line[:, 0], w, "valid"), np.convolve(line[:, 1], w, "valid")]
         out.append(dict(line=line, r=float(np.clip(np.median(N[:, 3]) + VOX / 2, R_MIN, R_MAX)), n=len(c_), zspan=float(z.max() - z.min())))
-    keep_ = []                                                                          # 같은 다리가 두세 줄로 나온 것: 긴 줄부터 두고, 같은 높이에서 2.5 cm 안으로 절반 넘게 겹치는 줄은 버림
-    for L in sorted(out, key=lambda L: -L["zspan"]):
-        dup = False
-        for K in keep_:
-            zs = np.intersect1d(np.round(L["line"][:, 2], 3), np.round(K["line"][:, 2], 3))
-            if len(zs) == 0: continue
-            a = {round(p[2], 3): p[:2] for p in L["line"]}; b = {round(p[2], 3): p[:2] for p in K["line"]}
-            if np.mean([np.linalg.norm(a[z] - b[z]) < 0.025 for z in zs]) * len(zs) > 0.5 * len(L["line"]): dup = True; break
-        if not dup: keep_.append(L)
-    return keep_
+    return out
+
+
+def merge_legs(legs, keep, cnt, lo, near=0.04, common=5, band=0.03):
+    """한 다리에서 줄이 3 ~ 4개 나란히 나온 것을 하나로: 같은 높이에서 평균 near 안으로 common 층 넘게 붙어 다니는 줄끼리 묶고(합집합),
+    묶음마다 층별로 그 줄들의 band 안에 있는 남은 칸을 점 수로 무게 매긴 가운데 → 중심선 하나."""
+    n = len(legs); par = list(range(n)); f = lambda a: a if par[a] == a else f(par[a])
+    zk = [{round(p[2], 3): p[:2] for p in L["line"]} for L in legs]
+    for a in range(n):
+        for b in range(a + 1, n):
+            zs = set(zk[a]) & set(zk[b])
+            if len(zs) >= common and np.mean([np.linalg.norm(zk[a][z] - zk[b][z]) for z in zs]) < near: par[f(a)] = f(b)
+    groups = {}
+    for a in range(n): groups.setdefault(f(a), []).append(a)
+    I = np.argwhere(keep); P = lo + (I + 0.5) * VOX; w = cnt.reshape(keep.shape)[tuple(I.T)].astype(float); out = []
+    for g in groups.values():
+        pts = {}
+        for a in g:
+            for z, xy in zk[a].items(): pts.setdefault(z, []).append(xy)
+        line = []
+        for z in sorted(pts):
+            c0 = np.mean(pts[z], 0); m = (np.abs(P[:, 2] - z) < VOX / 2) & (np.hypot(P[:, 0] - c0[0], P[:, 1] - c0[1]) < band)
+            line.append([*((P[m, :2] * w[m, None]).sum(0) / w[m].sum() if m.any() else c0), z])
+        L = dict(legs[max(g, key=lambda a: legs[a]["n"])]); L.update(line=np.array(line), n=sum(legs[a]["n"] for a in g), merged=len(g), zspan=float(np.ptp(np.array(line)[:, 2]))); out.append(L)
+    return out
 
 
 def finish_leg(L, M, ch, zf, reach_up=0.12, reach_dn=0.10, wheel_r=0.08):
@@ -117,8 +149,12 @@ def finish_leg(L, M, ch, zf, reach_up=0.12, reach_dn=0.10, wheel_r=0.08):
     위 끝은 좌석 밑(좌석 높이 - 1 cm)까지 곡선을 따라 늘림(틈 reach_up 안일 때) →
     아래 끝은 바퀴(바닥 위 3 ~ 12 cm 의 메쉬 면, 수평 wheel_r 안 가장 가까운 것)가 있으면 그 위까지, 없으면 곡선을 따라 바닥 위 ZLO 까지(틈 reach_dn 안일 때)."""
     P = L["line"]; z = P[:, 2]; zt = zf + ch["seat_z"] - 0.01; zb = zf + ZLO
-    cx, cy = np.polyfit(z, P[:, 0], 2), np.polyfit(z, P[:, 1], 2); err = np.hypot(np.polyval(cx, z) - P[:, 0], np.polyval(cy, z) - P[:, 1]).max()
-    smooth = err < 0.015; f = (lambda zz: np.c_[np.polyval(cx, zz), np.polyval(cy, zz), zz]) if smooth else None
+    inl = np.ones(len(z), bool)                                                         # 튀는 층은 빼며 맞춤: 맞추고 → 1.5 cm 넘게 벗어난 층 빼고 → 다시(3번)
+    for _ in range(3):
+        cx, cy = np.polyfit(z[inl], P[inl, 0], 2), np.polyfit(z[inl], P[inl, 1], 2); res = np.hypot(np.polyval(cx, z) - P[:, 0], np.polyval(cy, z) - P[:, 1]); inl = res < 0.015
+        if inl.sum() < 5: break
+    err = float(np.median(res[inl])) if inl.any() else 1.0; L["inlier"] = round(float(inl.mean()), 2)
+    smooth = inl.mean() >= 0.6 and err < 0.01; f = (lambda zz: np.c_[np.polyval(cx, zz), np.polyval(cy, zz), zz]) if smooth else None
     top, bot = z.max(), z.min(); z1 = zt if zt - top <= reach_up else top
     c = M["c"]; lv = c[:, 2] - zf; wm = (lv > 0.03) & (lv < 0.12); wheel = None
     if f is not None: pb = f(np.array([bot]))[0]
@@ -145,19 +181,35 @@ def tube(line, r, col, ev, ef, ec, base):
         rings.append(line[j] + np.cos(ang)[:, None] * a * r + np.sin(ang)[:, None] * b * r)
     V = np.vstack(rings); i = np.arange(8); jn = (i + 1) % 8; F = []
     for s in range(len(line) - 1): o = s * 8; F += [np.c_[o + i, o + jn, o + jn + 8], np.c_[o + i, o + jn + 8, o + i + 8]]
-    ev.append(V); ef.append(np.vstack(F) + base); ec.append(np.tile(col, (len(V), 1))); return base + len(V)
+    ev.append(V); ef.append(np.vstack(F) + base); ec.append(np.repeat(col, 8, 0) if np.ndim(col) == 2 else np.tile(col, (len(V), 1))); return base + len(V)      # 점마다 색이면 고리마다 그 색
 
 
-def leg_color(VS, line, frames, imgs):
-    """중심선 점들을 사진에 비춰, 깊이가 맞는(앞이 안 막힌) 프레임의 색 가운데값(0 ~ 1, sRGB)."""
-    cs = []
+def leg_color(VS, line, frames, imgs, M, smooth_cm=5, blend_cm=4):
+    """다리 색을 높이마다(중심선 점마다): 그 점이 보인 프레임(깊이가 맞는 것 — 앞이 안 막힘)의 사진 색 가운데값 → 사용자: "색상이 거의 단일 색상인데, 그라데이션 · 블러로 이질감을 줄여야".
+    ① 점마다 색(못 본 점은 이웃 점에서 끼워 넣음) ② 위아래로 smooth_cm 창으로 흐리게(블러) ③ 위 끝 · 아래 끝 blend_cm 는 그 자리의 메쉬 색(좌석 · 바퀴)으로 서서히 섞음.
+    → 점마다 색 (N, 3) 0 ~ 1 sRGB, 하나도 못 보면 None."""
+    N = len(line); acc = [[] for _ in range(N)]
     for i in frames:
         if i + views.VSHIFT not in imgs: continue
         u, v, z = views.project(VS, i, line); D = vtc.read_depth(VS["depth"].format(i)); s = D.shape[1] / VW
-        du, dv = (u * s).astype(int), (v * s).astype(int); ok = (z > 0.2) & (u >= 0) & (v >= 0) & (u < VW) & (v < VH) & (du < D.shape[1]) & (dv < D.shape[0])
+        du, dv = (u * s).astype(int), (v * s).astype(int); ok = (z > 0.2) & (u >= 0) & (v >= 0) & (u < VW) & (v < VH) & (du >= 0) & (dv >= 0) & (du < D.shape[1]) & (dv < D.shape[0])
         ok[ok] &= np.abs(D[dv[ok], du[ok]] - z[ok]) < 0.04
-        if ok.any(): cs.append(imgs[i + views.VSHIFT][v[ok].astype(int), u[ok].astype(int)])
-    return np.median(np.vstack(cs), 0) / 255.0 if cs else None
+        im = imgs[i + views.VSHIFT]
+        for j in np.flatnonzero(ok): acc[j].append(im[int(v[j]), int(u[j])])
+    have = np.array([len(a) > 0 for a in acc])
+    if not have.any(): return None
+    col = np.zeros((N, 3)); col[have] = [np.median(a, 0) / 255.0 for a in acc if len(a)]
+    idx = np.arange(N)
+    for c in range(3): col[~have, c] = np.interp(idx[~have], idx[have], col[have, c])
+    k = max(int(round(smooth_cm / 100 / VOX)), 1); ker = np.ones(k) / k
+    col = np.stack([np.convolve(np.pad(col[:, c], (k // 2, k - 1 - k // 2), mode="edge"), ker, "valid") for c in range(3)], 1)
+    T = cKDTree(M["c"]); nb = int(round(blend_cm / 100 / VOX))
+    for end, rng_ in ((0, range(min(nb, N))), (N - 1, range(N - 1, max(N - 1 - nb, -1), -1))):
+        d, j = T.query(line[end], k=20, distance_upper_bound=0.05); j = j[np.isfinite(d)]
+        if not len(j): continue
+        mc = np.median(M["cf"][j], 0)
+        for t, q in enumerate(rng_): w = 1 - (t + 0.5) / max(nb, 1); col[q] = col[q] * (1 - w) + mc * w
+    return col
 
 
 if __name__ == "__main__":
@@ -169,21 +221,31 @@ if __name__ == "__main__":
     ev, ef, ec, base, made = [], [], [], 0, []
     for ch in [c for c in chairs if c["id"] in want]:
         t1 = time.time(); lo = np.array(ch["box_min"]) - PAD; hi = np.array(ch["box_max"]) + PAD; lo[2] = zf - 0.05; hi[2] = zf + ch["seat_z"] + 0.15
-        sel = (M["c"] >= lo).all(1) & (M["c"] <= hi).all(1); ref, refn = M["c"][sel], M["n"][sel]
+        sel = (M["c"] >= lo).all(1) & (M["c"] <= hi).all(1) & (M["c"][:, 2] > zf + BODY_Z); ref, refn = M["c"][sel], M["n"][sel]
         passes = chair_frames(VS, ch); lob = np.array(ch["box_min"]); hib = np.array(ch["box_max"]); lob[2] = zf + ZLO; hib[2] = zf + ch["seat_z"] - ZTOP
-        shape = np.ceil((hib - lob) / VOX).astype(int); cnt = np.zeros(shape.prod(), np.int32); npass = np.zeros(shape.prod(), np.int16); info = []
+        shape = np.ceil((hib - lob) / VOX).astype(int); cnt = np.zeros(shape.prod(), np.int32); npass = np.zeros(shape.prod(), np.int16); info = []; pass_pts = []
         for p in passes:
-            P = np.vstack([frame_points(VS, i, lo, hi) for i in p]); T, fit = align(P, ref, refn); P = P @ T[:3, :3].T + T[:3, 3]
+            pass_pts.append(np.vstack([frame_points(VS, i, lo, hi) for i in p]))
+        rf = opt("ref", "none"); mref = M["c"][(M["c"] >= lo).all(1) & (M["c"] <= hi).all(1)]          # 기본은 맞춤 안 함: 메쉬에 1 cm 씩 밀어 봐도 겹침이 거의 안 늘었다(0.19 → 0.20 등) = 회차가 이미 1 cm 안으로 맞음
+        if rf == "none": shifts, fits = [np.zeros(3)] * len(pass_pts), [1.0] * len(pass_pts)
+        else: shifts, fits = grid_align(pass_pts, lo, hi, zf, ref=mref if rf == "mesh" else int(rf), min_overlap=0.5 if rf == "mesh" else 0.3)
+        for p, P, sh, ft in zip(passes, pass_pts, shifts, fits):
+            used = sh is not None
+            info.append(dict(frames=len(p), points=len(P), t=round(float(VS["t"][p[0]] - VS["t"][0]), 1), shift_cm=(np.round(100 * sh, 1).tolist() if used else None), overlap=round(ft, 2), used=used))
+            if not used: continue                                                       # 못 맞춘 회차는 안 씀(어긋난 점이 다리를 두 겹 · 구불구불하게 만듦)
+            P = P + sh
             I = np.floor((P - lob) / VOX).astype(int); ok = (I >= 0).all(1) & (I < shape).all(1); f = np.ravel_multi_index(I[ok].T, shape); c_ = np.bincount(f, minlength=len(cnt))
-            cnt += c_; npass += c_ >= 2; info.append(dict(frames=len(p), t=round(float(VS["t"][p[0]] - VS["t"][0]), 1), shift_cm=round(100 * float(np.linalg.norm(T[:3, 3])), 2), fit=round(fit, 2)))
+            cnt += c_; npass += c_ >= 2
         keep = ((cnt >= MINPTS) & (npass >= MINPASS)) | (cnt >= SOLO); keep = keep.reshape(shape)
-        legs = [finish_leg(L, M, ch, zf) for L in legs_from_slices(keep, lob, zf, ch)]; allf = sorted(i for p in passes for i in p)
+        raw = legs_from_slices(keep, lob, zf, ch); legs = [finish_leg(L, M, ch, zf) for L in merge_legs(raw, keep, cnt, lob)]
+        legs = [finish_leg(L, M, ch, zf) for L in merge_legs(legs, keep, cnt, lob, near=0.05, common=3)]      # 매끈하게 맞춘 곡선끼리 한 번 더(곡선이 고르니 붙어 다니는지가 또렷함)
+        allf = sorted(i for p in passes for i in p)
         pick = allf[:: max(len(allf) // 30, 1)]; imgs = vtc.read_frames_exact(VS["video"], [i + views.VSHIFT for i in pick])
         for L in legs:
-            col = leg_color(VS, L["line"], pick, imgs); L["col"] = col if col is not None else np.array([0.6, 0.6, 0.6])
+            col = leg_color(VS, L["line"], pick, imgs, M); L["col"] = col if col is not None else np.tile([0.6, 0.6, 0.6], (len(L["line"]), 1))
             base = tube(L["line"], L["r"], L["col"], ev, ef, ec, base)
-            made.append(dict(chair=ch["id"], center=np.round(L["line"].mean(0), 3).tolist(), normal=[1.0, 0.0, 0.0], zspan_cm=round(100 * L["zspan"], 1), radius_cm=round(100 * L["r"], 2), vox=L["n"], smooth=L["smooth"], fit_err_cm=L["fit_err_cm"], to_wheel=L["to_wheel"], color=np.round(L["col"], 3).tolist()))
-        print(f"  의자 #{ch['id']}: 회차 {len(passes)}(프레임 {len(allf)}) · 맞춤 이동 가운데값 {np.median([x['shift_cm'] for x in info]) if info else 0:.1f} cm · 남은 칸 {keep.sum()} → 다리 {len(legs)}개 {[round(100 * L['zspan']) for L in legs]} cm (매끈 {sum(L['smooth'] for L in legs)} · 바퀴까지 {sum(L['to_wheel'] for L in legs)}) · {time.time() - t1:.0f}초")
+            made.append(dict(chair=ch["id"], center=np.round(L["line"].mean(0), 3).tolist(), normal=[1.0, 0.0, 0.0], zspan_cm=round(100 * L["zspan"], 1), radius_cm=round(100 * L["r"], 2), vox=L["n"], smooth=L["smooth"], fit_err_cm=L["fit_err_cm"], to_wheel=L["to_wheel"], merged=L.get("merged", 1), inlier=L.get("inlier"), color_mean=np.round(L["col"].mean(0), 3).tolist()))
+        print(f"  의자 #{ch['id']}: 회차 {len(passes)}(프레임 {len(allf)}) · 맞춘 회차 {sum(x['used'] for x in info)} (이동 cm {[x['shift_cm'] for x in info if x['used']]}) · 남은 칸 {keep.sum()} → 줄 {len(raw)} → 다리 {len(legs)}개 {[round(100 * L['zspan']) for L in legs]} cm (매끈 {sum(L['smooth'] for L in legs)} · 바퀴까지 {sum(L['to_wheel'] for L in legs)}) · {time.time() - t1:.0f}초")
         if dump:
             d = os.path.join(dump, f"chair{ch['id']}"); os.makedirs(d, exist_ok=True)
             np.savez(os.path.join(d, "depth_legs.npz"), keep_pts=lob + (np.argwhere(keep) + 0.5) * VOX, frames=np.array(pick), lines=np.vstack([np.c_[L["line"], np.full(len(L["line"]), j)] for j, L in enumerate(legs)]) if legs else np.zeros((0, 4)))
