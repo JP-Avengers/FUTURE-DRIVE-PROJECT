@@ -1,7 +1,7 @@
 """엔진 결과(작업 폴더) 하나에 화질 단계를 처음부터 끝까지 차례로 돌림.
 python run_all.py <작업> <출력 폴더> [--base=<이미 있는 vt 출력>] [--shift=-2]
 차례: 사람 구간 찾기(people_frames) → 배경막 · 평면 판 · 모서리 · 기둥 면(vt_corners) → 평평한 조각 세기(census ×2) → 판(vt_panels)
-      → 곧은 기둥(vt_posts) → 상자(vt_boxes) → 책장(vt_shelves) → 책상 윗판(vt_desks) → 의자(vt_chairs) → 파편 지우기(vt_debris) → 작은 구멍 메우기(vt_holes)
+      → 곧은 기둥(vt_posts) → 상자(vt_boxes) → 책장(vt_shelves) → 책상 윗판(vt_desks) → 의자(vt_chairs)
  --base 를 주면 판까지(앞의 넷)는 건너뛰고 그 출력에서 시작 (판 후보 찾기가 흔들려서, 확인해 둔 판을 그대로 쓰고 싶을 때).
  --shift 는 사진을 몇 프레임 당겨 쓸지 (one_frame/RESULT.md, 기본은 당기지 않음).
 결과: <출력 폴더>/final (마지막 단계의 출력) · summary.json (단계마다 걸린 시간 · 바꾼 개수) · <단계>.log. 엔진 파일은 건드리지 않음."""
@@ -44,11 +44,10 @@ run("4_posts", [B("vt_posts.py"), job, base, D("4_posts")])
 run("5_boxes", [B("vt_boxes.py"), job, D("4_posts"), D("5_boxes")] + P)
 run("6_shelves", [B("vt_shelves.py"), job, D("5_boxes"), D("6_shelves")] + P)
 run("7_desks", [B("vt_desks.py"), job, D("6_shelves"), D("7_desks")] + P)
-run("8_chairs", [B("vt_chairs.py"), job, D("7_desks"), D("8_chairs")] + P)
-run("9_debris", [B("vt_debris.py"), job, D("8_chairs"), D("9_debris")])          # 손바닥 크기(0.03 m²) 아래의 떨어진 조각 지우기
-run("10_holes", [B("vt_holes.py"), job, D("9_debris"), D("final")])             # 작은 구멍 메우기
+run("8_chairs", [B("vt_chairs.py"), job, D("7_desks"), D("final")] + P)
+# 파편 지우기(vt_debris) · 작은 구멍 메우기(vt_holes) · 평면에 붙이기(vt_snap)는 넣지 않는다: 사용자가 연구실을 3D 로 보고 셋 다 "아까 것(이 단계들 없는 것)이 낫다"고 함 (README)
 r = json.load(open(os.path.join(D("final"), "result.json"), encoding="utf-8"))
 summ["result"] = dict(sheets=len(r["sheets"]), posts=len(r.get("posts", [])), boxes=len(r.get("boxes", [])), shelves=[(s_["uprights"], s_["shelves"]) for s_ in r.get("shelves", [])],
-                      desks=len(r.get("desks", [])), chairs=len(r.get("chairs", [])), debris=r.get("debris", {}).get("components"), holes=r.get("holes", {}).get("filled"), total_s=round(sum(s_["seconds"] for s_ in summ["steps"]), 1))
+                      desks=len(r.get("desks", [])), chairs=len(r.get("chairs", [])), total_s=round(sum(s_["seconds"] for s_ in summ["steps"]), 1))
 json.dump(summ, open(D("summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(json.dumps(summ["result"], ensure_ascii=False))
