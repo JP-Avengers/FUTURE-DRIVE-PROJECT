@@ -12,6 +12,7 @@ job, src, out = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; DRY = "
 cam = vtc.cameras(job); T = cam["T"]; tt = np.asarray(cam["t"]); N = len(tt); w, h, fx, fy, cx, cy = cam["K"]; w, h = int(w), int(h)
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; ZF = float(np.median(G["FloorFill"][0][:, 2])) if "FloorFill" in G else 0.0
 WMAX, BACK, CELL, ZB, HMIN, RAD, TILT, RMS, THIN, NB, FMIN, PMIN, EXT, BESIDE = 0.07, 0.10, 0.02, 0.04, 0.40, 0.08, 3.0, 0.015, 0.60, 12, 10, 100, 0.40, 0.10
+HMIN, TILT = float(os.environ.get("S2S_POST_HMIN", HMIN)), float(os.environ.get("S2S_POST_TILT", TILT))      # 시험용: 짧은 기둥(의자) · 기운 다리도 받아 보기
 
 def thin_runs(D):
     """가로줄마다 깊이가 이어지는 띠 가운데 폭이 WMAX 아래이고 양옆 4화소 안의 깊이가 모두 BACK 넘게 뒤인 것 → (줄, 첫 칸, 끝 칸, 깊이, 폭 m)"""
@@ -74,7 +75,7 @@ for c in cands:
         m = np.isin(KK[idx], ks[a:b]); I = idx[m]; r = fit(XX[I, 2], XX[I, :2])
         if r is None: continue
         sl, ic, inl, rms = r; I = I[inl]; z0, z1 = np.percentile(XX[I, 2], [1, 99])
-        if rms > RMS or z1 - z0 < 0.30: continue
+        if rms > RMS or z1 - z0 < min(0.30, HMIN): continue
         ps.append(dict(n=int(inl.sum()), frames=int(b - a), t=float(tt[ks[a]]), sl=sl, ic=ic, rms=rms, z0=float(z0), z1=float(z1), tilt=float(np.degrees(np.arctan(np.hypot(*sl)))), I=I))
     info = dict(xy=np.round(c, 3).tolist(), passes=len(ps))
     if not ps: info["why"] = "곧은 선으로 맞는 구간이 없음"; skipped.append(info); continue
