@@ -11,6 +11,7 @@ G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; drop = np.load(os.
 if os.path.exists(os.path.join(out, "visual_points.npy")): V = np.load(os.path.join(out, "visual_points.npy"))        # 평면에 붙인 정점 (boards/vt_snap.py)
 R = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)                      # (x, y, z) → (x, z, −y): Z 위 → Y 위
 def colored(v, f, c, name):
+    if len(f) == 0: return
     used = np.unique(f); remap = np.full(len(v), -1); remap[used] = np.arange(len(used)); lin = vtc.srgb2lin(np.clip(c[used], 0, 1))      # glTF 의 정점 색은 선형
     m = trimesh.Trimesh(v[used] @ R.T, remap[f], vertex_colors=np.c_[(lin * 255).astype(np.uint8), np.full(len(used), 255, np.uint8)], process=False); sc.add_geometry(m, geom_name=name)
 colored(V, F[~drop], C, "Visual")
