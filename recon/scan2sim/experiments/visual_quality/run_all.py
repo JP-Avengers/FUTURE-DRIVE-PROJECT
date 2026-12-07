@@ -1,6 +1,6 @@
 """엔진 결과(작업 폴더) 하나에 화질 단계를 처음부터 끝까지 차례로 돌림.
 python run_all.py <작업> <출력 폴더> [--base=<이미 있는 vt 출력>] [--shift=-2]
-차례: 사람 구간 찾기(people_frames) → 배경막 · 평면 판 · 모서리 · 기둥 면(vt_corners) → 평평한 조각 세기(census ×2) → 판(vt_panels)
+차례: 사람 구간 찾기(people_frames) → 바닥 사진 맞추기(pose_photo — 실패하면 건너뜀, --no-floor-align 으로 끔) → 배경막 · 평면 판 · 모서리 · 기둥 면(vt_corners) → 평평한 조각 세기(census ×2) → 판(vt_panels)
       → 곧은 기둥(vt_posts) → 상자(vt_boxes) → 책장(vt_shelves) → 책상 윗판(vt_desks) → 의자(vt_chairs)
  --base 를 주면 판까지(앞의 넷)는 건너뛰고 그 출력에서 시작 (판 후보 찾기가 흔들려서, 확인해 둔 판을 그대로 쓰고 싶을 때).
  --shift 는 사진을 몇 프레임 당겨 쓸지 (one_frame/RESULT.md, 기본은 당기지 않음).
@@ -33,6 +33,16 @@ run("0_people", [B("people_frames.py"), job, D("people.json")])
 people = json.load(open(D("people.json"), encoding="utf-8"))["arg"]
 summ["people"] = people
 P = [] if people == "0-0" else [f"--people={people}"]
+# 바닥 사진 맞추기: 바닥에 사진을 펼 때만 쓸 카메라 자세를 바닥 사진끼리의 어긋남으로 풂 (pose_photo/, README). 깊이 · 메쉬 · 다른 판은 원래 자세 그대로.
+# 바닥 사진 쌍이 모자라는 촬영에서는 실패할 수 있다 → 실패하면 맞추지 않고 그대로 간다.
+if "--no-floor-align" not in sys.argv:
+    t0 = time.time(); fw = D("floor_work"); os.makedirs(fw, exist_ok=True); e2 = dict(env, S2S_LAB_JOB=job, POSE_PHOTO_WORK=fw); PP = lambda n: os.path.join(here, "pose_photo", n); okf = True
+    for args in ([PP("prep.py")], [PP("measure.py"), os.path.join(fw, "m_base.pkl")], [PP("solve.py"), os.path.join(fw, "m_base.pkl"), os.path.join(fw, "floor_poses.npy"), "--sig_step_cm", "0.3"]):
+        r = subprocess.run([sys.executable] + args, env=e2, cwd=os.path.join(here, "pose_photo"), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        with open(D("0b_floor_align.log"), "a", encoding="utf-8") as f: f.write(r.stdout); f.write(r.stderr)
+        if r.returncode != 0: okf = False; break
+    okf = okf and os.path.exists(os.path.join(fw, "floor_poses.npy")); summ["steps"].append(dict(step="0b_floor_align", seconds=round(time.time() - t0, 1), ok=okf)); print(f"0b_floor_align: {'끝' if okf else '건너뜀(실패)'} {time.time() - t0:.0f}초", flush=True)
+    if okf: env["S2S_FLOOR_POSES"] = os.path.join(fw, "floor_poses.npy")
 base = opt("base", "")
 if not base:
     run("1_corners", [B("vt_corners.py"), job, D("1_corners"), "--occl", "--box"])
