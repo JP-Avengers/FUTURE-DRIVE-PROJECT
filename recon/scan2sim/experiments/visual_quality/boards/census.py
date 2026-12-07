@@ -4,6 +4,7 @@ import sys, os, json, math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np, cv2, open3d as o3d, vtc, vt
 from scipy import ndimage as ndi
+o3d.utility.random.seed(0)                                   # 같은 입력이면 같은 후보
 job, out = sys.argv[1], sys.argv[2]; pic = sys.argv[3] if len(sys.argv) > 3 else None
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; drop = np.load(os.path.join(out, "visual_drop.npy"))
 c, n, ar = vt.face_data(V, F); planes, th = vt.find_planes(c, n, ar, lambda s: None)
