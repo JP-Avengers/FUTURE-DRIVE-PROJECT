@@ -8,6 +8,7 @@ import numpy as np, trimesh, vtc
 from PIL import Image
 job, out, dst = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; TEX = int(next((a[6:] for a in sys.argv if a.startswith("--tex=")), 4096))
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; drop = np.load(os.path.join(out, "visual_drop.npy")); sc = trimesh.Scene()
+if os.path.exists(os.path.join(out, "visual_points.npy")): V = np.load(os.path.join(out, "visual_points.npy"))        # 평면에 붙인 정점 (boards/vt_snap.py)
 R = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)                      # (x, y, z) → (x, z, −y): Z 위 → Y 위
 def colored(v, f, c, name):
     used = np.unique(f); remap = np.full(len(v), -1); remap[used] = np.arange(len(used)); lin = vtc.srgb2lin(np.clip(c[used], 0, 1))      # glTF 의 정점 색은 선형
