@@ -16,6 +16,24 @@ def qtree(q):
     return TREE[id(q)]
 
 o_classify, o_fill, o_sel = vt.classify, vt.fill_candidates, vt.select_views
+# 가려진 사진 걸러내기 (--occl): 카메라에서 칸까지 가는 길이 메쉬에 10 cm 넘게 앞에서 막히면 그 사진은 그 칸(과 둘레 2칸)에 쓰지 않음.
+# 깊이 그림(256×192)만으로는 책장 같은 것에 가려진 것을 놓쳐, 가린 물체 너머의 밝은 벽 색이 칠해지는 일이 있었음 (책장 옆 흰 띠).
+from scipy import ndimage as ndi
+OCCL, RAD, OCC = "--occl" in sys.argv, 2, dict(cells=0, views=0)
+SC = vtc.Scene(vtc.base_parts(G, ("Visual",))) if OCCL else None
+o_vp = vt.view_pass
+def view_pass(p, ch, cam, vids, depth_cache, **kw):
+    out, thr, seen, agree = o_vp(p, ch, cam, vids, depth_cache, **kw)
+    if not OCCL: return out, thr, seen, agree
+    X = vt.cell_points(p, ch).reshape(-1, 3).astype(np.float32); ny, nx = ch["sup"].shape; res = []
+    for k, idx, q, st in out:
+        c0 = cam["T"][k][:3, 3].astype(np.float32); d = X[idx] - c0; dist = np.linalg.norm(d, axis=1); t, _, _ = SC.cast(c0, (d / dist[:, None]).astype(np.float32)); occ = t < dist - 0.10
+        if occ.any():
+            m = np.zeros(ny * nx, bool); m[idx[occ]] = True; m = ndi.binary_dilation(m.reshape(ny, nx), iterations=RAD).ravel(); keep = ~m[idx]
+            OCC["cells"] += int((~keep).sum()); OCC["views"] += 1; idx, q, st = idx[keep], q[keep], st[keep]
+        if len(idx) >= 30: res.append((k, idx, q, st))
+    return res, thr, seen, agree
+vt.view_pass = view_pass
 def classify(p, ch, scene, planes=()):
     o_classify(p, ch, scene, planes); ch["_planes"] = list(planes)
 def fill_candidates(p, ch):
@@ -82,5 +100,5 @@ extra = both & ~drop; drop |= both; np.save(os.path.join(out, "visual_drop.npy")
 ok = [s for s in STAT if s["ok"]]; no = [s for s in STAT if not s["ok"]]
 summ = dict(dry=DRY, blocks=len(STAT), blocks_ok=len(ok), length_ok_m=round(len(ok) * BLOCK * CELL, 1), length_blocked_m=round(len(no) * BLOCK * CELL, 1), cells_ok=int(sum(s["cells"] for s in ok)),
             blocked_by_depth=sum(s["prot"] > 0.15 for s in no), blocked_by_parallax=sum(s["parallax"] > 0.4 for s in no), blocked_by_color_and_parallax=sum(s["color"] > 0.12 and 0.2 < s["parallax"] <= 0.4 for s in no),
-            color_median=round(float(np.median([s["color"] for s in STAT])), 3) if STAT else None, fillet_faces_removed=int(extra.sum()), seconds=round(time.time() - t0, 1), sheet_area_m2=res.get("sheet_area_m2"))
+            color_median=round(float(np.median([s["color"] for s in STAT])), 3) if STAT else None, fillet_faces_removed=int(extra.sum()), occl=OCCL, occluded_view_cells=OCC["cells"], photo_frac=round(float(np.average([x["photo_frac"] for x in res["sheets"]], weights=[x["area"] for x in res["sheets"]])), 4), photo_frac_min=round(min(x["photo_frac"] for x in res["sheets"] if x["views"]), 3), seconds=round(time.time() - t0, 1), sheet_area_m2=res.get("sheet_area_m2"))
 json.dump(dict(summary=summ, blocks=STAT), open(os.path.join(out, "corners.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1); print(json.dumps(summ, ensure_ascii=False))
