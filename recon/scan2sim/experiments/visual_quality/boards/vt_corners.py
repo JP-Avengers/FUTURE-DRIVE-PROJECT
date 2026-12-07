@@ -82,14 +82,20 @@ def bake(p, ch, cam, photos, small_cache):
     if NL is not None and NL.any():                             # 바깥 모서리 옆 칸의 기준 색: 원래 메쉬 색은 옆면 색이 섞여 있음 → 면 안쪽 색을 이어 붙임
         ref = ch["ref"].copy(); bl, den = vt.nblur(ref, ch["sup"] & ~NL, 3.0); m = NL & (den > 0.02); ref[m] = bl[m]; ch["ref"] = ref
     r = o_bake(p, ch, cam, photos, small_cache); B = ch.get("box")
-    if B is not None and B.any() and not ch["rolled_back"]:    # 사진이 없는 띠(모서리 옆 · 판 끝)의 색: 원래 메쉬 색이 아니라 바로 옆의 구운 사진 색을 이어 받음 (메쉬 색은 밝기가 달라 모서리 옆에 띠가 보였음). 가로로 길게 번지게 해서 위아래 변화는 남김
+    if B is not None and B.any() and not ch["rolled_back"]:
+        # 사진이 없는 칸(모서리 옆 · 가려진 곳 · 판 끝)은 원래 메쉬 색으로 채워지는데, 사진으로 구운 칸과 밝기가 달라 경계에 띠가 보였음.
+        # → 메쉬 색의 자리마다 다른 변화(모서리로 갈수록 어두워지는 음영)는 그대로 두고, 밝기만 바로 옆의 구운 색에 맞춤 (옆 칸의 '구운 색 ÷ 메쉬 색' 비율을 이어 받아 곱함)
         Rd = ndi.binary_dilation(B, iterations=3); src = ndi.binary_erosion(ch["label"] >= 0, iterations=2) & Rd; tgt = Rd & ~src
         if src.any() and tgt.any():
-            up = lambda m: cv2.resize(m[::-1].astype(np.float32), (m.shape[1] * vt.TPC, m.shape[0] * vt.TPC), interpolation=cv2.INTER_NEAREST)
-            tex = ch["tex"].astype(np.float32); ms, mt = up(src), up(tgt); fill = tex.copy(); done = ms > 0.5
-            for sx, sy in ((8, 3), (24, 8), (72, 24)):
-                num = cv2.GaussianBlur(tex * ms[..., None], (0, 0), sx, sigmaY=sy); den = cv2.GaussianBlur(ms, (0, 0), sx, sigmaY=sy); new = ~done & (den > 0.02); fill[new] = (num / np.maximum(den, 1e-4)[..., None])[new]; done |= new
-            w = cv2.GaussianBlur(mt * done, (0, 0), 2.0)[..., None]; ch["tex"] = np.clip(tex * (1 - w) + fill * w + 0.5, 0, 255).astype(np.uint8)
+            Hh, Ww = ch["tex"].shape[:2]; up = lambda m: cv2.resize(m[::-1].astype(np.float32), (Ww, Hh), interpolation=cv2.INTER_NEAREST)
+            sheet = ch["sup"] | (ch["fmode"] > 0); ref = ch["ref"].copy(); filled = sheet.copy()
+            for sg in (1.5, 4.0, 12.0):                         # 판 밖의 칸은 판 안의 메쉬 색을 이어 붙임 (굽는 쪽과 같은 방식)
+                e_, den_ = vt.nblur(ch["ref"], sheet, sg); m_ = ~filled & (den_ > 0.02); ref[m_] = e_[m_]; filled |= m_
+            ref = np.clip(cv2.resize(ref[::-1], (Ww, Hh), interpolation=cv2.INTER_LINEAR), 0, None); tex = vtc.srgb2lin(ch["tex"].astype(np.float32) / 255)
+            ms, mt = up(src), up(tgt); rat = np.clip((tex + 2e-3) / (ref + 2e-3), 0.4, 2.5); R_ = np.ones_like(rat); done = np.zeros(ms.shape, bool)
+            for sg in (8, 24, 72):
+                num = cv2.GaussianBlur(rat * ms[..., None], (0, 0), sg); den = cv2.GaussianBlur(ms, (0, 0), sg); m_ = ~done & (den > 0.02); R_[m_] = (num / np.maximum(den, 1e-4)[..., None])[m_]; done |= m_
+            w = cv2.GaussianBlur(mt * done, (0, 0), 2.0)[..., None]; ch["tex"] = (np.clip(vtc.lin2srgb(tex * (1 - w) + ref * R_ * w), 0, 1) * 255 + .5).astype(np.uint8)
     return r
 def sheet_mesh(p, ch):
     sm = o_mesh(p, ch)
