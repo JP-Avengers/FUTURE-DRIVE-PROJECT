@@ -3,7 +3,17 @@
 다른 사람 · 다른 Claude 세션이 이 문서만 읽고 이어갈 수 있게 적는다. 배경과 처음 결과는 같은 폴더의 `README.md`, 갈래별 결과는 각 폴더의 `RESULT.md` 에 있다.
 엔진 · 서버 · 시험은 바뀌지 않았다. 모두 저장소 밖 작업 폴더에서 돌린 실험이고, 촬영본 · 그림 · 메쉬는 저장소에 없다.
 
-## 0. 지금 멈춘 곳 (2026-12-07 오후, 재부팅 직전에 적음) — 여기부터 읽을 것
+## 00. 가장 최근 (2026-12-07 밤 끝, 껐다 켜기 전에 적음) — 여기부터 읽을 것
+
+**연구실 지금 기준 결과 = `vt_out_m_bh2`.** 작업 폴더(scratchpad)는 임시라 복사본을 `Documents/scan2sim_captures/work_copy_1207_night/` 에 둠(하위 경로 같음: `final/job` · `final/vt_out_*` · `vt2/runall/lab6/`). 복사가 끝까지 됐는지 먼저 확인할 것(2.7 GB 까지 확인 — `vt2/runall/lab6` 는 빠졌을 수 있음).
+- 만드는 순서: `final/vt_out_desks`("아까 것" — 의자 · 책상 모서리가 더 좋음) → `merge_parts.py --swap=12 --add=22` 로 실행기 재생성본(`vt2/runall/lab6/final`)의 **바닥 · 문 판만** 가져옴 = `vt_out_merged` → `boards/vt_floaters.py --gap=0.05`(좌석 높이 0.6 m 아래는 안 지우게 `--zmin` 을 넣으려다 사용자가 끊음 — 코드에 아직 안 들어갔을 수 있음, 확인할 것) → `boards/vt_legs.py` → `boards/vt_deskpanels.py` → `boards/vt_deskfix.py --before=final/vt_out_shelves` → `boards/vt_partitions.py` → `boards/vt_bigholes.py` = `vt_out_m_bh2`. 걸레받이(`boards/vt_baseboard.py`)를 얹은 것 = `vt_out_m_all`(사용자 판정 전).
+- **사용자 원칙**: ① 고친 것은 **실제 사진 | 전 | 후**로 견준 뒤 보여 줌(`boards/cmp_ko.py`, 자리 고르기 `boards/best_kf.py`) ② **토막은 지우지 말고 이어서** 만듦 ③ 돌려 볼 때 보이는 곳은 `boards/orbit_views.py` 로도 봄.
+- **다음 1순위 = 의자 다리.** `vt_legs.py` 로 회의 의자 다리 4개 중 2 ~ 3개만 바퀴까지 닿음 — 사용자: "여전히 이어졌다고 생각하나". 깊이 그림에 다리가 거의 안 찍힘. 같은 의자의 찍힌 다리 · 대칭으로 빈 다리를 채우는 쪽을 검토(표준 모형 금지).
+- **Isaac Sim**: `export_usd.py` + `add_lights.py`(기본 flat = 돔 조명 + 그림자 끔; 천장 조명은 "윤곽만 밝고 가운데 어둡다"로 버림). 보낸 것 `Documents/scan2sim_captures/isaac_lab_final.zip`(= `isaac_lab_v3`, `vt_out_m_bh2`). 밝기는 Isaac Sim 에서 확인 못 함 — 사용자 답 대기.
+- **e2e 가 좁아서 한 바퀴 못 돎**: `free_width.py` — 연구실 고리 폭 0.70 m 까지 · 강의실 0.50 m · 복도 고리 없음. 경로 변경 · 시뮬 안 가구 옮기기 · 로봇 여유 줄이기 중 e2e 담당과 정할 일(답 대기).
+- 3D 보기: `view3d` 폴더에서 `python -m http.server 8765 --bind 127.0.0.1` → `view3d.html?f=1:lab_v6.glb,2:lab_v6_base.glb,3:after.glb`.
+
+## 0. 지금 멈춘 곳 (2026-12-07 오후, 재부팅 직전에 적음)
 
 사용자가 이번에 시킨 것: "기둥이랑 미뤄 둔 넷 먼저". 기둥은 모양까지 끝났고, 미뤄 둔 넷은 시작만 하고 멈춰 있다.
 
