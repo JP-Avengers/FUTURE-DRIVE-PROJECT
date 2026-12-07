@@ -85,9 +85,7 @@ if opt("pic", ""):
     cv2.imwrite(opt("pic", ""), im[::-1][:, :, ::-1])
 print(f"윗판 후보 {len(desks)} · {time.time() - t0:.0f}초", flush=True)
 if DRY: sys.exit()
-if not desks:                                                     # 하나도 없어도 출력은 만든다 (다음 단계가 이 폴더에서 이어 감 — run_all.py)
-    if os.path.isdir(out): shutil.rmtree(out)
-    shutil.copytree(src, out); res["desks"] = []; res["desks_s"] = round(time.time() - t0, 1); json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float); sys.exit()
+# (윗판 후보가 하나도 없어도 끝내지 않는다: 아래 4) 가 전에 만든 누운 판에 옆면을 달아야 하고, 다음 단계가 이 출력에서 이어 간다)
 
 # 3) 판마다: 이미 판이 있으면 건너뜀 → 윗면 굽기 → 판 · 지우기 · 지킴
 if os.path.isdir(out): shutil.rmtree(out)

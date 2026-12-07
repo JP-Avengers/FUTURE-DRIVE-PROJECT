@@ -22,4 +22,6 @@ for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
     if max(im.size) > TEX: k = TEX / max(im.size); im = im.resize((max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))), Image.LANCZOS)
     mat = trimesh.visual.material.PBRMaterial(baseColorTexture=im, doubleSided=True, metallicFactor=0.0, roughnessFactor=1.0)
     m = trimesh.Trimesh(s["v"].astype(np.float64) @ R.T, s["f"], visual=trimesh.visual.TextureVisuals(uv=s["uv"].astype(np.float64), material=mat), process=False); sc.add_geometry(m, geom_name=os.path.basename(p)[:-4])
-sc.export(dst); print(json.dumps(dict(glb=dst, mb=round(os.path.getsize(dst) / 1e6, 1), parts=len(sc.geometry), visual_faces=int((~drop).sum())), ensure_ascii=False))
+cam = vtc.cameras(job); k = len(cam["T"]) // 4; eye = cam["T"][k][:3, 3] @ R.T; look = (cam["T"][k][:3, 3] + 1.5 * cam["T"][k][:3, 2]) @ R.T        # 촬영의 1/4 지점에서 서 있던 자리 · 보던 쪽 → 보기 화면의 시작 시점
+start = ",".join(f"{x:.2f}" for x in np.r_[eye, look])
+sc.export(dst); print(json.dumps(dict(start=start, glb=dst, mb=round(os.path.getsize(dst) / 1e6, 1), parts=len(sc.geometry), visual_faces=int((~drop).sum())), ensure_ascii=False))

@@ -21,7 +21,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// 주소: view3d.html?f=이름1:파일1.glb,이름2:파일2.glb  (이름을 빼면 파일 이름)
+// 주소: view3d.html?f=이름1:파일1.glb,이름2:파일2.glb  (이름을 빼면 파일 이름)  &start=눈 x,y,z,보는 곳 x,y,z (없으면 가운데에서 시작)
 const items = (new URLSearchParams(location.search).get("f") || "결과:result.glb").split(",").map(s => { const i = s.indexOf(":"); return i < 0 ? { name: s, file: s } : { name: s.slice(0, i), file: s.slice(i + 1) }; });
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
@@ -43,6 +43,8 @@ function load(i) {
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshBasicMaterial({ map: m.map || null, vertexColors: !!o.geometry.attributes.color, side: THREE.DoubleSide }); } });
     groups[it.name] = g.scene; scene.add(g.scene);
     const b = document.createElement("button"); b.textContent = it.name; b.onclick = () => show(it.name); buttons.appendChild(b);
+    const st = (new URLSearchParams(location.search).get("start") || "").split(",").map(Number);      // start=눈 x,y,z,보는 곳 x,y,z (export_glb.py 가 촬영 자리에서 뽑아 알려 줌)
+    if (first && st.length === 6 && st.every(isFinite)) { first = false; camera.position.set(st[0], st[1], st[2]); controls.target.set(st[3], st[4], st[5]); controls.update(); }
     if (first) {
       first = false; const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
       camera.position.set(c.x, box.min.y + 1.5, c.z); controls.target.set(c.x + 1.5, box.min.y + 1.1, c.z + 0.6); controls.update();   // 방 가운데, 눈높이에서 앞을 보며 시작
