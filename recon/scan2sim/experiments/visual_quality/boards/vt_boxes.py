@@ -3,14 +3,15 @@ python vt_boxes.py <작업> <vt 출력(바탕)> <새 출력> [--dry]
 찾는 법: 위를 보는 평평한 면(윗면)이 네모이고, 그 변 아래로 바닥까지 서 있는 옆면이 두 개 넘게 보이면 상자.
  (의자 앉는 면 · 책상처럼 아래가 빈 것은 옆면이 없어 빠짐. 한 구간만 합쳐도 면이 더 평평해지지 않아 — one_segment/RESULT.md — 지금 메쉬에서 그대로 찾음)
 입히는 법: 면마다 그 면을 정면 · 가까이 · 덜 흔들리게 본 사진을 고르고, 사진의 깊이가 면과 3 cm 안으로 맞는 화소만 씀(앞을 가린 것 · 어긋난 것 제외).
-지키는 것: 상자로 바꾼 뒤 둘레의 깊이 점이 면에서 더 멀어지면(평균 거리 1.1배 넘음) 그 상자는 되돌림. 보인 면의 사진이 절반도 안 덮이면 되돌림."""
+지키는 것: 윗면과 옆면 하나 이상에 사진이 절반 넘게 덮여야 함(덜 덮인 면은 상자의 가운데 색으로 칠함).
+  상자로 바꾼 뒤 둘레의 깊이 점이 면에서 크게 멀어지면(평균 거리 1.25배 넘음) 그 상자는 되돌림 — 원래 메쉬는 같은 깊이로 만든 것이라 맞는 상자도 1.0 ~ 1.15배쯤 나오고, 면 하나가 5 cm 틀리면 2배쯤 나옴."""
 import sys, os, json, math, shutil, time, csv, glob
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np, cv2, open3d as o3d, vtc, vt
 from scipy import ndimage as ndi
 job, src, out = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; DRY = "--dry" in sys.argv; t0 = time.time()
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; c, n, ar = vt.face_data(V, F); drop = np.load(os.path.join(src, "visual_drop.npy")); ZF = float(np.median(G["FloorFill"][0][:, 2])) if "FloorFill" in G else 0.0
-g, HMIN, HMAX, SMIN, SMAX, FILL, SIDE, TS, AGREE, MARG = 0.02, 0.15, 1.0, 0.12, 0.90, 0.60, 0.40, 0.004, 0.03, 0.04      # 격자 · 상자 높이 · 변 길이 · 네모 안이 찬 비율 · 옆면이 보인 비율 · 텍셀 · 깊이 맞음 · 지우는 여유
+g, HMIN, HMAX, SMIN, SMAX, FILL, SIDE, TS, AGREE, MARG, GUARD = 0.02, 0.15, 1.0, 0.12, 0.90, 0.60, 0.40, 0.004, 0.03, 0.04, 1.25      # 격자 · 상자 높이 · 변 길이 · 네모 안이 찬 비율 · 옆면이 보인 비율 · 텍셀 · 깊이 맞음 · 지우는 여유
 
 # 1) 위를 보는 면을 위에서 내려다본 격자로: 칸마다 높이 → 높이가 이어지는(1.5 cm 안) 덩어리 = 윗면 후보
 up = ~drop & (n[:, 2] > 0.85) & (c[:, 2] > ZF + HMIN) & (c[:, 2] < ZF + HMAX); o = c[up, :2].min(0) - g; ij = ((c[up, :2] - o) / g).astype(int); nx, ny = ij.max(0) + 2
@@ -32,10 +33,15 @@ for q in np.unique(lab[lab > 0]):
     if not (SMIN <= min(w_, l_) and max(w_, l_) <= SMAX): continue
     a = math.radians(th); ax = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]]); half = np.array([w_, l_]) / 2
     rel = c[:, :2] - cen; near = side_ok & (np.abs(rel @ ax[0]) < half[0] + 0.06) & (np.abs(rel @ ax[1]) < half[1] + 0.06) & (c[:, 2] > ZF + 0.05) & (c[:, 2] < zt)
-    if ar[near].sum() > 0.02:                                    # 방향은 옆면의 법선에서 다시 잡음 (윗면 덩어리는 둥글어 방향이 흔들림): 법선 각을 90도로 접어 가장 흔한 값
+    cells = o + (np.argwhere(lab == q) + .5) * g; yaws = [a]
+    if ar[near].sum() > 0.02:                                    # 방향 후보 둘: 윗면을 가장 꽉 채우는 네모의 방향 · 옆면 법선에서 가장 흔한 방향(90도로 접음). 윗면을 덜 채우지 않으면 옆면 쪽을 씀(더 정확) — 벽 · 책상이 가까우면 옆면 쪽이 그쪽에 끌려가므로 채움으로 가림
         an = np.degrees(np.arctan2(n[near, 1], n[near, 0])) % 90; hist = np.bincount(an.astype(int) % 90, weights=ar[near], minlength=90); sm = np.convolve(np.r_[hist[-3:], hist, hist[:3]], np.ones(7), "same")[3:-3]; pk = int(np.argmax(sm))
-        dlt = (an - pk + 45) % 90 - 45; sel = np.abs(dlt) < 6; a = math.radians(pk + float(np.average(dlt[sel], weights=ar[near][sel]))); ax = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
-    pr = (o + (np.argwhere(lab == q) + .5) * g - cen) @ ax.T; lo, hi = pr.min(0) - g / 2, pr.max(0) + g / 2; cen = cen + ax.T @ ((lo + hi) / 2); half = (hi - lo) / 2; fill = float((lab == q).sum() * g * g / max(4 * half[0] * half[1], 1e-9)); info["fill"] = round(fill, 2)
+        dlt = (an - pk + 45) % 90 - 45; sel = np.abs(dlt) < 6; yaws.append(math.radians(pk + float(np.average(dlt[sel], weights=ar[near][sel]))))
+    best = None
+    for yi, a_ in enumerate(yaws):
+        ax_ = np.array([[math.cos(a_), math.sin(a_)], [-math.sin(a_), math.cos(a_)]]); pr = (cells - cen) @ ax_.T; lo, hi = pr.min(0) - g / 2, pr.max(0) + g / 2; fl = float(len(cells) * g * g / max(np.prod(hi - lo), 1e-9))
+        if best is None or fl >= best[0] - 0.03: best = (fl, a_, ax_, lo, hi)
+    fill, a, ax, lo, hi = best; cen = cen + ax.T @ ((lo + hi) / 2); half = (hi - lo) / 2; info["fill"] = round(fill, 2)
     if fill < FILL: info["why"] = "윗면이 네모가 아님"; skipped.append(info); continue
     sides = []
     for e, hh, other in [(ax[0], half[0], 1), (-ax[0], half[0], 1), (ax[1], half[1], 0), (-ax[1], half[1], 0)]:        # 변마다: 바깥을 보는 서 있는 면이 그 변 아래에 얼마나 있나
@@ -116,8 +122,8 @@ def rc_scene(parts):
 sheets0 = [(s_["v"], s_["f"]) for s_ in (np.load(f_) for f_ in sorted(glob.glob(os.path.join(src, "sheet_*.npz"))))]
 for bi, b in enumerate(boxes):
     fs = [p for p in plan if p["box"] == bi]; ax = np.array(b["ax"]); cen = np.array(b["center"]); hx, hy = np.array(b["size"]) / 2; zt = b["ztop"]; rel = c[:, :2] - cen; lx, ly = rel @ ax[0], rel @ ax[1]
-    seen_fr = [p["photo_frac"] for p, s_ in zip(fs, [True] + b["seen"]) if s_]; b["photo_frac"] = [round(p["photo_frac"], 2) for p in fs]
-    if min(seen_fr) < 0.5: b["why"] = "보인 면에 사진이 절반도 안 덮임"; skipped.append(b); continue
+    b["photo_frac"] = [round(p["photo_frac"], 2) for p in fs]                          # 윗면, 옆면 넷
+    if fs[0]["photo_frac"] < 0.5 or max(p["photo_frac"] for p in fs[1:]) < 0.5: b["why"] = "윗면과 옆면 하나에도 사진이 절반 넘게 덮이지 않음"; skipped.append(b); continue      # 상자가 틀리면 모든 면에서 깊이가 안 맞음. 한두 면만 덜 덮인 것은 가려진 것 → 그 면만 단색
     kill = ~drop & (np.abs(lx) < hx + MARG) & (np.abs(ly) < hy + MARG) & (c[:, 2] > ZF + 0.03) & (c[:, 2] < zt + MARG)
     vs, fcs, uvs, base = [], [], [], 0; Ht = max(p["tex"].shape[0] for p in fs); Wt = sum(p["tex"].shape[1] + 4 for p in fs); atlas = np.zeros((Ht, Wt, 3), np.uint8); x0 = 2
     med = np.median(np.vstack([p["tex"][p["got"]] for p in fs if p["got"].any()]), 0)
@@ -137,7 +143,7 @@ for bi, b in enumerate(boxes):
     if len(P) > 200:
         d0 = rc_scene([(V, F[~drop])] + sheets0).compute_distance(o3d.core.Tensor(P)).numpy(); d1 = rc_scene([(V, F[~(drop | kill)])] + sheets0 + [(bv, bf)]).compute_distance(o3d.core.Tensor(P)).numpy()
         b["depth_dist_cm"] = [round(float(np.minimum(d0, 0.05).mean()) * 100, 2), round(float(np.minimum(d1, 0.05).mean()) * 100, 2)]
-        if b["depth_dist_cm"][1] > b["depth_dist_cm"][0] * 1.1: b["why"] = "상자로 바꾸면 깊이와 더 어긋남"; skipped.append(b); continue
+        if b["depth_dist_cm"][1] > b["depth_dist_cm"][0] * GUARD: b["why"] = "상자로 바꾸면 깊이와 더 어긋남"; skipped.append(b); continue
     drop |= kill; b["faces_removed"] = int(kill.sum()); b["views"] = sorted({k for p in fs for k in p["used"]})
     cv2.imwrite(os.path.join(out, f"sheet_{nsheet:03d}.jpg"), atlas[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92]); np.savez(os.path.join(out, f"sheet_{nsheet:03d}.npz"), v=bv.astype(np.float32), f=bf, uv=np.vstack(uvs).astype(np.float32))
     res["sheets"].append(dict(kind="box", center=b["center"], size=b["size"], top=b["top"])); nsheet += 1; done.append(b)
