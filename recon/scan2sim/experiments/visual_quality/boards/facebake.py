@@ -51,6 +51,19 @@ class Baker:
         f["photo_frac"] = float(got.mean()); f["used"] = used
         if got.mean() > 0.5 and not got.all(): tex = cv2.inpaint(np.clip(tex, 0, 255).astype(np.uint8), (~got).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
         f["tex"] = np.clip(tex, 0, 255).astype(np.uint8); f["got"] = got; return f
+def phantom(B, pts, center, reach=3.5, step=2, thru=0.05, hit=0.03, need=3):
+    """깊이 원본으로 '없는 면' 가려내기: 점마다, 그 점을 화면에 담은 키프레임에서 깊이가 그 점보다 thru 넘게 뒤이면(카메라가 그 자리를 뚫고 뒤를 봄) '뚫림', hit 안이면 '맞음'.
+    뚫림이 need 번 넘고 맞음의 두 배보다 많으면 없는 면(여러 번 지나가며 어긋나게 겹쳐 쌓인 층 · 부푼 껍질). 가려졌거나 본 적 없는 점은 건드리지 않음. → (없는 면 표시, 뚫림 수, 맞음 수)"""
+    pts = np.asarray(pts, np.float32); th = np.zeros(len(pts), np.int32); ht = np.zeros(len(pts), np.int32); center = np.asarray(center, float)
+    for k in range(0, len(B.T), step):
+        if B.people[k] or np.linalg.norm(B.T[k][:2, 3] - center[:2]) > reach: continue
+        T = B.T[k]; Xc = (pts - T[:3, 3]) @ T[:3, :3]; z = Xc[:, 2]; ok = z > 0.25
+        if not ok.any(): continue
+        u = np.round(Xc[:, 0] / np.where(ok, z, 1) * B.fx + B.cx).astype(int); v = np.round(Xc[:, 1] / np.where(ok, z, 1) * B.fy + B.cy).astype(int); ok &= (u >= 2) & (u < B.w - 2) & (v >= 2) & (v < B.h - 2)
+        if not ok.any(): continue
+        D = B.depth(k); i = np.flatnonzero(ok); d = np.minimum.reduce([D[v[i] + dv, u[i] + du] for dv, du in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))]); dm = D[v[i], u[i]]      # 둘레 화소 가운데 가장 가까운 깊이로 '뚫림'을 판정 (윤곽에서 잘못 뚫렸다고 보지 않게)
+        th[i] += (d > 0.2) & (d > z[i] + thru); ht[i] += (dm > 0.2) & (np.abs(dm - z[i]) <= hit)
+    return (th >= need) & (th > 2 * ht), th, ht
 def atlas_mesh(faces, med, max_w=2048):
     """면들의 텍스쳐를 한 장에 줄지어 넣고 (v, f, uv, 그림) 을 만듦. 사진이 절반도 안 덮인 면 · 'solid' 면은 f['mt'](스캔 색 텍스쳐)가 있으면 그것, 없으면 med 색."""
     for f in faces:

@@ -1,7 +1,7 @@
 """시험: 물체를 가장 잘 본 '한 번 지나간 구간'만으로 그 자리를 다시 합치면 가는 것(다리)이 살아나나. 재기만 함.
 세 자리(의자 다리 · 칠판 다리 · 바닥의 본체), 반경 0.6 m · 높이 0.04 ~ 1.3 m.
 A = 그 자리를 본 모든 키프레임 · B2/B1 = 가장 잘 본 한 번(30초까지)의 짝수 번째 장만, 칸 2 cm / 1 cm · C = 가장 잘 본 두 번.
-재는 장: 가장 잘 본 한 번의 홀수 번째 장(B 를 만드는 데 안 쓴 것).  python seg.py <작업(바로잡은 자세)> <출력>"""
+재는 장: 가장 잘 본 한 번의 홀수 번째 장(B 를 만드는 데 안 쓴 것).  python seg.py <작업(바로잡은 자세)> <출력> [--site=이름:x,y ...]"""
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np, cv2, open3d as o3d, s2c
@@ -19,6 +19,8 @@ def seen_point(k, fu, fv):
             jj, ii = np.nonzero(win > 0.2); j, i = jj[0] + max(0, vv - r), ii[0] + max(0, uu - r); z = D[j, i]
             return np.array([(i - cx) / fx * z, (j - cy) / fy * z, z]) @ PS[k][:3, :3].T + PS[k][:3, 3]
 SITES = {"chair_legs": seen_point(90, 0.5, 0.5)[:2], "board_legs": np.array([2.94, -2.30]), "pc_case": seen_point(1696, 0.67, 0.50)[:2]}
+custom = [a_[7:] for a_ in sys.argv if a_.startswith("--site=")]                # --site=이름:x,y 를 주면 그 자리들만 (여러 번 줄 수 있음)
+if custom: SITES = {c_.split(":")[0]: np.array([float(x_) for x_ in c_.split(":")[1].split(",")]) for c_ in custom}
 cnt = {s: np.zeros(N, np.int32) for s in SITES}; t0 = time.time()
 for k in range(N):
     X, _ = pts(k)

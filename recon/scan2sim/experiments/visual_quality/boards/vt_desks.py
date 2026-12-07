@@ -97,6 +97,16 @@ def rc_scene(parts):
     for v_, f_ in parts:
         if len(f_): sc.add_triangles(o3d.core.Tensor(np.asarray(v_, np.float32)), o3d.core.Tensor(np.asarray(f_, np.uint32)))
     return sc
+def outside_ok(pm, zt):
+    """판 바깥(EXP 안)의 평평한 면을 지워도 되는 곳: 깊이 원본에 그 높이의 윗면이 없는 곳.
+    원래 메쉬는 실제 책상보다 사방으로 2 cm 쯤 부풀어 있어 판 밖에 얇은 테두리가 남아 떠 보인다 → 지움. 원본에 윗면이 있는 곳(책상이 판보다 더 이어짐 — 물건에 가려 네모가 짧게 잡힌 끝)은 남김(지우면 흰 틈)."""
+    iz = int(np.clip(round((zt - ZFL - Z0) / 0.01), 2, NZ - 3)); band = vol[iz - 2:iz + 3].sum(0); ev = ndi.binary_opening(band > max(3.0, 0.05 * float(np.percentile(band[band > 0], 95))), iterations=2); keep = ev & ~ndi.binary_dilation(pm, iterations=2)
+    keepf = np.zeros(len(c), bool); keepf[fin] = keep[fij[fin, 1], fij[fin, 0]]; return ~(keepf & (np.abs(n[:, 2]) > 0.7))
+def under_phantoms(cand, zt, center):
+    """윗판 아래 25 cm 안 · 위 4 cm 안에 남은 면 가운데, 깊이 원본이 '없다'고 하는 면 (facebake.phantom). 진짜 다리 · 의자 등받이는 깊이가 받쳐 주므로 남음."""
+    idx = np.flatnonzero(cand & (c[:, 2] > zt - 0.25) & (c[:, 2] < zt + EXP)); out_ = np.zeros(len(c), bool)
+    if len(idx): out_[idx] = facebake.phantom(B, c[idx], center)[0]
+    return out_
 def skirt(P2, zt):
     """윗판의 옆면 · 아랫면 (두께 TH)"""
     nq = len(P2); vt_ = np.c_[P2, np.full(nq, zt)]; vb_ = np.c_[P2, np.full(nq, zt - TH)]; vs = [vb_]; fs = [facebake.earclip(P2)[:, ::-1]]; base = nq
@@ -130,7 +140,8 @@ for d_ in desks:
     # 지울 면
     pmn = ndi.binary_dilation(pm, iterations=int(EXP / RES)); inpl = np.zeros(len(c), bool); inpl[fin] = pmn[fij[fin, 1], fij[fin, 0]]; inside = ~drop & inpl & (c[:, 2] > zt - TH - 0.25) & (c[:, 2] < zt + 0.6)
     near = inside & (c[:, 2] > zt - TH - EXP) & (c[:, 2] < zt + EXP); flat = near & (np.abs(n[:, 2]) > 0.7); kill = facebake.clean_kill(c, ar, inside, near, flat) & near
-    inp0 = np.zeros(len(c), bool); inp0[fin] = pm[fij[fin, 1], fij[fin, 0]]; kill &= inp0 | (np.abs(n[:, 2]) <= 0.7)      # 판 바깥(4 cm 안)에서는 평평한 면을 지우지 않음: 책상이 판보다 더 이어진 것일 수 있음(물건에 가려 못 본 끝) — 지우면 흰 틈이 남
+    kill &= outside_ok(pm, zt)
+    kill |= under_phantoms(inside & ~kill, zt, P2.mean(0))
     P = []
     for k in list(ch["views"])[:12]:
         D = B.depth(k); v2, u2 = np.nonzero(D[::2, ::2] > 0.2); zz = D[::2, ::2][v2, u2]; Xw = np.stack([(u2 * 2 - cx) / fx * zz, (v2 * 2 - cy) / fy * zz, zz], 1) @ T[k][:3, :3].T + T[k][:3, 3]
@@ -151,7 +162,8 @@ for i, s_ in enumerate(res["sheets"][:len(sheets0)]):
     near_v = (np.abs(V[:, 2] - zt) < 0.05) & (np.linalg.norm(V[:, :2] - P2.mean(0), axis=1) < np.ptp(P2, axis=0).max()); col = np.clip(np.median(C[near_v], 0) * 255, 0, 255).astype(np.uint8) if near_v.any() else np.array([170, 150, 120], np.uint8)
     bv, bf = skirt(P2, zt); inpl = np.zeros(len(c), bool); inpl[fin] = pmn[fij[fin, 1], fij[fin, 0]]; inside = ~drop & inpl & (c[:, 2] > zt - TH - 0.25) & (c[:, 2] < zt + 0.6)
     near = inside & (c[:, 2] > zt - TH - EXP) & (c[:, 2] < zt + EXP); kill = facebake.clean_kill(c, ar, inside, near, near & (np.abs(n[:, 2]) > 0.7)) & near
-    inp0 = np.zeros(len(c), bool); inp0[fin] = pm[fij[fin, 1], fij[fin, 0]]; kill &= inp0 | (np.abs(n[:, 2]) <= 0.7)      # 판 바깥(4 cm 안)에서는 평평한 면을 지우지 않음: 책상이 판보다 더 이어진 것일 수 있음(물건에 가려 못 본 끝) — 지우면 흰 틈이 남
+    kill &= outside_ok(pm, zt)
+    kill |= under_phantoms(inside & ~kill, zt, P2.mean(0))
     drop |= kill
     info = dict(of_sheet=i, height_cm=round((zt - ZFL) * 100, 1), corners=nq, faces_removed=int(kill.sum())); save_skirt(bv, bf, col, info); done.append(dict(skirt=True, **info)); print("  옆면 · 아랫면을 닮", info, flush=True)
 for i_ in undone: print("  안 바꿈", i_)
