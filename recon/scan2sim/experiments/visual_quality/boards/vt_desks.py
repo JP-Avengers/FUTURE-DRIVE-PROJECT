@@ -70,6 +70,7 @@ for iz in np.argsort(-zs):
         if reg.sum() * RES * RES < AMIN: continue
         for sub in split_rects(reg):
             r = fit_rect(sub)
+            if r is not None and r[2] < FILLMIN and "--why" in sys.argv: print(f"  (버린 후보: 네모 안이 찬 비율 {r[2]:.2f} < {FILLMIN} · 가운데 {np.round((r[0] * RES + [x0, y0]).mean(0), 2).tolist()} · 넓이 {sub.sum() * RES * RES:.2f} m²)")
             if r is None or r[2] < FILLMIN: continue
             P2 = r[0] * RES + [x0, y0] + RES / 2
             if 0.5 * (np.dot(P2[:, 0], np.roll(P2[:, 1], -1)) - np.dot(P2[:, 1], np.roll(P2[:, 0], -1))) < 0: P2 = P2[::-1]
