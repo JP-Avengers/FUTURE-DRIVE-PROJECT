@@ -74,3 +74,32 @@ def mesh_tex(f, tree, colors, med, cell=0.02, reach=0.06):
     pts = f["O"] + f["U"] * ii[..., None] + f["W"] * jj[..., None]; d, idx = tree.query(pts.reshape(-1, 3), distance_upper_bound=reach); ok = np.isfinite(d); col = np.tile(np.asarray(med, np.float32), (len(d), 1))
     if ok.any(): col[ok] = colors[idx[ok]]; col[~ok] = np.median(col[ok], 0)
     f["mt"] = np.clip(col.reshape(nv, nu, 3), 0, 255).astype(np.uint8); f["mt_found"] = float(ok.mean()); return f["mt"]
+def earclip(P):
+    """단순 다각형(시계 반대 방향, N×2) → 삼각형 번호 (N−2)×3. 오목한 꼴(ㄱ자 책상)도 됨."""
+    P = np.asarray(P, float); idx = list(range(len(P))); tris = []; cr = lambda a, b, c_: (b[0] - a[0]) * (c_[1] - a[1]) - (b[1] - a[1]) * (c_[0] - a[0]); guard = 0
+    while len(idx) > 3 and guard < 10000:
+        guard += 1; done = False
+        for q in range(len(idx)):
+            i, j, k = idx[q - 1], idx[q], idx[(q + 1) % len(idx)]; a, b, c_ = P[i], P[j], P[k]
+            if cr(a, b, c_) <= 1e-12: continue
+            if any(cr(a, b, P[m]) >= 0 and cr(b, c_, P[m]) >= 0 and cr(c_, a, P[m]) >= 0 for m in idx if m not in (i, j, k)): continue
+            tris.append((i, j, k)); idx.pop(q); done = True; break
+        if not done: idx.pop(0)                                    # 퇴화한 꼭짓점
+    if len(idx) == 3: tris.append(tuple(idx))
+    return np.array(tris, int)
+def clean_kill(c, ar, inside, near, flat, core=None, reach=0.05, min_obj=0.01):
+    """새 면으로 바꾼 것 둘레의 원래 면 가운데 지울 것 (vt_shelves.py 에서 잰 규칙).
+    near = 새 면에서 가까운 면 · flat = 그 가운데 새 면과 나란한 면 · core = 무조건 지울 면 · inside = 따져 볼 범위.
+    물건에 붙지 않은 near 는 모두 지움(뭉개진 껍질). 물건에 붙은 near 는 flat 만 지움(물건 옆면은 새 면 속으로 파묻히게 둠 — 삼각형 단위로 자르면 톱니가 남음).
+    물건 = near 밖의 면 가운데 한 덩어리 넓이가 min_obj 넘는 것. 그보다 작은 덩어리는 부스러기로 보고 지움."""
+    import open3d as o3d
+    from scipy.spatial import cKDTree
+    core = np.zeros(len(c), bool) if core is None else core; far = inside & ~near; fi = np.flatnonzero(far); kill = core.copy()
+    if len(fi):
+        cl = np.array(o3d.geometry.PointCloud(o3d.utility.Vector3dVector(c[fi])).cluster_dbscan(0.03, 5)); big = np.zeros(len(fi), bool)
+        for q in range(cl.max() + 1): big[cl == q] = ar[fi[cl == q]].sum() >= min_obj
+        kill[fi[~big]] = True; far[fi[~big]] = False
+    rest = np.flatnonzero(near & ~core)
+    if len(rest):
+        att = cKDTree(c[far]).query(c[rest], distance_upper_bound=reach)[0] <= reach if far.any() else np.zeros(len(rest), bool); kill[rest] = ~att | flat[rest]
+    return kill
