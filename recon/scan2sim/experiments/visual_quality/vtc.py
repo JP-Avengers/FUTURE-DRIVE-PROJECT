@@ -45,6 +45,7 @@ def cameras(job):
     od = np.array([[float(r[0])] for r in list(csv.reader(open(os.path.join(src, "odometry.csv"))))[1:]])[:, 0]
     row = np.abs(od[None, :] - fr["times"][:, None]).argmin(1) if len(od) * len(fr["times"]) < 5e7 else \
           np.clip(np.searchsorted(od, fr["times"]), 0, len(od) - 1)
+    row = np.clip(row + int(os.environ.get("S2S_FRAME_SHIFT", "0")), 0, len(od) - 1)       # 시험용: 영상이 자세 · 깊이보다 늦음 (one_frame/RESULT.md) → -1 · -2 로 당겨 볼 수 있음. 기본 0 = 지금까지와 같음
     return dict(T=P, t=fr["times"], ids=fr["ids"], color=fr["color"], depth=fr["depth"], K=(w, h, fx, fy, cx, cy), row=row,
                 video=os.path.join(src, "rgb.mp4"), src=src, fixed=bool(info))
 
