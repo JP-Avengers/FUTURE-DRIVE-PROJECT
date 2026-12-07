@@ -1,0 +1,69 @@
+"""책상 윗판 둘레 손보기 — 실제 사진과 견줘 찾은 두 가지:
+python vt_deskfix.py <작업> <vt 출력(바탕)> <새 출력> --before=<책상 단계(vt_desks) 앞 단계의 vt 출력> [--dry]
+ ① 책상 사이 · 책상과 가림판 사이의 틈: 윗판을 직사각형으로 맞출 때 뒤쪽 가장자리(가림판 밑 · 물건에 가린 곳)가 몇 cm 모자라게 잡혀, 실제로는 붙어 있는 가림판 · 옆 책상과의 사이에 틈(톱니 가장자리)이 보임.
+    → 윗판의 변마다 바깥 15 cm 안에 윗판 위로 선 면(가림판 — 변 길이의 1/4 넘게)이 있으면 그 면까지, 나란한 다른 윗판의 변(높이 차 2 cm 안, 틈 12 cm 안)이 있으면 가운데까지 윗판을 늘림.
+      늘린 띠는 그 판에 네모를 덧붙임(색은 변의 텍스쳐 색을 그대로 이어 씀). 띠 자리의, 윗판 높이 ~ 10 cm 아래에 통째로 든 원래 면은 지움.
+ ② 의자 등받이의 톱니: 책상 단계가 윗판 바로 아래 띠의 원래 면을 지울 때(under_band) 책상 안으로 밀어 넣은 의자 등받이의 그 높이 부분도 지워, 등받이가 윗판 높이에서 톱니로 끊김.
+    → 책상 단계가 지운 띠의 서 있는 면 가운데, 바로 위(윗판 위 1 ~ 15 cm)에 서 있는 면이 남아 있는 자리(6 cm 안)의 것은 되살림 = 윗판 높이를 위에서 아래로 지나가는 물건은 남김."""
+import sys, os, json, shutil, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import numpy as np, cv2, vtc, vt
+from scipy import ndimage as ndi
+opt = lambda k, v: next((a[len(k) + 3:] for a in sys.argv if a.startswith(f"--{k}=")), v); job, src, out = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; DRY = "--dry" in sys.argv; t0 = time.time(); REACH, GAPD, CELL = 0.15, 0.12, 0.02
+G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; c, n, ar = vt.face_data(V, F); drop = np.load(os.path.join(src, "visual_drop.npy")); live = ~drop; res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8"))
+before = np.load(os.path.join(opt("before", ""), "visual_drop.npy")) if opt("before", "") else None
+tops = [i for i, s in enumerate(res["sheets"]) if s.get("kind") == "desk"]; T = {}
+for i in tops:
+    d = np.load(os.path.join(src, f"sheet_{i:03d}.npz")); v = d["v"].astype(np.float64); zt = float(v[:, 2].max()); top = v[v[:, 2] > zt - 0.004]; hull = cv2.convexHull(top[:, :2].astype(np.float32)).reshape(-1, 2).astype(np.float64)
+    if cv2.contourArea(hull.astype(np.float32)) < 0: hull = hull[::-1]
+    ctr = hull.mean(0); T[i] = dict(v=v, f=d["f"], uv=d["uv"].astype(np.float64), zt=zt, hull=hull, ctr=ctr)
+def edges(t):
+    h = t["hull"]; E = []
+    for a in range(len(h)):
+        p, q = h[a], h[(a + 1) % len(h)]; tv = q - p; L = float(np.linalg.norm(tv)); tv = tv / L; e = np.array([tv[1], -tv[0]])
+        if e @ (p - t["ctr"]) < 0: e = -e
+        E.append(dict(p=p, q=q, t=tv, e=e, L=L))
+    return E
+restore = np.zeros(len(F), bool); kill = np.zeros(len(F), bool); log = []; new_geo = {}
+for i, t in T.items():
+    zt = t["zt"]; xy = c[:, :2]
+    # ② 의자 등받이 되살리기
+    if before is not None:
+        x0, y0 = t["hull"].min(0) - 0.3; W_, H_ = (np.ceil((t["hull"].max(0) + 0.3 - [x0, y0]) / CELL)).astype(int) + 1; ij = np.floor((xy - [x0, y0]) / CELL).astype(int); inm = (ij[:, 0] >= 0) & (ij[:, 0] < W_) & (ij[:, 1] >= 0) & (ij[:, 1] < H_)
+        poly = np.zeros((H_, W_), np.uint8); cv2.fillPoly(poly, [np.round((t["hull"] - [x0, y0]) / CELL).astype(np.int32)], 1); poly = ndi.binary_dilation(poly > 0, iterations=3)
+        above = live & inm & (c[:, 2] > zt + 0.03) & (c[:, 2] < zt + 0.18) & (np.abs(n[:, 2]) < 0.6); sup = np.zeros((H_, W_), bool); sup[ij[above, 1], ij[above, 0]] = True; sup = ndi.binary_dilation(sup, iterations=3) & poly
+        # 되살릴 면은 조금 누운 것까지(0.6 으로 하니 등받이에 작은 세모 구멍이 남았다)
+        # 윗판 바로 위 5 cm(윗판에 붙은 면을 지울 때 같이 지워진 서 있는 면)도 되살림
+        cand = np.flatnonzero(drop & ~before & inm & (c[:, 2] > zt - 0.22) & (c[:, 2] <= zt + 0.05) & (np.abs(n[:, 2]) < np.where(c[:, 2] <= zt + 0.01, 0.85, 0.6))); r = cand[sup[ij[cand, 1], ij[cand, 0]]]; restore[r] = True
+        if len(r): log.append(dict(desk_sheet=i, restored_faces=int(len(r)), restored_m2=round(float(ar[r].sum()), 3)))
+    # ① 틈 메우기
+    for E in edges(t):
+        p, q, tv, e, L = E["p"], E["q"], E["t"], E["e"], E["L"]; s = (xy - p) @ e; al = (xy - p) @ tv; g, what = 0.0, None
+        m = live & (s > 0.005) & (s < REACH) & (al > 0.05) & (al < L - 0.05) & (c[:, 2] > zt + 0.02) & (c[:, 2] < zt + 0.30) & (np.abs(n[:, :2] @ e) > 0.7)
+        if ar[m].sum() > 0:
+            hist = np.bincount((s[m] / 0.01).astype(int), weights=ar[m], minlength=int(REACH / 0.01) + 1); win = np.convolve(hist, np.ones(3), "same"); hit = np.flatnonzero(win >= 0.25 * L * 0.28)
+            if len(hit): g, what = float(hit[0] * 0.01 + 0.005), "가림판"
+        if what is None:
+            for j, t2 in T.items():
+                if j == i or abs(t2["zt"] - zt) > 0.02: continue
+                for E2 in edges(t2):
+                    if E2["e"] @ e > -0.98: continue
+                    gap = float((E2["p"] - p) @ e); a0_, a1_ = sorted([(E2["p"] - p) @ tv, (E2["q"] - p) @ tv]); ov = min(a1_, L) - max(a0_, 0)
+                    if 0.005 < gap < GAPD and ov > 0.3: g, what = gap / 2 + 0.001, f"옆 책상({j})"
+        if what is None or g < 0.01: continue
+        g_ = g - (0.015 if what == "가림판" else 0.0)                 # 띠는 가림판 면까지 늘리되, 지우는 것은 그 1.5 cm 앞까지만 (가림판의 앞면은 남김)
+        # 띠: 변의 두 끝 → 바깥으로 g. 텍스쳐 좌표는 변 위의 것을 그대로(가장자리 색을 이어 씀)
+        A_ = np.c_[t["v"][:, :2], np.ones(len(t["v"]))]; M = np.linalg.lstsq(A_, t["uv"], rcond=None)[0]; uvp, uvq = np.r_[p, 1] @ M, np.r_[q, 1] @ M; inn = 0.01
+        uvp_i, uvq_i = np.r_[p - e * inn, 1] @ M, np.r_[q - e * inn, 1] @ M                                         # 가장자리 1 cm 안쪽의 색 (맨 끝 화소는 배경이 섞였을 수 있음)
+        sv = np.array([np.r_[p, zt], np.r_[q, zt], np.r_[q + e * g, zt], np.r_[p + e * g, zt]]); suv = np.array([uvp_i, uvq_i, uvq_i, uvp_i]); new_geo.setdefault(i, []).append((sv, suv))
+        vs = (V[:, :2] - p) @ e; va = (V[:, :2] - p) @ tv; vin = (vs > -0.01) & (vs < g_ + 0.005) & (va > -0.01) & (va < L + 0.01) & (V[:, 2] > zt - 0.10) & (V[:, 2] < zt + 0.012); k_ = live & vin[F].all(1); kill |= k_
+        log.append(dict(desk_sheet=i, edge_len=round(L, 2), extend_cm=round(100 * g, 1), to=what, faces_removed=int(k_.sum())))
+print(f"책상 둘레: 늘린 변 {sum('extend_cm' in l for l in log)} · 되살린 면 {int(restore.sum())} · 지운 면 {int(kill.sum())} · {time.time() - t0:.0f}초"); [print("  ", l) for l in log]
+if DRY: sys.exit()
+if os.path.isdir(out): shutil.rmtree(out)
+shutil.copytree(src, out)
+for i, strips in new_geo.items():
+    t = T[i]; v, f, uv = [t["v"]], [t["f"]], [t["uv"]]; base = len(t["v"])
+    for sv, suv in strips: v.append(sv); uv.append(suv); f.append(np.array([[0, 1, 2], [0, 2, 3]]) + base); base += 4
+    np.savez(os.path.join(out, f"sheet_{i:03d}.npz"), v=np.vstack(v).astype(np.float32), f=np.vstack(f).astype(np.int64), uv=np.vstack(uv).astype(np.float32))
+np.save(os.path.join(out, "visual_drop.npy"), (drop & ~restore) | kill); res["deskfix"] = log; json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
