@@ -18,6 +18,14 @@ G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; c, n, ar = vt.face
 fl = [s for s in res["sheets"] if s.get("kind") == "horiz" and s["n"][2] > 0.9 and abs(s["d"]) < 0.3]; zf = float(fl[0]["d"]) if fl else float(np.percentile(V[:, 2], 1)); zz = c[:, 2] - zf
 ev, ef, ec, base, kill, made, skipped = [], [], [], 0, np.zeros(len(F), bool), [], []
 
+def near_wall(pt, ax3, tol):
+    """pt 가 벽 판(kind wall) 위인가: 그 판과 나란하고 tol 안이며, 그 판이 실제로 덮은 범위(꼭짓점 상자 + 20 cm) 안일 때만 (끝없는 평면으로 보면 작은 벽 조각 판의 연장선 위에 있는 가구 판까지 벽이 됨)"""
+    for wi, w_ in enumerate(res["sheets"]):
+        if w_.get("kind") != "wall" or abs(float(np.dot(w_["n"], ax3))) < 0.95 or abs(float(np.dot(w_["n"], pt)) - w_["d"]) > tol: continue
+        if wi not in WBOX: wv = np.load(os.path.join(src, f"sheet_{wi:03d}.npz"))["v"]; WBOX[wi] = (wv.min(0) - 0.2, wv.max(0) + 0.2)
+        if (pt > WBOX[wi][0]).all() and (pt < WBOX[wi][1]).all(): return True
+    return False
+WBOX = {}
 def quad_grid(org, o, ax, tx, t0_, t1_, z0_, z1_, col):
     """축 ax 방향 o 자리의, (tx, z) 로 펼친 직사각형 면 (2 cm 격자). col(점들) → 색"""
     global base
@@ -46,7 +54,7 @@ for ti in tops:
             if k == 0: continue
             big = 1 + int(np.argmax(ndi.sum(occ, lab, range(1, k + 1)))); m = lab == big; zi, ti_ = np.nonzero(m); z0_, z1_, t0_, t1_ = zi.min() * CELL, (zi.max() + 1) * CELL, ti_.min() * CELL - ht - 0.06, (ti_.max() + 1) * CELL - ht - 0.06
             fill = float(m.sum()) / max((zi.max() - zi.min() + 1) * (ti_.max() - ti_.min() + 1), 1); info.update(width=round(t1_ - t0_, 2), z0=round(z0_, 2), z1=round(z1_, 2), fill=round(fill, 2))
-            wall = any(abs(float(np.dot(w_["n"], ax))) > 0.95 and abs(float(np.dot(w_["n"], np.array([cx, cy, zf]) + ax * oc + tx * (t0_ + t1_) / 2)) - w_["d"]) < 0.08 for w_ in res["sheets"] if w_.get("kind") == "wall")
+            wall = near_wall(np.array([cx, cy, zf]) + ax * oc + tx * (t0_ + t1_) / 2 + np.array([0, 0, (z0_ + z1_) / 2]), ax, 0.08)
             why = "폭이 좁음" if t1_ - t0_ < WMIN else "낮음" if z1_ - z0_ < HMIN else "윗판에 닿지 않음" if z1_ < zt - 0.10 else "책상 위의 물건" if z0_ > zt - 0.15 else "면이 듬성듬성" if fill < FILL else "벽" if wall else None
             if why is None and not (z0_ < 0.08 or (t1_ - t0_ >= 0.9 and fill >= 0.85)): why = "바닥에 닿지 않고 긴 뒷판도 아님(의자 등받이 등)"
             if why: info["why"] = why; skipped.append(info); continue

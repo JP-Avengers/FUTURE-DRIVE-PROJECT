@@ -148,7 +148,7 @@ def view_pass(p, ch, cam, vids, depth_cache, floor_z=0.0):
     """키프레임마다 칸 상태 → 뷰 목록 [(k, idx, q, state)] · through/seen 누적.  state: 1 깊이 일치 · 2 깊이 없음 · 3 뚫고 봄"""
     Pc = cell_points(p, ch).astype(np.float32); ny, nx = Pc.shape[:2]
     cand = ch["sup"] | ch["fillc"]
-    w, h, fx, fy, cx, cy = cam["K"]; n = p["n"].astype(np.float32)
+    w, h, fx, fy, cx, cy = cam["K"]; n = p["n"].astype(np.float32)       # 깊이 그림을 읽으므로 기록된 K 그대로 (S2S_COLOR_FOCAL 을 쓰지 않음 — 깊이는 기록값일 때 가장 잘 맞음)
     g = 8; Pg = Pc[g // 2::g, g // 2::g]; out = []
     thr = np.zeros((ny, nx), np.int32); seen = np.zeros((ny, nx), np.int32); agree = np.zeros((ny, nx), np.int32)
     lo, hi = Pc.reshape(-1, 3).min(0), Pc.reshape(-1, 3).max(0)
@@ -258,7 +258,7 @@ def offplane(p, ch, cam, k, cache):
     S = np.array([[TPC, 0, (TPC - 1) / 2], [0, TPC, (TPC - 1) / 2], [0, 0, 1.0]])
     def flat(kk):
         if kk not in cache: cache[kk] = cv2.imread(cam["color"][kk])[:, :, ::-1]
-        Hm = homography(p, ch, T[kk], cam["K"][2:]) @ S
+        Hm = homography(p, ch, T[kk], cam.get("Kc", cam["K"])[2:]) @ S          # 키프레임 색 그림(256×192)을 펴므로 사진용 내부 값 (S2S_COLOR_FOCAL)
         im = cv2.warpPerspective(cache[kk], Hm, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
         ok = cv2.warpPerspective(np.full(cache[kk].shape[:2], 255, np.uint8), Hm, (w, h), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP) > 0
         ok = ndi.binary_erosion(ok, iterations=3, border_value=1)
@@ -623,7 +623,8 @@ def run(job, out, only_backdrop=False, log=print, max_frames=500):
     lin = np.linalg.norm(np.diff(od[:, 2:5], axis=0), axis=1) / np.maximum(np.diff(od[:, 0]), 1e-4)
     ang = np.r_[ang, ang[-1]]; lin = np.r_[lin, lin[-1]]
     r = cam["row"]; cam["sharp"] = (1.0 / (1.0 + (ang[r] / 0.35) ** 2 + (lin[r] / 1.2) ** 2)).astype(np.float32).clip(0.15, 1)
-    cam["Kf"] = od[r, 9:13]; cam["fxf"] = float(np.median(od[:, 9]))
+    # Kf: 영상 프레임(1920×1440)을 텍스쳐에 펼 때의 내부 값. S2S_COLOR_FOCAL 이 있으면 fx · fy 에 그 배율 (vtc.color_K). 깊이를 읽는 view_pass 는 cam["K"] 그대로
+    cam["Kf"] = vtc.color_K(od[r, 9:13]); cam["fxf"] = float(np.median(od[:, 9])) * vtc.color_focal()
     dc = {}
     def depth_cache(k):
         if k not in dc: dc[k] = vtc.read_depth(cam["depth"][k])

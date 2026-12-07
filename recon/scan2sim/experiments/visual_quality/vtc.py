@@ -26,8 +26,21 @@ def read_prims(usd):
         G[p.GetName()] = (v, f, c)
     return G
 
+def color_focal():
+    """시험용: 색 사진의 초점 거리 배율 (환경 변수 S2S_COLOR_FOCAL, 기본 1.0 = 기록값 그대로).
+    연구실 촬영에서 색 사진은 기록된 내부 값보다 초점 거리가 약 2.86 % 큰 것처럼 찍혀 있었다(pose_photo/RESULT.md 2장 — 바닥 사진 쌍 어긋남 4.88 → 2.88 cm).
+    깊이(256×192)는 기록값일 때 가장 잘 맞으므로 **사진을 찾아 읽을 때만** 이 배율을 씀. 주점(cx, cy)은 그대로. 다른 촬영에서도 같은 값인지는 재지 않았음."""
+    return float(os.environ.get("S2S_COLOR_FOCAL", "1.0"))
+
+def color_K(K):
+    """사진을 찾을 때 쓸 내부 값: (fx, fy, cx, cy) 또는 (w, h, fx, fy, cx, cy) 의 fx · fy 에만 color_focal() 을 곱함. 여러 줄(프레임마다)도 됨"""
+    K = np.array(K, np.float64); s = color_focal(); i = 0 if K.shape[-1] == 4 else 2
+    K[..., i:i + 2] *= s
+    return K
+
 def cameras(job):
-    """키프레임마다 씬 좌표 자세 (카메라 광학 → 씬), 시각, id, 깊이·색 경로, K(깊이 크기), 영상 줄 번호"""
+    """키프레임마다 씬 좌표 자세 (카메라 광학 → 씬), 시각, id, 깊이·색 경로, K(깊이 크기), 영상 줄 번호.
+    Kc: K 와 같은 크기(256×192 키프레임 색 그림)지만 사진을 찾을 때 쓰는 내부 값 (color_K — 기본은 K 와 같음). 깊이를 읽을 때는 언제나 K."""
     from scan2sim import stray_mesh, stray_quality, stray_fix
     mp, bd = os.path.join(job, "input_map"), os.path.join(job, "build")
     fr = stray_mesh.read_map(mp)
@@ -46,7 +59,7 @@ def cameras(job):
     row = np.abs(od[None, :] - fr["times"][:, None]).argmin(1) if len(od) * len(fr["times"]) < 5e7 else \
           np.clip(np.searchsorted(od, fr["times"]), 0, len(od) - 1)
     row = np.clip(row + int(os.environ.get("S2S_FRAME_SHIFT", "0")), 0, len(od) - 1)       # 시험용: 영상이 자세 · 깊이보다 늦음 (one_frame/RESULT.md) → -1 · -2 로 당겨 볼 수 있음. 기본 0 = 지금까지와 같음
-    return dict(T=P, t=fr["times"], ids=fr["ids"], color=fr["color"], depth=fr["depth"], K=(w, h, fx, fy, cx, cy), row=row,
+    return dict(T=P, t=fr["times"], ids=fr["ids"], color=fr["color"], depth=fr["depth"], K=(w, h, fx, fy, cx, cy), Kc=tuple(float(x) for x in color_K((w, h, fx, fy, cx, cy))), row=row,
                 video=os.path.join(src, "rgb.mp4"), src=src, fixed=bool(info))
 
 class Scene:
