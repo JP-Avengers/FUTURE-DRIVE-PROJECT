@@ -11,7 +11,7 @@ opt = lambda k, v: next((a[len(k) + 3:] for a in sys.argv if a.startswith(f"--{k
 job, out = [a for a in sys.argv[1:] if not a.startswith("--")][:2]
 os.makedirs(out, exist_ok=True)
 env = dict(os.environ, PYTHONUTF8="1")
-env.setdefault("S2S_FLAT_ZONES", "1")          # 가구가 가린 벽 · 바닥도 모양은 평평한 판으로(색은 스캔 색) — 강의실 바닥 39 → 72 %, 연구실 63 → 85 % (README)
+# S2S_FLAT_ZONES(가구가 가린 벽 · 바닥도 평평한 판으로)는 기본으로 켜지 않는다: 덮는 넓이는 늘지만(강의실 바닥 39 → 72 %) 가구 근처의 타일 줄이 흐려져 사용자가 "아까 것이 낫다"고 함 (README)
 env.setdefault("S2S_LOCAL_PLANES", "2")        # 벽을 조각마다 따로(방향도 4도까지 맞춰) 평면으로 잡음 — 복도 벽 판 83 → 161 m², 연구실은 그대로 (README)
 if opt("shift", ""): env["S2S_FRAME_SHIFT"] = opt("shift", "")
 summ = dict(job=job, steps=[])
