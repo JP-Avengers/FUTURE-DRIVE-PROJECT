@@ -16,7 +16,10 @@ planes, th = vt.find_planes(c, n, ar, lambda s: None); fl = [p for p in planes i
 if not fl: print("바닥 평면이 없음"); sys.exit()
 zf = float(max(fl, key=lambda p: p["area"])["d"]); z0 = zf + vt.OFF; up = np.array([0, 0, 1.0]); SP = [np.load(f_)["v"] for f_ in sorted(glob.glob(os.path.join(src, "sheet_*.npz")))]; SP = np.vstack(SP) if SP else np.zeros((0, 3))      # 판의 꼭짓점 (판이 이미 덮은 자리도 '있음'으로 셈)
 live = ~drop; ev, ef, kill, stat, base = [], [], np.zeros(len(F), bool), [], 0; tree = cKDTree(V)
-for p in [p for p in planes if p["kind"] == "wall"]:
+# 방의 벽에만: 조각 평면(책상 옆판 · 가구 면도 잡힘)은 빼고, 방 전체에서 넓게 잡힌 평면 가운데 그 방향에서 가장 바깥쪽(뒤에 다른 벽 평면이 없는 것)과 넓이 3 m² 넘는 것만.
+# (처음에는 모든 벽 평면에 세웠더니 흰 책상 옆판 밑에 계단 모양이 생겼다)
+gw = [p for p in planes if p["kind"] == "wall" and not p.get("local")]
+for p in [p for p in gw if p["area"] >= 3.0 or not any(q is not p and float(q["n"] @ p["n"]) > 0.99 and q["d"] < p["d"] - 0.05 for q in gw)]:
     nw, dw = np.asarray(p["n"], float), float(p["d"]); ea = np.cross(up, nw); ea /= np.linalg.norm(ea); b = c @ nw - dw; a = c @ ea; zz = c[:, 2] - zf
     wallf = live & (n @ nw > 0.8) & (np.abs(b) < NEAR) & (zz > 0.02) & (zz < H); floorf = live & (n[:, 2] > 0.8) & (np.abs(zz) < NEAR) & (b > 0) & (b < WD)
     if ar[wallf].sum() < 0.03: continue
