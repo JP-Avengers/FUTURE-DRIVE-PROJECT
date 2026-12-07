@@ -50,6 +50,26 @@ def find_planes(c, n, ar, log):
             sel = n @ (s * a) > 0.9
             for dd, area in peaks(c[sel] @ (s * a), ar[sel], mina):
                 P.append(dict(n=s * a, d=dd, kind=kind, area=area, u=u))
+    if os.environ.get("S2S_LOCAL_PLANES", "0") != "0":
+        # 조각 벽: 위의 봉우리는 방 전체에서 넓은 평면만 잡는다. 복도처럼 벽이 문 · 기둥 · 벽감으로 2 m 마다 10 ~ 25 cm 씩 들락날락하면 벽의 24 % 만 판이 된다(잰 값).
+        # → 벽을 따라 3 m 창(1.5 m 씩 옮김)마다 따로 봉우리를 찾아, 이미 있는 평면에서 3 cm 넘게 떨어진 것을 더함. 평면은 여전히 두 벽 방향 그대로(기울이지 않음)이고, 어느 조각에 쓰일지는 chunks 가 정함.
+        nloc = 0; TILT = os.environ.get("S2S_LOCAL_PLANES", "0") == "2"       # 2: 조각마다 방향도 4도까지 맞춤 (한 번에 길게 찍은 복도는 벽이 조금씩 틀어져 있음 — 1도면 3 m 에 5 cm)
+        for a, b in ((u, w), (w, u)):
+            for s in (1, -1):
+                sel = n @ (s * a) > 0.9
+                if not sel.any(): continue
+                off, tt, ww = c[sel] @ (s * a), c[sel] @ b, ar[sel]; have = [(q["n"], q["d"]) for q in P if q["kind"] == "wall" and q["n"] @ (s * a) > 0.99]; cand = []
+                for t0 in np.arange(tt.min(), tt.max(), 1.5):
+                    m = (tt >= t0) & (tt < t0 + 3.0); cand += [(dd, area, t0) for dd, area in peaks(off[m], ww[m], 0.8)]
+                for dd, area, t0 in sorted(cand, key=lambda q: -q[1]):
+                    nn_, d_ = s * a, dd; mid = (s * a) * dd + b * (t0 + 1.5)                     # 이 조각의 가운데 자리
+                    if TILT:
+                        m = (tt >= t0) & (tt < t0 + 3.0) & (np.abs(off - dd) < 0.06)
+                        if ww[m].sum() > 0.5 and np.ptp(tt[m]) > 1.0:
+                            k_, b_ = np.polyfit(tt[m], off[m], 1, w=np.sqrt(ww[m]))                 # 벽을 따라 갈수록 평면에서 얼마나 벗어나는가 → 방향을 그만큼 돌림
+                            if abs(math.degrees(math.atan(k_))) < 4.0: nn_ = (s * a) - k_ * b; nn_ /= np.linalg.norm(nn_); d_ = float(np.average(c[sel][m] @ nn_, weights=ww[m])); mid = c[sel][m].mean(0)
+                    if all(abs(float(mid @ hn) - hd) >= 0.03 for hn, hd in have): P.append(dict(n=nn_, d=d_, kind="wall", area=area, u=u, local=True)); have.append((nn_, d_)); nloc += 1
+        log(f"   조각 벽 평면 {nloc}개를 더함")
     return P, th
 
 def plane_axes(p):
@@ -523,8 +543,10 @@ def sheet_mesh(p, ch):
 def read_frames(video, rows, small=None):
     """영상에서 줄 번호의 프레임만 (차례대로 넘기며) → {줄: RGB}"""
     rows = sorted(set(int(r) for r in rows)); out = {}; cap = cv2.VideoCapture(video); i = 0
+    # 프레임 간격이 고르지 않은 영상(예: 평균 55.9 fps — 촬영 중 프레임이 빠진 것)은 번호로 건너뛰면 엉뚱한 시각의 프레임이 나온다 (강의실 촬영에서 바닥에 의자 사진이 붙음). 그런 영상은 처음부터 차례대로만 읽음.
+    seq = min(abs(cap.get(cv2.CAP_PROP_FPS) - f_) for f_ in (24, 25, 30, 50, 60, 120)) > 0.2
     for r in rows:
-        if r - i > 90:
+        if r - i > 90 and not seq:
             cap.set(cv2.CAP_PROP_POS_FRAMES, r - 45); i = int(round(cap.get(cv2.CAP_PROP_POS_FRAMES)))
             if i > r - 5 or i < 0:
                 cap.release(); cap = cv2.VideoCapture(video); i = 0

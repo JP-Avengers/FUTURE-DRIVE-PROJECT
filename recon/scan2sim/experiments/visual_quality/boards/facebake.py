@@ -84,6 +84,15 @@ def pass_hits(B, pts, ks, tol=0.02):
         if not ok.any(): continue
         D = B.depth(k); i = np.flatnonzero(ok); dd = np.minimum.reduce([np.abs(np.where(D[v[i] + a, u[i] + b] > 0.2, D[v[i] + a, u[i] + b], 99.0) - z[i]) for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))]); inview[i] += 1; hit[i] += dd <= tol
     return inview, hit
+def pass_states(B, pts, ks, tol=0.03):
+    """구간 ks 의 깊이로 본 점들의 상태를 셈 → (맞음: 깊이가 tol 안, 뚫림: 깊이가 tol 넘게 뒤 = 카메라가 그 자리를 지나 뒤를 봄, 가림: 깊이가 tol 넘게 앞 = 다른 것에 가려짐)"""
+    pts = np.asarray(pts, np.float32); hit = np.zeros(len(pts), np.int32); thru = np.zeros(len(pts), np.int32); occ = np.zeros(len(pts), np.int32)
+    for k in ks:
+        T = B.T[k]; Xc = (pts - T[:3, 3]) @ T[:3, :3]; z = Xc[:, 2]; ok = z > 0.25; u = np.round(Xc[:, 0] / np.where(ok, z, 1) * B.fx + B.cx).astype(int); v = np.round(Xc[:, 1] / np.where(ok, z, 1) * B.fy + B.cy).astype(int); ok &= (u >= 2) & (u < B.w - 2) & (v >= 2) & (v < B.h - 2)
+        if not ok.any(): continue
+        D = B.depth(k); i = np.flatnonzero(ok); nb = np.stack([D[v[i] + a, u[i] + b] for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))]); val = nb > 0.2; dz = np.where(val, nb - z[i], np.nan)
+        any_ = val.any(0); h_ = (np.abs(dz) <= tol).any(0); t_ = any_ & ~h_ & (np.nanmin(np.where(val, dz, np.inf), 0) > tol); hit[i] += h_; thru[i] += t_; occ[i] += any_ & ~h_ & ~t_
+    return hit, thru, occ
 def atlas_mesh(faces, med, max_w=2048):
     """면들의 텍스쳐를 한 장에 줄지어 넣고 (v, f, uv, 그림) 을 만듦. 사진이 절반도 안 덮인 면 · 'solid' 면은 f['mt'](스캔 색 텍스쳐)가 있으면 그것, 없으면 med 색."""
     for f in faces:

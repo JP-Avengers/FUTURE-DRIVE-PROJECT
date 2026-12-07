@@ -9,6 +9,8 @@ def scenes(job, out, sheets=True, backdrop=True):
     if sheets:
         for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
             s = np.load(p); tex.append(cv2.imread(p[:-4] + ".jpg")[:, :, ::-1]); parts.append((s["v"], s["f"], None, s["uv"], len(tex) - 1))
+    for p in sorted(glob.glob(os.path.join(out, "extra_*.npz"))):          # 정점 색 메쉬를 더한 것 (boards/vt_chairs.py — 한 구간으로 다시 만든 의자)
+        e = np.load(p); parts.append((e["v"], e["f"], e["c"], None, -1))
     return G, before, vtc.Scene(parts, tex)
 def label(img, s):
     img = img.copy(); cv2.rectangle(img, (0, 0), (10 + 13 * len(s), 26), (0, 0, 0), -1); cv2.putText(img, s, (6, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA); return img

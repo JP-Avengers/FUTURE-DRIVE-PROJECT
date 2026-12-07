@@ -35,8 +35,10 @@ def color_small(d, k):
 def read_frames(video, rows):
     """영상에서 줄 번호의 원본 프레임 (1920×1440 RGB) → {줄: 그림}. 차례대로 읽음 (정확)"""
     rows = sorted(set(int(r) for r in rows)); out = {}; cap = cv2.VideoCapture(video); i = 0
+    # 프레임 간격이 고르지 않은 영상(예: 평균 55.9 fps — 촬영 중 프레임이 빠진 것)은 번호로 건너뛰면 엉뚱한 시각의 프레임이 나온다 (강의실 촬영에서 바닥에 의자 사진이 붙음). 그런 영상은 처음부터 차례대로만 읽음.
+    seq = min(abs(cap.get(cv2.CAP_PROP_FPS) - f_) for f_ in (24, 25, 30, 50, 60, 120)) > 0.2
     for r in rows:
-        if r - i > 90:
+        if r - i > 90 and not seq:
             cap.set(cv2.CAP_PROP_POS_FRAMES, r - 45); i = int(round(cap.get(cv2.CAP_PROP_POS_FRAMES)))
             if i > r - 5 or i < 0: cap.release(); cap = cv2.VideoCapture(video); i = 0
         while i < r: cap.grab(); i += 1

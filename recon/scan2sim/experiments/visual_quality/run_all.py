@@ -1,7 +1,7 @@
 """엔진 결과(작업 폴더) 하나에 화질 단계를 처음부터 끝까지 차례로 돌림.
 python run_all.py <작업> <출력 폴더> [--base=<이미 있는 vt 출력>] [--shift=-2]
 차례: 사람 구간 찾기(people_frames) → 배경막 · 평면 판 · 모서리 · 기둥 면(vt_corners) → 평평한 조각 세기(census ×2) → 판(vt_panels)
-      → 곧은 기둥(vt_posts) → 상자(vt_boxes) → 책장(vt_shelves) → 책상 윗판(vt_desks)
+      → 곧은 기둥(vt_posts) → 상자(vt_boxes) → 책장(vt_shelves) → 책상 윗판(vt_desks) → 의자(vt_chairs)
  --base 를 주면 판까지(앞의 넷)는 건너뛰고 그 출력에서 시작 (판 후보 찾기가 흔들려서, 확인해 둔 판을 그대로 쓰고 싶을 때).
  --shift 는 사진을 몇 프레임 당겨 쓸지 (one_frame/RESULT.md, 기본은 당기지 않음).
 결과: <출력 폴더>/final (마지막 단계의 출력) · summary.json (단계마다 걸린 시간 · 바꾼 개수) · <단계>.log. 엔진 파일은 건드리지 않음."""
@@ -41,9 +41,10 @@ if not base:
 run("4_posts", [B("vt_posts.py"), job, base, D("4_posts")])
 run("5_boxes", [B("vt_boxes.py"), job, D("4_posts"), D("5_boxes")] + P)
 run("6_shelves", [B("vt_shelves.py"), job, D("5_boxes"), D("6_shelves")] + P)
-run("7_desks", [B("vt_desks.py"), job, D("6_shelves"), D("final")] + P)
+run("7_desks", [B("vt_desks.py"), job, D("6_shelves"), D("7_desks")] + P)
+run("8_chairs", [B("vt_chairs.py"), job, D("7_desks"), D("final")] + P)
 r = json.load(open(os.path.join(D("final"), "result.json"), encoding="utf-8"))
 summ["result"] = dict(sheets=len(r["sheets"]), posts=len(r.get("posts", [])), boxes=len(r.get("boxes", [])), shelves=[(s_["uprights"], s_["shelves"]) for s_ in r.get("shelves", [])],
-                      desks=len(r.get("desks", [])), total_s=round(sum(s_["seconds"] for s_ in summ["steps"]), 1))
+                      desks=len(r.get("desks", [])), chairs=len(r.get("chairs", [])), total_s=round(sum(s_["seconds"] for s_ in summ["steps"]), 1))
 json.dump(summ, open(D("summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(json.dumps(summ["result"], ensure_ascii=False))

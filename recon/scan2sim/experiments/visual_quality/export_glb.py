@@ -22,6 +22,8 @@ for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
     if max(im.size) > TEX: k = TEX / max(im.size); im = im.resize((max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))), Image.LANCZOS)
     mat = trimesh.visual.material.PBRMaterial(baseColorTexture=im, doubleSided=True, metallicFactor=0.0, roughnessFactor=1.0)
     m = trimesh.Trimesh(s["v"].astype(np.float64) @ R.T, s["f"], visual=trimesh.visual.TextureVisuals(uv=s["uv"].astype(np.float64), material=mat), process=False); sc.add_geometry(m, geom_name=os.path.basename(p)[:-4])
-cam = vtc.cameras(job); k = len(cam["T"]) // 4; eye = cam["T"][k][:3, 3] @ R.T; look = (cam["T"][k][:3, 3] + 1.5 * cam["T"][k][:3, 2]) @ R.T        # 촬영의 1/4 지점에서 서 있던 자리 · 보던 쪽 → 보기 화면의 시작 시점
+for p in sorted(glob.glob(os.path.join(out, "extra_*.npz"))): e = np.load(p); colored(e["v"], e["f"], e["c"], os.path.basename(p)[:-4])
+cam = vtc.cameras(job); Cc = cam["T"][:, :3, 3]; mid = np.median(Cc, 0); k = int(np.argmin(np.linalg.norm(Cc[:, :2] - mid[:2], axis=1)))        # 시작 시점: 촬영자가 다닌 자리들의 가운데(= 방 가운데쯤)에서, 거기를 지날 때 보던 쪽으로
+fw = cam["T"][k][:3, 2] * [1, 1, 0]; fw /= np.linalg.norm(fw) + 1e-9; eye = np.r_[mid[:2], Cc[k, 2]] @ R.T; look = (np.r_[mid[:2], Cc[k, 2] - 0.3] + 2.0 * fw) @ R.T
 start = ",".join(f"{x:.2f}" for x in np.r_[eye, look])
 sc.export(dst); print(json.dumps(dict(start=start, glb=dst, mb=round(os.path.getsize(dst) / 1e6, 1), parts=len(sc.geometry), visual_faces=int((~drop).sum())), ensure_ascii=False))
