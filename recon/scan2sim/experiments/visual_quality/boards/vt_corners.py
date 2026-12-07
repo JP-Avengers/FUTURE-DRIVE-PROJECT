@@ -19,7 +19,7 @@ o_classify, o_fill, o_sel = vt.classify, vt.fill_candidates, vt.select_views
 # 직육면체 면 (--box): 양 끝이 직각 면과 만나는 선이고 그중 하나 이상이 바깥 모서리(기둥처럼 튀어나온 모서리)인 서 있는 면은, 선에서 선까지를 곧은 직사각형 한 장으로.
 # 기둥 옆면처럼 축에서 2~3도 틀어져 스캔된 면은 원래 '기운 면' 규칙에 걸려 판이 절반만 붙었음 → 직육면체의 면이면 그 규칙을 넘김. 면들이 같은 선에서 만나므로 톱니 경계가 없음.
 # 조건: 폭 0.2 ~ 2.5 m · 높이 1 m 이상 · 그 안의 85 % 이상에 스캔 면이 있음(면에서 5 cm 안) · 벗어남(95 %) ≤ 3 cm · 앞에 놓인 것 ≤ 30 % · 양 끝 선의 60 % 이상에 상대 면이 있음
-BOX, BOXES, OFF, NEAR, COSMIN, REFNEAR = "--box" in sys.argv, [], vt.OFF, 0.06, 0.6, 0.14
+BOX, BOXES, OFF, NEAR, COSMIN = "--box" in sys.argv, [], vt.OFF, 0.06, 0.6
 o_find, o_clean, o_mesh, o_bake = vt.find_planes, vt.clean_mask, vt.sheet_mesh, vt.bake
 def find_planes(c, n, ar, log):
     P, th = o_find(c, n, ar, log)
@@ -40,7 +40,7 @@ def box_face(p, ch):
         if not (xs[0] - CELL < xq < xs[-1] + CELL): continue
         Pl = (p["n"] * p["d"] + xq * e1)[None] + ys[:, None] * e2[None]                                               # 선 위의 점 (높이마다)
         lines.append((xq, 1.0 if a > 0 else -1.0, np.isfinite(t.query(Pl - 0.10 * p["n"], distance_upper_bound=0.08)[0]), np.isfinite(t.query(Pl + 0.10 * p["n"], distance_upper_bound=0.08)[0])))
-    B = np.zeros(on.shape, bool); snap = []; seen = set(); NL = np.zeros(on.shape, bool); RN = np.zeros(on.shape, bool)
+    B = np.zeros(on.shape, bool); snap = []; seen = set(); NL = np.zeros(on.shape, bool)
     P2 = vt.cell_points(p, ch, 0.60).astype(np.float32); t2, _, _ = SC.cast(P2.reshape(-1, 3), np.broadcast_to((-p["n"]).astype(np.float32), P2.shape).reshape(-1, 3))
     big = ch["front"] & (t2.reshape(on.shape) < 0.60 - 0.08)     # 면 앞 8 cm 넘게 나온 것만 물체. 그보다 얕은 것(모서리의 둥근 살 · 스캔이 겹쳐 생긴 두 겹)은 판이 대신함
     for xa, sa, backa, fronta in lines:                         # 바깥 모서리에서 시작: 면은 상대 면의 뒤쪽(-sa)에 있음
@@ -68,9 +68,9 @@ def box_face(p, ch):
             st["ok"] = why is None; st["why"] = why; BOXES.append(st)
             if why is None and not DRY:
                 B[R] = True; snap += [(xa, sa, ys[j0] - CELL, ys[j1 - 1] + CELL), (xb, sb, ys[j0] - CELL, ys[j1 - 1] + CELL)]
-                for xc in [xa] + ([xb] if st["convex_ends"] == 2 else []): NL[j0:j1, i0:i1] |= (np.abs(xs[i0:i1] - xc) < NEAR)[None, :]; RN[j0:j1, i0:i1] |= (np.abs(xs[i0:i1] - xc) < REFNEAR)[None, :]
+                for xc in [xa] + ([xb] if st["convex_ends"] == 2 else []): NL[j0:j1, i0:i1] |= (np.abs(xs[i0:i1] - xc) < NEAR)[None, :]
             break
-    ch["box"], ch["box_snap"], ch["box_near"], ch["box_front"], ch["box_refnear"] = B, snap, NL, big, RN
+    ch["box"], ch["box_snap"], ch["box_near"], ch["box_front"] = B, snap, NL, big
     return B
 def clean_mask(ch):
     o_clean(ch); B = ch.get("box")
@@ -78,12 +78,9 @@ def clean_mask(ch):
         zb = ndi.binary_dilation(ch["box_front"], iterations=3); ch["zone"] = np.where(B, zb, ch["zone"]); B = B & ~zb
         ch["box"] = B; ch["box_near"] = ch["box_near"] & B; ch["sup"] = ch["sup"] | B; ch["fmode"] = np.where(B, 0, ch["fmode"]).astype(np.uint8)
 def bake(p, ch, cam, photos, small_cache):
-    RN = ch.get("box_refnear")
-    if RN is not None and RN.any():                             # 바깥 모서리 옆 14 cm 의 기준 색: 원래 메쉬 색은 옆면의 색이 섞여 있음(이 기둥에서 재 보니 모서리에서 11 ~ 13 cm 까지) → 같은 높이의 면 안쪽 색을 가로로 이어 붙임.
-        ref = ch["ref"].copy(); m = (ch["sup"] & ~RN).astype(np.float32); todo = RN.copy()   # 굽는 쪽은 사진의 넓은 밝기를 이 기준 색에 맞추므로, 여기가 틀리면 사진을 입혀도 모서리로 갈수록 밝아짐(어두워짐)
-        for sx in (4.0, 10.0):
-            den = cv2.GaussianBlur(m, (0, 0), sx, sigmaY=1.5); bl = cv2.GaussianBlur(ch["ref"] * m[..., None], (0, 0), sx, sigmaY=1.5) / np.maximum(den, 1e-4)[..., None]; t = todo & (den > 0.05); ref[t] = bl[t]; todo &= ~t
-        ch["ref"] = ref
+    NL = ch.get("box_near")
+    if NL is not None and NL.any():                             # 바깥 모서리 옆 칸의 기준 색: 원래 메쉬 색은 옆면 색이 섞여 있음 → 면 안쪽 색을 이어 붙임
+        ref = ch["ref"].copy(); bl, den = vt.nblur(ref, ch["sup"] & ~NL, 3.0); m = NL & (den > 0.02); ref[m] = bl[m]; ch["ref"] = ref
     r = o_bake(p, ch, cam, photos, small_cache); B = ch.get("box")
     if B is not None and B.any() and not ch["rolled_back"]:
         # 사진이 없는 칸(모서리 옆 · 가려진 곳 · 판 끝)은 원래 메쉬 색으로 채워지는데, 사진으로 구운 칸과 밝기가 달라 경계에 띠가 보였음.
