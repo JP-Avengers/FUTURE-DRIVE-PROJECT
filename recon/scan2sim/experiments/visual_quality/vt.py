@@ -446,7 +446,7 @@ def bake(p, ch, cam, photos, small_cache):
         if not m.any() or k not in photos: continue
         jj, ii = np.nonzero(m[::-1]); pad = 3
         y0, y1, x0, x1 = max(0, jj.min() - pad) * TPC, min(ny, jj.max() + 1 + pad) * TPC, max(0, ii.min() - pad) * TPC, min(nx, ii.max() + 1 + pad) * TPC
-        H = homography(p, ch, cam["T"][k], cam["Kf"][k])
+        H = homography(p, ch, ch.get("Tp", cam["T"])[k], cam["Kf"][k])
         Ta, sh = align(photos[k], H, refc, m[::-1] & supf); H = H @ Ta
         if sh: ch.setdefault("shifts", []).append(sh)
         img = vtc.srgb2lin(warp(photos[k], H, (Ww, Hh), (x0, y0, x1 - x0, y1 - y0)).astype(np.float32) / 255)
@@ -483,7 +483,7 @@ def bake(p, ch, cam, photos, small_cache):
     bb_, ba_ = band(g(cv2.resize(ref_t, (w2, h2), interpolation=cv2.INTER_AREA))), band(g(cv2.resize(out, (w2, h2), interpolation=cv2.INTER_AREA)))
     for k, vm in ch["held"]:
         if k not in photos: continue
-        H = homography(p, ch, cam["T"][k], cam["Kf"][k]) @ np.diag([2.0, 2.0, 1.0]) @ np.array([[1, 0, .25], [0, 1, .25], [0, 0, 1.0]])
+        H = homography(p, ch, ch.get("Tp", cam["T"])[k], cam["Kf"][k]) @ np.diag([2.0, 2.0, 1.0]) @ np.array([[1, 0, .25], [0, 1, .25], [0, 0, 1.0]])
         ph = vtc.srgb2lin(warp(photos[k], H, (w2, h2), (0, 0, w2, h2)).astype(np.float32) / 255)
         mk = cv2.resize(up(vm & supc), (w2, h2), interpolation=cv2.INTER_NEAREST) > 0.5
         mk = ndi.binary_erosion(mk, iterations=6)
@@ -631,6 +631,11 @@ def run(job, out, only_backdrop=False, log=print, max_frames=500):
     scene = vtc.Scene(vtc.base_parts(G, ("Visual",)))
     vids = list(range(len(cam["ids"]))); small_cache = {}
     work = []
+    # S2S_FLOOR_POSES=<npy>: 바닥에 사진을 펼 때만 쓰는 카메라 자세(맵 좌표, poses_override 와 같은 꼴 — pose_photo/solve.py 가 바닥 사진끼리 맞도록 푼 것).
+    # 깊이 · 메쉬 · 다른 판은 원래 자세 그대로. 자세 자체를 이것으로 바꾸면 깊이가 벌어지지만(pose_photo/RESULT.md), 사진을 펴는 데만 쓰면 바닥 타일 줄이 이어진다.
+    Tfloor = None
+    if os.environ.get("S2S_FLOOR_POSES"):
+        Tin = np.array(json.load(open(os.path.join(job, "build", "transform.json"), encoding="utf-8"))["T_input_to_scene"]); Tfloor = np.einsum("ij,njk->nik", Tin, np.load(os.environ["S2S_FLOOR_POSES"]))
     for p in planes:
         if p["kind"] == "horiz" and p["n"][2] > 0 and abs(p["d"]) > 0.15: continue
         if p["kind"] == "horiz" and p["n"][2] < 0 and -p["d"] < 1.9: continue
@@ -638,6 +643,7 @@ def run(job, out, only_backdrop=False, log=print, max_frames=500):
         for ch in chs:
             t0 = time.time(); classify(p, ch, scene, planes); ch["fillc"] = fill_candidates(p, ch); tic("면 위 판정", t0)
             if ch["sup"].sum() * CELL * CELL < 0.8: continue
+            if Tfloor is not None and p["kind"] == "horiz" and p["n"][2] > 0: ch["Tp"] = Tfloor
             t0 = time.time(); views, thr, seen, agree = view_pass(p, ch, cam, vids, depth_cache); tic("사진 견주기", t0)
             t0 = time.time(); decide_fill(p, ch, thr, seen, agree); clean_mask(ch, p["kind"]); select_views(p, ch, cam, views, small_cache); tic("사진 고르기", t0)
             work.append((p, ch))
