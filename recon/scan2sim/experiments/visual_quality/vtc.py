@@ -95,3 +95,43 @@ def base_parts(G, names=("Visual", "FloorFill", "FloorPatch")):
 
 def read_depth(p):
     return cv2.imread(p, cv2.IMREAD_UNCHANGED).astype(np.float32) / 1000.0
+
+
+_TS = {}
+def frame_times(video):
+    """영상의 프레임마다 시각(ms) — 한 번 훑어 재고 임시 폴더에 적어 둠 (같은 영상이면 다시 재지 않음)"""
+    import tempfile, hashlib
+    if video in _TS: return _TS[video]
+    f = os.path.join(tempfile.gettempdir(), "s2s_frame_times_" + hashlib.md5(f"{os.path.abspath(video)}|{os.path.getsize(video)}".encode()).hexdigest() + ".npy")
+    if os.path.exists(f): ts = np.load(f)
+    else:
+        cap = cv2.VideoCapture(video); ts = []
+        while cap.grab(): ts.append(cap.get(cv2.CAP_PROP_POS_MSEC))
+        cap.release(); ts = np.array(ts); np.save(f, ts)
+    _TS[video] = ts; return ts
+
+def read_frames_exact(video, rows):
+    """영상에서 줄 번호의 프레임 (1920×1440 RGB) → {줄: 그림}. 프레임 번호가 아니라 **프레임의 시각**으로 자리를 찾음.
+    (번호로 건너뛰면 프레임 간격이 고르지 않은 영상에서 엉뚱한 시각의 프레임이 나오고 — 강의실 촬영, 고른 영상에서도 한 프레임씩 흔들린다. 시각으로 건너뛴 뒤, 읽은 프레임의 시각을 시각표와 견줘 몇 번째인지 확인하며 읽음)"""
+    ts = frame_times(video); n = len(ts); rows = sorted(set(int(r) for r in rows if 0 <= int(r) < n)); out = {}; cap = cv2.VideoCapture(video); i = -1          # i = 방금 잡은 프레임의 번호
+    for r in rows:
+        if r <= i: continue
+        if i < 0 or r - i > 60:
+            cap.set(cv2.CAP_PROP_POS_MSEC, float(ts[max(r - 20, 0)])); i = None
+        while True:
+            if not cap.grab(): break
+            t = cap.get(cv2.CAP_PROP_POS_MSEC)
+            if i is None:
+                lo = max(r - 400, 0); i = lo + int(np.argmin(np.abs(ts[lo:r + 400] - t)))
+            else: i += 1
+            if i >= r: break
+        if i == r:
+            ok, f = cap.retrieve()
+            if ok: out[r] = f[:, :, ::-1].copy()
+        elif i is None or i > r:                                    # 건너뛴 자리가 목표를 지나침 → 처음부터 차례대로
+            cap.release(); cap = cv2.VideoCapture(video); i = -1
+            while i < r and cap.grab(): i += 1
+            if i == r:
+                ok, f = cap.retrieve()
+                if ok: out[r] = f[:, :, ::-1].copy()
+    cap.release(); return out

@@ -33,54 +33,8 @@ def color_small(d, k):
     return cv2.imread(d["fr"]["color"][k])[:, :, ::-1]
 
 def read_frames(video, rows):
-    """영상에서 줄 번호의 원본 프레임 (1920×1440 RGB) → {줄: 그림}. 차례대로 읽음 (정확)"""
-    rows = sorted(set(int(r) for r in rows)); out = {}; cap = cv2.VideoCapture(video); i = 0
-    # 프레임 간격이 고르지 않은 영상(예: 평균 55.9 fps — 촬영 중 프레임이 빠진 것)은 번호로 건너뛰면 엉뚱한 시각의 프레임이 나온다 (강의실 촬영에서 바닥에 의자 사진이 붙음). 그런 영상은 처음부터 차례대로만 읽음.
-    seq = min(abs(cap.get(cv2.CAP_PROP_FPS) - f_) for f_ in (24, 25, 30, 50, 60, 120)) > 0.2
-    for r in rows:
-        if r - i > 90 and not seq:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, r - 45); i = int(round(cap.get(cv2.CAP_PROP_POS_FRAMES)))
-            if i > r - 5 or i < 0: cap.release(); cap = cv2.VideoCapture(video); i = 0
-        while i < r: cap.grab(); i += 1
-        ok, f = cap.read(); i += 1
-        if ok: out[r] = f[:, :, ::-1].copy()
-    cap.release(); return out
-
-def build_mesh(d, P, out_dir, voxel=0.02, depth_map_root=None):
-    """자세 P 로 엔진의 메쉬 만들기를 그대로 돌림 → <out_dir>/mesh_raw.ply (맵 좌표). depth_map_root = 깊이를 바꾼 맵 폴더를 쓸 때"""
-    t = d["t"]; fixed = {round(float(a), 6): T for a, T in zip(t, P)}
-    pf = lambda times, poses: (np.array([fixed[round(float(a), 6)] for a in times]), dict(method="given", applied=True, status="applied", steps=[]))
-    stray_mesh.build(depth_map_root or d["mp"], out_dir, voxel=voxel, log=lambda s: None, pose_fix=pf, capture=None)
-    return os.path.join(out_dir, "mesh_raw.ply")
-
-# ───────── 지표 1: 시간 차별 어긋남 (자세가 맞으면 깊이 잡음 1~2 cm 만 남음)
-def driftcurve(d, P, step=8, max_pairs=500, seed=0):
-    """같은 면을 본 두 키프레임: 한 장의 깊이 점을 다른 장으로 옮겨 그 장이 잰 깊이와 견준 차 (cm) — 두 장의 시간 차 구간별 중앙값 · 90% 값.
-    → [dict(gap_s, pairs, med_cm, p90_cm)]. 같은 seed 면 같은 쌍을 뽑으므로 자세끼리 견줄 수 있음"""
-    fr = d["fr"]; w, h, fx, fy, cx, cy = d["K"]; ks = np.arange(0, len(fr["ids"]), step); t = d["t"][ks]
-    u, v = np.meshgrid(np.arange(4, w, 8), np.arange(4, h, 8)); u, v = u.ravel(), v.ravel(); D = [depth(d, k) for k in ks]
-    def pair(a, b):
-        z = D[a][v, u]; m = (z > 0.3) & (z < 3.5); z = z[m]
-        if len(z) < 100: return None
-        X = np.stack([(u[m] - cx) / fx * z, (v[m] - cy) / fy * z, z], 1) @ P[ks[a]][:3, :3].T + P[ks[a]][:3, 3]
-        Xc = (X - P[ks[b]][:3, 3]) @ P[ks[b]][:3, :3]; zz = Xc[:, 2]; ok = zz > 0.3
-        uu, vv = np.round(Xc[ok, 0] / zz[ok] * fx + cx).astype(int), np.round(Xc[ok, 1] / zz[ok] * fy + cy).astype(int); zz = zz[ok]
-        inb = (uu >= 2) & (uu < w - 2) & (vv >= 2) & (vv < h - 2)
-        if inb.sum() < 120: return None
-        dd = D[b][vv[inb], uu[inb]]; val = dd > 0.3; e = np.abs(zz[inb][val] - dd[val]); near = e < 0.4
-        if near.sum() < 80 or near.mean() < 0.5: return None      # 같은 면을 본 쌍만
-        return float(np.median(e[near]))
-    rng = np.random.default_rng(seed); out = []
-    for lo, hi in BINS:
-        I, J = np.nonzero((t[None, :] - t[:, None] > lo) & (t[None, :] - t[:, None] <= hi))
-        if not len(I): continue
-        sel = rng.permutation(len(I))[:3000]; r = []
-        for a, b in zip(I[sel], J[sel]):
-            e = pair(a, b)
-            if e is not None: r.append(e)
-            if len(r) >= max_pairs: break
-        out.append(dict(gap_s=f"{lo}-{hi}", pairs=len(r), med_cm=round(100 * float(np.median(r)), 2) if len(r) >= 20 else None, p90_cm=round(100 * float(np.percentile(r, 90)), 2) if len(r) >= 20 else None))
-    return out
+    """영상에서 줄 번호의 프레임만 → {줄: RGB}. 프레임의 시각으로 자리를 찾아 정확히 그 프레임을 읽음 (vtc.read_frames_exact)"""
+    import vtc as _v; return _v.read_frames_exact(video, rows)
 
 def drift_score(curve):
     """한 줄 요약: short = 3초 안 (깊이 잡음 수준) · long = 2분 넘는 구간들의 중앙값 평균 (쌍 수로 가중) · ratio = long / short. 합격 기준: ratio ≤ 1.5"""
