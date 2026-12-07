@@ -15,7 +15,8 @@ opt = lambda k, v: next((a[len(k) + 3:] for a in sys.argv if a.startswith(f"--{k
 job, src, out = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; DRY = "--dry" in sys.argv; t0 = time.time()
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; c, n, ar = vt.face_data(V, F); drop = np.load(os.path.join(src, "visual_drop.npy")); ZF = float(np.median(G["FloorFill"][0][:, 2])) if "FloorFill" in G else 0.0
 res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8")); cam0 = vtc.cameras(job); N = len(cam0["T"]); KI = np.arange(N); people = np.zeros(N, bool)
-for r_ in opt("people", "0-150,1440-1460,1720-1785,1910-1930").split(","):          # 사람이 찍힌 구간 (기본값은 연구실 촬영)
+for r_ in opt("people", "").split(","):          # 사람이 찍힌 구간 (기본값은 연구실 촬영)
+    if not r_: continue
     a_, b_ = r_.split("-"); people |= (KI >= int(a_)) & (KI <= int(b_))
 fl = [s_ for s_ in res["sheets"] if s_.get("kind") == "horiz" and abs(s_["n"][2]) > 0.9 and abs(s_["d"]) < 0.3]; ZFL = float(max(fl, key=lambda s_: s_.get("area", 0))["d"]) * float(np.sign(max(fl, key=lambda s_: s_.get("area", 0))["n"][2])) if fl else ZF       # 진짜 바닥 높이 (바닥 판). ZF 는 바닥 메움 면이라 몇 cm 낮을 수 있음
 B = facebake.Baker(job, people); T = B.T; w, h, fx, fy, cx, cy = B.w, B.h, B.fx, B.fy, B.cx, B.cy; uu, vv = np.meshgrid(np.arange(w), np.arange(h))
@@ -103,7 +104,10 @@ if opt("pic", ""):
         tiles.append(v8)
     if tiles: Wm = max(t_.shape[1] for t_ in tiles); cv2.imwrite(opt("pic", ""), np.vstack([np.pad(t_, ((0, 0), (0, Wm - t_.shape[1]), (0, 0))) for t_ in tiles])[:, :, ::-1])
 print(f"책장 {len(units)} · {time.time() - t0:.0f}초", flush=True)
-if DRY or not units: sys.exit()
+if DRY: sys.exit()
+if not units:                                                     # 하나도 없어도 출력은 만든다 (다음 단계가 이 폴더에서 이어 감 — run_all.py)
+    if os.path.isdir(out): shutil.rmtree(out)
+    shutil.copytree(src, out); res["shelves"] = []; res["shelves_s"] = round(time.time() - t0, 1); json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float); sys.exit()
 
 # 3) 판 → 면. 벽 좌표 (a 벽 따라, b 벽에서 앞으로, z)
 if os.path.isdir(out): shutil.rmtree(out)

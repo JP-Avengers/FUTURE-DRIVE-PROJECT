@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>scan2sim 결과 3D 보기</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1b1b; color: #eee; font-family: "Malgun Gothic", sans-serif; overflow: hidden; }
+  #bar { position: fixed; left: 0; top: 0; right: 0; padding: 8px 12px; background: rgba(0, 0, 0, .6); font-size: 14px; z-index: 2; }
+  #bar button { margin-right: 6px; padding: 4px 10px; font-size: 14px; cursor: pointer; }
+  #bar button.on { background: #ffd966; }
+  #msg { margin-left: 10px; color: #ffd966; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./three/build/three.module.min.js", "three/addons/": "./three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar"><span id="buttons"></span><span>왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 가까이/멀리 · 더블클릭 = 그 자리를 가운데로</span><span id="msg">읽는 중…</span></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+// 주소: view3d.html?f=이름1:파일1.glb,이름2:파일2.glb  (이름을 빼면 파일 이름)
+const items = (new URLSearchParams(location.search).get("f") || "결과:result.glb").split(",").map(s => { const i = s.indexOf(":"); return i < 0 ? { name: s, file: s } : { name: s.slice(0, i), file: s.slice(i + 1) }; });
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xffffff);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const groups = {}, msg = document.getElementById("msg"), buttons = document.getElementById("buttons");
+let first = true;
+
+function show(name) {
+  for (const k in groups) groups[k].visible = k === name;
+  for (const b of buttons.children) b.className = b.textContent === name ? "on" : "";
+}
+function load(i) {
+  if (i >= items.length) { msg.textContent = ""; return; }
+  const it = items[i]; msg.textContent = it.name + " 읽는 중…";
+  new GLTFLoader().load(it.file, g => {
+    // 스캔의 색에는 이미 조명이 들어 있으므로, 조명 없이 색 그대로 그림
+    g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshBasicMaterial({ map: m.map || null, vertexColors: !!o.geometry.attributes.color, side: THREE.DoubleSide }); } });
+    groups[it.name] = g.scene; scene.add(g.scene);
+    const b = document.createElement("button"); b.textContent = it.name; b.onclick = () => show(it.name); buttons.appendChild(b);
+    if (first) {
+      first = false; const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
+      camera.position.set(c.x, box.min.y + 1.5, c.z); controls.target.set(c.x + 1.5, box.min.y + 1.1, c.z + 0.6); controls.update();   // 방 가운데, 눈높이에서 앞을 보며 시작
+    }
+    show(items[0].name); load(i + 1);
+  }, p => { if (p.total) msg.textContent = it.name + " 읽는 중… " + Math.round(100 * p.loaded / p.total) + " %"; }, e => { msg.textContent = it.name + " 을(를) 읽지 못함: " + e; });
+}
+load(0);
+renderer.domElement.addEventListener("dblclick", ev => {
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(ev.clientX / innerWidth * 2 - 1, -ev.clientY / innerHeight * 2 + 1), camera);
+  const hit = ray.intersectObjects(scene.children, true).find(h => h.object.visible && h.object.parent.visible !== false); if (hit) { controls.target.copy(hit.point); controls.update(); }
+});
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+(function tick() { requestAnimationFrame(tick); controls.update(); renderer.render(scene, camera); })();
+</script>
+</body>
+</html>

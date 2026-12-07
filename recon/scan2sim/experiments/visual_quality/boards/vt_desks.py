@@ -15,11 +15,12 @@ opt = lambda k, v: next((a[len(k) + 3:] for a in sys.argv if a.startswith(f"--{k
 job, src, out = [a for a in sys.argv[1:] if not a.startswith("--")][:3]; DRY = "--dry" in sys.argv; t0 = time.time()
 G = vtc.read_prims(vtc.usd_path(job)); V, F, C = G["Visual"]; c, n, ar = vt.face_data(V, F); drop = np.load(os.path.join(src, "visual_drop.npy")); ZF = float(np.median(G["FloorFill"][0][:, 2])) if "FloorFill" in G else 0.0
 res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8")); cam0 = vtc.cameras(job); N = len(cam0["T"]); KI = np.arange(N); people = np.zeros(N, bool)
-for r_ in opt("people", "0-150,1440-1460,1720-1785,1910-1930").split(","):
+for r_ in opt("people", "").split(","):
+    if not r_: continue
     a_, b_ = r_.split("-"); people |= (KI >= int(a_)) & (KI <= int(b_))
 fl = [s_ for s_ in res["sheets"] if s_.get("kind") == "horiz" and abs(s_["n"][2]) > 0.9 and abs(s_["d"]) < 0.3]; ZFL = float(max(fl, key=lambda s_: s_.get("area", 0))["d"]) * float(np.sign(max(fl, key=lambda s_: s_.get("area", 0))["n"][2])) if fl else ZF
 B = facebake.Baker(job, people); T = B.T; w, h, fx, fy, cx, cy = B.w, B.h, B.fx, B.fy, B.cx, B.cy; uu, vv = np.meshgrid(np.arange(w), np.arange(h))
-RES, Z0, Z1, BAND, AMIN, TH, EXP, GUARD, FILLMIN = 0.01, 0.55, 0.95, 0.02, 0.25, 0.025, 0.04, 1.25, 0.70       # 칸 · 윗판 높이 범위 · 높이 띠 · 가장 작은 넓이 · 판 두께 · 지우는 범위 · 깊이 지킴 · 곧게 맞추는 각 · 가장자리
+RES, Z0, Z1, BAND, AMIN, TH, EXP, GUARD, FILLMIN, BANDZ = 0.01, 0.55, 0.95, 0.02, 0.25, 0.025, 0.04, 1.25, 0.70, 0.15       # 칸 · 윗판 높이 범위 · 높이 띠 · 가장 작은 넓이 · 판 두께 · 지우는 범위 · 깊이 지킴 · 곧게 맞추는 각 · 가장자리
 
 # 1) 위를 보는 깊이 점을 지도에 쌓음
 Cc = T[:, :2, 3]; x0, y0 = Cc.min(0) - 1.5; x1, y1 = Cc.max(0) + 1.5; Wm, Hm = int((x1 - x0) / RES), int((y1 - y0) / RES); NZ = int(round((Z1 - Z0) / 0.01)); vol = np.zeros((NZ, Hm, Wm), np.uint16)
@@ -83,7 +84,10 @@ if opt("pic", ""):
     for d_ in desks: cv2.polylines(im, [np.round((d_["poly"] - [x0, y0]) / RES).astype(np.int32)], True, (255, 255, 255), 1)
     cv2.imwrite(opt("pic", ""), im[::-1][:, :, ::-1])
 print(f"윗판 후보 {len(desks)} · {time.time() - t0:.0f}초", flush=True)
-if DRY or not desks: sys.exit()
+if DRY: sys.exit()
+if not desks:                                                     # 하나도 없어도 출력은 만든다 (다음 단계가 이 폴더에서 이어 감 — run_all.py)
+    if os.path.isdir(out): shutil.rmtree(out)
+    shutil.copytree(src, out); res["desks"] = []; res["desks_s"] = round(time.time() - t0, 1); json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float); sys.exit()
 
 # 3) 판마다: 이미 판이 있으면 건너뜀 → 윗면 굽기 → 판 · 지우기 · 지킴
 if os.path.isdir(out): shutil.rmtree(out)
@@ -102,11 +106,20 @@ def outside_ok(pm, zt):
     원래 메쉬는 실제 책상보다 사방으로 2 cm 쯤 부풀어 있어 판 밖에 얇은 테두리가 남아 떠 보인다 → 지움. 원본에 윗면이 있는 곳(책상이 판보다 더 이어짐 — 물건에 가려 네모가 짧게 잡힌 끝)은 남김(지우면 흰 틈)."""
     iz = int(np.clip(round((zt - ZFL - Z0) / 0.01), 2, NZ - 3)); band = vol[iz - 2:iz + 3].sum(0); ev = ndi.binary_opening(band > max(3.0, 0.05 * float(np.percentile(band[band > 0], 95))), iterations=2); keep = ev & ~ndi.binary_dilation(pm, iterations=2)
     keepf = np.zeros(len(c), bool); keepf[fin] = keep[fij[fin, 1], fij[fin, 0]]; return ~(keepf & (np.abs(n[:, 2]) > 0.7))
-def under_phantoms(cand, zt, center):
-    """윗판 아래 25 cm 안 · 위 4 cm 안에 남은 면 가운데, 깊이 원본이 '없다'고 하는 면 (facebake.phantom). 진짜 다리 · 의자 등받이는 깊이가 받쳐 주므로 남음."""
-    idx = np.flatnonzero(cand & (c[:, 2] > zt - 0.25) & (c[:, 2] < zt + EXP)); out_ = np.zeros(len(c), bool)
-    if len(idx): out_[idx] = facebake.phantom(B, c[idx], center)[0]
-    return out_
+def under_band(cand, zt, P2):
+    """책상을 통째로 다루기: 윗판 바로 아래 띠(판 밑 15 cm 까지)에는 뭉개진 윗판이 여러 겹으로 늘어져 있다. 그 띠에 남은 원래 면은
+    '그 책상을 가장 잘 본 한 구간'의 깊이가 2 cm 안으로 맞는다고 한 것(그때 실제로 보인 면 — 다리 윗부분 · 의자 등받이 · 옆판)만 남기고 모두 지움.
+    구간은 많이 본 차례로 셋까지 보되, 면마다 그 면을 화면에 세 번 넘게 담은 첫 구간의 판정을 따름. 어느 구간도 담지 못한 면은 지움(본 적 없는 책상 밑).
+    (여러 구간을 한꺼번에 세면 안 됨: 어긋난 층마다 자기를 받쳐 주는 구간이 있어 모두 '맞음'이 된다 — facebake.phantom 이 못 지운 까닭)"""
+    idx = np.flatnonzero(cand & (c[:, 2] > zt - TH - BANDZ) & (c[:, 2] < zt + 0.01)); out_ = np.zeros(len(c), bool)
+    if not len(idx): return out_
+    ctr = P2.mean(0); rad = float(np.linalg.norm(P2 - ctr, axis=1).max()) + 0.2; decided = np.zeros(len(idx), bool); keep = np.zeros(len(idx), bool)
+    for ks in facebake.passes(B, ctr, rad, zt - 0.35, zt + 0.05):
+        iv, ht = facebake.pass_hits(B, c[idx], ks); new = ~decided & (iv >= 3); keep[new] = ht[new] >= 2; decided |= new
+    # 다리는 판까지 이어져야 함: 띠 바로 아래(5 cm)에 남아 있는 면의 위쪽에 있는 서 있는 면은 그 구간이 못 봤어도 남김 (안 그러면 다리 윗부분이 지워져 판이 떠 보임)
+    below = cand & (c[:, 2] > zt - TH - BANDZ - 0.05) & (c[:, 2] <= zt - TH - BANDZ); sup = np.zeros((Hm, Wm), bool); sup[fij[below & fin, 1], fij[below & fin, 0]] = True; sup = ndi.binary_dilation(sup, iterations=6)
+    okf = fin[idx]; col_ = np.zeros(len(idx), bool); col_[okf] = sup[fij[idx[okf], 1], fij[idx[okf], 0]]; keep |= col_ & (np.abs(n[idx, 2]) < 0.6)
+    out_[idx] = ~keep; return out_
 def skirt(P2, zt):
     """윗판의 옆면 · 아랫면 (두께 TH)"""
     nq = len(P2); vt_ = np.c_[P2, np.full(nq, zt)]; vb_ = np.c_[P2, np.full(nq, zt - TH)]; vs = [vb_]; fs = [facebake.earclip(P2)[:, ::-1]]; base = nq
@@ -141,7 +154,7 @@ for d_ in desks:
     pmn = ndi.binary_dilation(pm, iterations=int(EXP / RES)); inpl = np.zeros(len(c), bool); inpl[fin] = pmn[fij[fin, 1], fij[fin, 0]]; inside = ~drop & inpl & (c[:, 2] > zt - TH - 0.25) & (c[:, 2] < zt + 0.6)
     near = inside & (c[:, 2] > zt - TH - EXP) & (c[:, 2] < zt + EXP); flat = near & (np.abs(n[:, 2]) > 0.7); kill = facebake.clean_kill(c, ar, inside, near, flat) & near
     kill &= outside_ok(pm, zt)
-    kill |= under_phantoms(inside & ~kill, zt, P2.mean(0))
+    kill |= under_band(inside & ~kill, zt, P2)
     P = []
     for k in list(ch["views"])[:12]:
         D = B.depth(k); v2, u2 = np.nonzero(D[::2, ::2] > 0.2); zz = D[::2, ::2][v2, u2]; Xw = np.stack([(u2 * 2 - cx) / fx * zz, (v2 * 2 - cy) / fy * zz, zz], 1) @ T[k][:3, :3].T + T[k][:3, 3]
@@ -163,7 +176,7 @@ for i, s_ in enumerate(res["sheets"][:len(sheets0)]):
     bv, bf = skirt(P2, zt); inpl = np.zeros(len(c), bool); inpl[fin] = pmn[fij[fin, 1], fij[fin, 0]]; inside = ~drop & inpl & (c[:, 2] > zt - TH - 0.25) & (c[:, 2] < zt + 0.6)
     near = inside & (c[:, 2] > zt - TH - EXP) & (c[:, 2] < zt + EXP); kill = facebake.clean_kill(c, ar, inside, near, near & (np.abs(n[:, 2]) > 0.7)) & near
     kill &= outside_ok(pm, zt)
-    kill |= under_phantoms(inside & ~kill, zt, P2.mean(0))
+    kill |= under_band(inside & ~kill, zt, P2)
     drop |= kill
     info = dict(of_sheet=i, height_cm=round((zt - ZFL) * 100, 1), corners=nq, faces_removed=int(kill.sum())); save_skirt(bv, bf, col, info); done.append(dict(skirt=True, **info)); print("  옆면 · 아랫면을 닮", info, flush=True)
 for i_ in undone: print("  안 바꿈", i_)

@@ -64,6 +64,26 @@ def phantom(B, pts, center, reach=3.5, step=2, thru=0.05, hit=0.03, need=3):
         D = B.depth(k); i = np.flatnonzero(ok); d = np.minimum.reduce([D[v[i] + dv, u[i] + du] for dv, du in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))]); dm = D[v[i], u[i]]      # 둘레 화소 가운데 가장 가까운 깊이로 '뚫림'을 판정 (윤곽에서 잘못 뚫렸다고 보지 않게)
         th[i] += (d > 0.2) & (d > z[i] + thru); ht[i] += (dm > 0.2) & (np.abs(dm - z[i]) <= hit)
     return (th >= need) & (th > 2 * ht), th, ht
+def passes(B, center, radius, z0, z1, max_s=30.0, gap=5.0, reach=4.0, top=3):
+    """그 자리(가운데 · 반경 · 높이 범위)를 본 '한 번 지나간 구간'들을 많이 본 차례로 → [키프레임 번호 배열, ...] (구간 = 5초 안으로 이어지고 30초를 넘지 않는 묶음).
+    여러 구간을 섞으면 어긋난 층이 겹치므로(one_segment/RESULT.md) 구간 하나씩을 '그때 본 그대로'의 기준으로 씀."""
+    center = np.asarray(center, float); t = np.asarray(B.cam["t"]); cnt = np.zeros(len(B.T), np.int32); uu, vv = np.meshgrid(np.arange(0, B.w, 3), np.arange(0, B.h, 3)); uu, vv = uu.ravel(), vv.ravel()
+    for k in range(len(B.T)):
+        if B.people[k] or np.linalg.norm(B.T[k][:2, 3] - center) > reach: continue
+        z = B.depth(k)[vv, uu]; ok = z > 0.2; X = np.stack([(uu[ok] - B.cx) / B.fx * z[ok], (vv[ok] - B.cy) / B.fy * z[ok], z[ok]], 1) @ B.T[k][:3, :3].T + B.T[k][:3, 3]
+        cnt[k] = int(((np.linalg.norm(X[:, :2] - center, axis=1) < radius) & (X[:, 2] > z0) & (X[:, 2] < z1)).sum())
+    ks = np.flatnonzero(cnt >= 30); runs = []; a = 0
+    for j in range(1, len(ks) + 1):
+        if j == len(ks) or t[ks[j]] - t[ks[j - 1]] > gap or t[ks[j]] - t[ks[a]] > max_s: runs.append((int(cnt[ks[a:j]].sum()), ks[a:j])); a = j
+    return [r for _, r in sorted(runs, key=lambda r: -r[0])[:top]]
+def pass_hits(B, pts, ks, tol=0.02):
+    """구간 ks 의 깊이로 본 점들의 상태 → (화면에 담긴 횟수, 깊이가 tol 안으로 맞은 횟수)"""
+    pts = np.asarray(pts, np.float32); inview = np.zeros(len(pts), np.int32); hit = np.zeros(len(pts), np.int32)
+    for k in ks:
+        T = B.T[k]; Xc = (pts - T[:3, 3]) @ T[:3, :3]; z = Xc[:, 2]; ok = z > 0.25; u = np.round(Xc[:, 0] / np.where(ok, z, 1) * B.fx + B.cx).astype(int); v = np.round(Xc[:, 1] / np.where(ok, z, 1) * B.fy + B.cy).astype(int); ok &= (u >= 2) & (u < B.w - 2) & (v >= 2) & (v < B.h - 2)
+        if not ok.any(): continue
+        D = B.depth(k); i = np.flatnonzero(ok); dd = np.minimum.reduce([np.abs(np.where(D[v[i] + a, u[i] + b] > 0.2, D[v[i] + a, u[i] + b], 99.0) - z[i]) for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))]); inview[i] += 1; hit[i] += dd <= tol
+    return inview, hit
 def atlas_mesh(faces, med, max_w=2048):
     """면들의 텍스쳐를 한 장에 줄지어 넣고 (v, f, uv, 그림) 을 만듦. 사진이 절반도 안 덮인 면 · 'solid' 면은 f['mt'](스캔 색 텍스쳐)가 있으면 그것, 없으면 med 색."""
     for f in faces:

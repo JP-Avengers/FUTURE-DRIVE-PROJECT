@@ -62,7 +62,9 @@ cam = vtc.cameras(job); T = cam["T"]; N = len(T); w, h, fx, fy, cx, cy = cam["K"
 od = np.array([[float(x) for x in r[:13]] for r in list(csv.reader(open(os.path.join(cam["src"], "odometry.csv"))))[1:]]); qd = od[:, 5:9]
 ang = 2 * np.arccos(np.abs((qd[1:] * qd[:-1]).sum(1)).clip(0, 1)) / np.maximum(np.diff(od[:, 0]), 1e-4); lin = np.linalg.norm(np.diff(od[:, 2:5], axis=0), axis=1) / np.maximum(np.diff(od[:, 0]), 1e-4); ang, lin = np.r_[ang, ang[-1]], np.r_[lin, lin[-1]]
 sharp = (1.0 / (1.0 + (ang[cam["row"]] / 0.35) ** 2 + (lin[cam["row"]] / 1.2) ** 2)).clip(0.15, 1); Kf = od[cam["row"], 9:13]
-people = (KI < 150) | ((KI > 1440) & (KI < 1460)) | ((KI > 1720) & (KI < 1785)) | ((KI > 1910) & (KI < 1930))       # 사람이 찍힌 구간은 쓰지 않음
+people = np.zeros(N, bool)                                   # 사람(움직이는 것)이 찍힌 구간은 쓰지 않음: --people=처음-끝,처음-끝 (people_frames.py 가 찾아 줌)
+for r_ in next((a_[9:] for a_ in sys.argv if a_.startswith("--people=")), "").split(","):
+    if r_: people |= (KI >= int(r_.split("-")[0])) & (KI <= int(r_.split("-")[1]))
 dcache = {}
 def depth(k):
     if k not in dcache: dcache[k] = vtc.read_depth(cam["depth"][k])

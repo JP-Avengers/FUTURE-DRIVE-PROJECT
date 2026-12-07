@@ -95,3 +95,22 @@ python onepass.py <작업> <k0> <k1> <출력>      # 키프레임 k0~k1 구간�
 - Waechter 외, "Let There Be Color!", ECCV 2014 — 사진 고르기와 이음매 맞추기(mvs-texturing).
 - Zhou, Koltun, "Color Map Optimization for 3D Reconstruction with Consumer Depth Cameras", SIGGRAPH 2014 (Open3D 에 들어 있음).
 - Silberman 외, "Indoor Segmentation and Support Inference from RGBD Images", ECCV 2012 — 받침 관계.
+
+## 한 번에 돌리기 · 3D 로 보기 (2026-12-07 밤)
+
+```bash
+python run_all.py <작업 폴더> <출력 폴더>                 # 사람 구간 찾기 → 판 → 기둥 → 상자 → 책장 → 책상까지. 결과는 <출력 폴더>/final
+python run_all.py <작업 폴더> <출력 폴더> --base=<vt 출력>  # 판까지는 이미 있는 것을 쓰고 그 뒤만
+python export_glb.py <작업 폴더> <출력 폴더>/final 결과.glb  # 보기용 GLB
+# 3D 로 보기: view3d.html · three(저장소의 web/static/vendor/three 의 build · examples) · GLB 를 한 폴더에 두고
+python -m http.server 8765 --bind 127.0.0.1               # 그 폴더에서. 브라우저: http://127.0.0.1:8765/view3d.html?f=지금:결과.glb,전:전.glb
+```
+
+| 촬영 | 실행 | 걸린 시간 | 결과 |
+|---|---|---|---|
+| 연구실 (판까지는 확인해 둔 것에서 시작) | `--base` | 107초 | 기둥 2 · 상자 4 · 책장 1(세로판 5 · 선반 27) · 책상 윗판 4 — 손으로 돌린 것과 같음 |
+| 복도 (처음부터) | 전체 | 판까지 200초 + 그 뒤 117초 | 기둥 0 · 상자 1(파란 통) · 책장 0 · 책상 0. 사람 구간 2개(76 ~ 108 · 1410 ~ 1446)를 스스로 찾음 |
+
+- 복도를 처음 돌렸을 때 "책장이 하나도 없으면 출력 폴더를 안 만드는" 버그로 멈췄다 → 책장 · 책상 단계는 아무것도 없어도 출력을 만들게 고침.
+- 복도의 판 단계(`vt_panels.py`)는 판 27개를 만든다(연구실은 4개). 맞는 판인지 아직 눈으로 확인하지 않았다 — 엔진에 넣기 전에 볼 것.
+- 아직 엔진 · 서버에는 들어가 있지 않다(B · C 허락은 받음 — 사용자 2026-12-07). 엔진이 내는 작업 폴더가 "바로잡은 자세"(`final/engine_with_poses.py`)로 만든 것이어야 지금 결과와 같다.
