@@ -72,8 +72,8 @@ def box_face(p, ch):
             break
     ch["box"], ch["box_snap"], ch["box_near"], ch["box_front"] = B, snap, NL, big
     return B
-def clean_mask(ch):
-    o_clean(ch); B = ch.get("box")
+def clean_mask(ch, kind=None):
+    o_clean(ch, kind); B = ch.get("box")
     if B is not None and B.any():
         zb = ndi.binary_dilation(ch["box_front"], iterations=3); ch["zone"] = np.where(B, zb, ch["zone"]); B = B & ~zb
         ch["box"] = B; ch["box_near"] = ch["box_near"] & B; ch["sup"] = ch["sup"] | B; ch["fmode"] = np.where(B, 0, ch["fmode"]).astype(np.uint8)

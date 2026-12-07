@@ -210,10 +210,13 @@ def decide_fill(p, ch, thr, seen, agree):
         if area >= 0.05: info.append(dict(area=round(float(area), 2), through=round(through, 2), unseen=round(unseen, 2), enclosed=round(enc, 2), on_floor=bool(on_floor), mode=int(md)))
     ch["fmode"] = mode; ch["holes"] = info
 
-def clean_mask(ch):
+def clean_mask(ch, kind=None):
     """판은 '넓고 단단한' 곳만: 폭 10 cm 가 안 되는 띠(책장 테두리 · 문틀 · 가는 조각)는 빼고, 바늘구멍은 메우고, 0.1 m² 안 되는 섬은 뺌.
     네모 모양으로 다듬으므로 가장자리가 곧아짐"""
     sup, fm = ch["sup"], ch["fmode"]; zone = ndi.binary_dilation(ch["front"], iterations=3); ch["zone"] = zone
+    # S2S_FLAT_ZONES: 가구가 앞을 가린 자리(zone)도 스캔 면이 평면 위에 있으면 판에 넣음 — 모양은 평평하게, 색은 사진 대신 스캔 색(bake 가 zone 에서는 사진을 쓰지 않음).
+    # 가구가 촘촘한 방(강의실)은 벽 · 바닥의 대부분이 가구에 가려 판에서 빠졌다(벽 28 % · 바닥 39 % 만 판). 바닥 · 천장은 기울어 보이는 칸(자세가 흔들려 휜 자리)도 빼지 않음.
+    FZ = os.environ.get("S2S_FLAT_ZONES", "0") != "0"; flat_h = FZ and kind == "horiz"
     # 기울어진 곳 (살짝 열린 문 · 휜 판): 면에서 뜬 정도가 자리마다 달라지는 칸. 축에 맞춘 판 여러 장으로 계단처럼 잘리므로 판을 놓지 않음
     if sup.any():
         tb, den = nblur(np.where(sup, ch["tback"], 0).astype(np.float32), sup, 4.0)
@@ -221,9 +224,9 @@ def clean_mask(ch):
         lab_, n_ = ndi.label(tilt)
         if n_: tilt &= (np.bincount(lab_.ravel()) >= 150)[lab_]                 # 0.06 m² 넘게 이어진 곳만
         tilt = ndi.binary_dilation(tilt, iterations=4); ch["tilt_cells"] = int((tilt & sup).sum())
-        sup = sup & ~tilt; fm = np.where(tilt, 0, fm).astype(np.uint8)
-    sheet = (sup | (fm > 0)) & ~zone
-    recess = ((ch["tback"] < 0.6) & ~sup) | zone
+        if not flat_h: sup = sup & ~tilt; fm = np.where(tilt, 0, fm).astype(np.uint8)
+    sheet = (sup | (fm > 0)) if FZ else (sup | (fm > 0)) & ~zone
+    recess = ((ch["tback"] < 0.6) & ~sup) | (zone & ~sup if FZ else zone)
     closed = sheet | (ndi.binary_closing(sheet, structure=np.ones((3, 3), bool)) & ~recess & ch["mine"])
     solid = ndi.binary_opening(closed, structure=np.ones((5, 5), bool))
     lab, k = ndi.label(solid)
@@ -236,7 +239,7 @@ def clean_mask(ch):
         if m.sum() < 200: continue
         jj, ii = np.nonzero(m); t = ch["tback"][sl][m].astype(np.float64)
         A = np.c_[ii * CELL, jj * CELL, np.ones(len(ii))]; co = np.linalg.lstsq(A, t, rcond=None)[0]
-        if math.hypot(co[0], co[1]) > 0.03:                     # 1 m 에 3 cm 넘게 기울면
+        if math.hypot(co[0], co[1]) > 0.03 and not flat_h:      # 1 m 에 3 cm 넘게 기울면
             solid[sl][lab[sl] == i] = False; ch["tilted"] += 1
     add = solid & ~sheet
     ch["sup"] = sup & solid; fm = np.where(solid, fm, 0).astype(np.uint8); fm[add] = 2; ch["fmode"] = fm
@@ -636,7 +639,7 @@ def run(job, out, only_backdrop=False, log=print, max_frames=500):
             t0 = time.time(); classify(p, ch, scene, planes); ch["fillc"] = fill_candidates(p, ch); tic("면 위 판정", t0)
             if ch["sup"].sum() * CELL * CELL < 0.8: continue
             t0 = time.time(); views, thr, seen, agree = view_pass(p, ch, cam, vids, depth_cache); tic("사진 견주기", t0)
-            t0 = time.time(); decide_fill(p, ch, thr, seen, agree); clean_mask(ch); select_views(p, ch, cam, views, small_cache); tic("사진 고르기", t0)
+            t0 = time.time(); decide_fill(p, ch, thr, seen, agree); clean_mask(ch, p["kind"]); select_views(p, ch, cam, views, small_cache); tic("사진 고르기", t0)
             work.append((p, ch))
     need = {}
     for p, ch in work:
