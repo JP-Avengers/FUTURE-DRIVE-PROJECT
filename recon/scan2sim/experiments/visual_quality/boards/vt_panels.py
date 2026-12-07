@@ -1,5 +1,5 @@
 """평평한 판을 곧은 변의 판 + 사진 텍스쳐로: 서 있는 판(칠판 · 기둥 면)은 직사각형, 누운 판(책상 윗면)은 볼록 다각형. vt_boards.py 를 넓힌 것.
-먼저 재 둔 후보(census_small.json · census_horiz.json)에서 조건을 만족하는 것만 바꿈:
+먼저 재 둔 후보(<vt 출력> 폴더의 census_small.json · census_horiz.json — census.py 참고)에서 조건을 만족하는 것만 바꿈:
   평면에서 벗어난 정도(95 %) ≤ 1.5 cm · 넓이 ≥ 0.3 m² · 짧은 변 ≥ 0.25 m · 이미 있는 판과 같은 평면이 아님(벽 조각 제외)
   · 서 있는 판: 직사각형 안이 80 % 이상 차 있음 · 누운 판: 윤곽이 볼록(볼록 껍질의 92 % 이상) · 위에 놓인 물건이 절반 이하
   · 구운 뒤: 되돌림 아님 · 사진이 절반 이상 덮음
@@ -16,7 +16,7 @@ def axes(p):
     return p["u"], np.cross(n, p["u"])
 vt.plane_axes = axes
 job, src, out = sys.argv[1:4]; here = os.path.dirname(os.path.abspath(__file__)); t0 = time.time()
-cands = [dict(r, hz=hz) for fn, hz in (("census_small.json", False), ("census_horiz.json", True)) for r in json.load(open(os.path.join(here, fn)))]
+cands = [dict(r, hz=hz) for fn, hz in (("census_small.json", False), ("census_horiz.json", True)) for r in json.load(open(os.path.join(src, fn)))]
 if os.path.isdir(out): shutil.rmtree(out)
 shutil.copytree(src, out)
 res = json.load(open(os.path.join(out, "result.json"), encoding="utf-8")); base_sheets = [s for s in res["sheets"] if s.get("kind") not in ("board", "panel")]
