@@ -3,7 +3,7 @@
 python vt_corners.py <작업> <출력> [--dry] [--occl] [--box]      # --dry: 재기만 (판은 그대로) · --occl: 가려진 사진 걸러내기 · --box: 직육면체 면(기둥)"""
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import numpy as np, vtc, vt
+import numpy as np, cv2, vtc, vt
 from scipy.spatial import cKDTree
 job, out = sys.argv[1], sys.argv[2]; DRY = "--dry" in sys.argv
 GAP, BLOCK, CELL = 0.14, 15, vt.CELL
@@ -81,7 +81,16 @@ def bake(p, ch, cam, photos, small_cache):
     NL = ch.get("box_near")
     if NL is not None and NL.any():                             # 바깥 모서리 옆 칸의 기준 색: 원래 메쉬 색은 옆면 색이 섞여 있음 → 면 안쪽 색을 이어 붙임
         ref = ch["ref"].copy(); bl, den = vt.nblur(ref, ch["sup"] & ~NL, 3.0); m = NL & (den > 0.02); ref[m] = bl[m]; ch["ref"] = ref
-    return o_bake(p, ch, cam, photos, small_cache)
+    r = o_bake(p, ch, cam, photos, small_cache); B = ch.get("box")
+    if B is not None and B.any() and not ch["rolled_back"]:    # 사진이 없는 띠(모서리 옆 · 판 끝)의 색: 원래 메쉬 색이 아니라 바로 옆의 구운 사진 색을 이어 받음 (메쉬 색은 밝기가 달라 모서리 옆에 띠가 보였음). 가로로 길게 번지게 해서 위아래 변화는 남김
+        Rd = ndi.binary_dilation(B, iterations=3); src = ndi.binary_erosion(ch["label"] >= 0, iterations=2) & Rd; tgt = Rd & ~src
+        if src.any() and tgt.any():
+            up = lambda m: cv2.resize(m[::-1].astype(np.float32), (m.shape[1] * vt.TPC, m.shape[0] * vt.TPC), interpolation=cv2.INTER_NEAREST)
+            tex = ch["tex"].astype(np.float32); ms, mt = up(src), up(tgt); fill = tex.copy(); done = ms > 0.5
+            for sx, sy in ((8, 3), (24, 8), (72, 24)):
+                num = cv2.GaussianBlur(tex * ms[..., None], (0, 0), sx, sigmaY=sy); den = cv2.GaussianBlur(ms, (0, 0), sx, sigmaY=sy); new = ~done & (den > 0.02); fill[new] = (num / np.maximum(den, 1e-4)[..., None])[new]; done |= new
+            w = cv2.GaussianBlur(mt * done, (0, 0), 2.0)[..., None]; ch["tex"] = np.clip(tex * (1 - w) + fill * w + 0.5, 0, 255).astype(np.uint8)
+    return r
 def sheet_mesh(p, ch):
     sm = o_mesh(p, ch)
     if sm is None or not ch.get("box_snap"): return sm
