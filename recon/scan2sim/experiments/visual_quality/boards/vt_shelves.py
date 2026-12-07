@@ -5,7 +5,7 @@ python vt_shelves.py <작업> <vt 출력(바탕)> <새 출력> [--dry] [--pic=�
  → 선반이 둘 넘는 칸만 책장. 앞 테두리의 자리(책장 깊이)는 벽을 등진 점이 벽에서 몇 cm 에 모이는지로 잡음.
  (메쉬가 아니라 깊이 원본에서 찾는 까닭: 2 cm 두께 판은 메쉬에서 뭉개지지만 원본 정면도에서는 1 ~ 2 cm 선으로 또렷함)
 만드는 것: 판마다 얇은 상자 + 선반과 선반 사이마다 뒷판 네모(칸 안을 빈틈없이 닫음). 넓은 면(세로판 양옆 · 선반 위아래)은 사진(facebake.py)이고 밝기는 스캔 색에 맞춤. 사진이 없는 면 · 앞 테두리는 가까운 스캔 색을 그대로 입힘(모양만 곧게). 뒷판은 원래 벽 판 그대로.
-지키는 것: 바꾼 뒤 책장 둘레의 깊이 점이 면에서 크게 멀어지면(평균 거리 1.25배 넘음) 그 책장은 되돌림. 원래 면은 판에서 1.2 cm 안은 모두 지우고, 4 cm 안은 물건에 붙어 있지 않으면 지움(4 cm 보다 낮은 물건은 사라짐)."""
+지키는 것: 바꾼 뒤 책장 둘레의 깊이 점이 면에서 크게 멀어지면(평균 거리 1.25배 넘음) 그 책장은 되돌림. 원래 면은 판에서 4 cm 안이면 지우되, 물건에 붙은 면은 판과 나란한 것만 지움(물건 옆면은 판에 닿게 둠. 4 cm 보다 낮은 물건은 사라짐)."""
 import sys, os, json, math, shutil, time, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np, cv2, open3d as o3d, vtc, vt, facebake
@@ -19,7 +19,7 @@ for r_ in opt("people", "0-150,1440-1460,1720-1785,1910-1930").split(","):      
     a_, b_ = r_.split("-"); people |= (KI >= int(a_)) & (KI <= int(b_))
 fl = [s_ for s_ in res["sheets"] if s_.get("kind") == "horiz" and abs(s_["n"][2]) > 0.9 and abs(s_["d"]) < 0.3]; ZFL = float(max(fl, key=lambda s_: s_.get("area", 0))["d"]) * float(np.sign(max(fl, key=lambda s_: s_.get("area", 0))["n"][2])) if fl else ZF       # 진짜 바닥 높이 (바닥 판). ZF 는 바닥 메움 면이라 몇 cm 낮을 수 있음
 B = facebake.Baker(job, people); T = B.T; w, h, fx, fy, cx, cy = B.w, B.h, B.fx, B.fy, B.cx, B.cy; uu, vv = np.meshgrid(np.arange(w), np.arange(h))
-RES, DEPTH, ZMAX, TDEF, COVER, EXP, GUARD, NSL, CORE, RIM = 0.01, 0.60, 2.4, 0.018, 0.60, 0.04, 1.25, 6, 0.012, 0.02      # 정면도 칸 · 벽 앞 범위 · 높이 · 판 두께(못 재면) · 선반이 칸을 덮는 비율 · 지우는 여유 · 깊이 지킴
+RES, DEPTH, ZMAX, TDEF, COVER, EXP, GUARD, NSL, RIM = 0.01, 0.60, 2.4, 0.018, 0.60, 0.04, 1.25, 6, 0.02      # 정면도 칸 · 벽 앞 범위 · 높이 · 판 두께(못 재면) · 선반이 칸을 덮는 비율 · 지우는 여유 · 깊이 지킴
 
 def frame_points(k):
     """키프레임 깊이 → 씬 좌표 점 · 법선 (이웃 화소 차로, 카메라 쪽을 보게)"""
@@ -142,19 +142,23 @@ for u in units:
             yy, xx = np.mgrid[0:th_, 0:tw_]; rim = np.minimum(np.minimum(xx + .5, tw_ - xx - .5) * f["wu"] / tw_, np.minimum(yy + .5, th_ - yy - .5) * f["hv"] / th_); wgt = np.clip(rim / RIM, 0, 1)[..., None]
             f["tex"] = np.clip(tx * wgt + cv2.resize(mt, (tw_, th_), interpolation=cv2.INTER_LINEAR).astype(np.float32) * (1 - wgt), 0, 255).astype(np.uint8)
     bv, bf, buv, img = facebake.atlas_mesh(faces, med); views = sorted({k for f in photo for k in f["used"]})
-    # 지울 면: (1) 판 상자에서 CORE 안 · 새 뒷판 뒤는 모두. (2) 판 · 뒷판에서 EXP 안에 있는 면은 '판에 붙은 찌꺼기'(뭉개진 껍질)로 보고 지우되,
-    #   가까이(5 cm 안)에 판에서 멀리 떨어진 면이 있으면 물건의 일부이므로 남김. → 빈 선반 둘레는 깨끗이 지워지고(잘린 자리의 톱니가 안 남음) 선반 위 물건은 남음
-    fa, fb = c @ ea, c @ nw - dw; core = np.zeros(len(c), bool); near = np.zeros(len(c), bool); amin, amax = min(b_[0] for b_ in boxes), max(b_[1] for b_ in boxes); zmax = max(b_[3] for b_ in boxes)
-    inside = ~drop & (fb > -0.03) & (fb < Bf + EXP) & (fa > amin - EXP) & (fa < amax + EXP) & (c[:, 2] > ZF + 0.03) & (c[:, 2] < zmax + EXP)
+    # 지울 면. 판 · 뒷판에서 EXP 안의 면을 둘로 나눔:
+    #  · 물건에 붙지 않은 것(5 cm 안에 '판에서 먼 면'의 큰 덩어리가 없음) = 판의 뭉개진 껍질 → 모두 지움 (빈 선반 둘레가 깨끗해짐)
+    #  · 물건에 붙은 것 → 판과 나란한 면(물건 둘레의 선반 표면 조각)만 지우고, 물건의 옆면은 판 속까지 그대로 둠
+    #    (판 속에 든 부분은 새 판에 가려 안 보이고, 물건과 판이 만나는 선이 곧게 나옴. 삼각형 단위로 잘라 내면 그 자리가 톱니로 보임)
+    fa, fb = c @ ea, c @ nw - dw; core = np.zeros(len(c), bool); near = np.zeros(len(c), bool); flat = np.zeros(len(c), bool); amin, amax = min(b_[0] for b_ in boxes), max(b_[1] for b_ in boxes); zmax = max(b_[3] for b_ in boxes)
+    inside = ~drop & (fb > -0.03) & (fb < Bf + EXP) & (fa > amin - EXP) & (fa < amax + EXP) & (c[:, 2] > ZF + 0.03) & (c[:, 2] < zmax + EXP); na, nb, nz = np.abs(n @ ea), np.abs(n @ nw), np.abs(n[:, 2])
     for a0_, a1_, z0_, z1_ in boxes:
-        core |= inside & (fa > a0_ - CORE) & (fa < a1_ + CORE) & (c[:, 2] > z0_ - CORE) & (c[:, 2] < z1_ + CORE); near |= inside & (fa > a0_ - EXP) & (fa < a1_ + EXP) & (c[:, 2] > z0_ - EXP) & (c[:, 2] < z1_ + EXP)
-    for a0_, a1_, z0_, z1_ in cells: m_ = inside & (fa > a0_) & (fa < a1_) & (c[:, 2] > z0_) & (c[:, 2] < z1_); core |= m_ & (fb < BP); near |= m_ & (fb < BP + EXP)
-    far = inside & ~near & ~core; rest = np.flatnonzero(near & ~core); kill = core.copy(); fi = np.flatnonzero(far)
+        nr = inside & (fa > a0_ - EXP) & (fa < a1_ + EXP) & (c[:, 2] > z0_ - EXP) & (c[:, 2] < z1_ + EXP); near |= nr; flat |= nr & ((na if a1_ - a0_ < z1_ - z0_ else nz) > 0.7)
+    for a0_, a1_, z0_, z1_ in cells: m_ = inside & (fa > a0_) & (fa < a1_) & (c[:, 2] > z0_) & (c[:, 2] < z1_); core |= m_ & (fb < BP); near |= m_ & (fb < BP + EXP); flat |= m_ & (fb < BP + EXP) & (nb > 0.7)
+    far = inside & ~near; fi = np.flatnonzero(far); kill = core.copy()
     if len(fi):                                                   # 판에서 먼 면이라도 한 덩어리의 넓이가 0.01 m² 가 안 되면 물건이 아니라 떠 있는 부스러기 → 지움
         cl = np.array(o3d.geometry.PointCloud(o3d.utility.Vector3dVector(c[fi])).cluster_dbscan(0.03, 5)); big = np.zeros(len(fi), bool)
         for q_ in range(cl.max() + 1): big[cl == q_] = ar[fi[cl == q_]].sum() >= 0.01
         kill[fi[~big]] = True; far[fi[~big]] = False
-    if len(rest): kill[rest] = cKDTree(c[far]).query(c[rest], distance_upper_bound=0.05)[0] > 0.05 if far.any() else True
+    rest = np.flatnonzero(near & ~core)
+    if len(rest):
+        att = cKDTree(c[far]).query(c[rest], distance_upper_bound=0.05)[0] <= 0.05 if far.any() else np.zeros(len(rest), bool); kill[rest] = ~att | flat[rest]
     A0u, A1u = min(b_[0] for b_ in boxes) - 0.05, max(b_[1] for b_ in boxes) + 0.05; Z1u = max(b_[3] for b_ in boxes) + 0.05; P = []
     for k in views[::max(1, len(views) // 12)][:12]:
         D = B.depth(k); v2, u2 = np.nonzero(D[::2, ::2] > 0.2); zz = D[::2, ::2][v2, u2]; Xw = np.stack([(u2 * 2 - cx) / fx * zz, (v2 * 2 - cy) / fy * zz, zz], 1) @ T[k][:3, :3].T + T[k][:3, 3]; b = Xw @ nw - dw; a = Xw @ ea
