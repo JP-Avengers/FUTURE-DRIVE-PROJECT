@@ -1,12 +1,14 @@
 """사진(LiDAR)에는 보이는데 지금 메쉬에는 빠진 곳 찾기 — 물건 종류 · 방 좌표 없이(사용자: "다른 비슷한 방에서도 의자 다리 같은 것에만 적용하려면").
-python missing_thin.py <작업> <vt 출력(지금 메쉬)> <결과 폴더> [--every=3] [--vox=0.02] [--thin=1] [--model=1]
+python missing_thin.py <작업> <vt 출력(지금 메쉬)> <결과 폴더> [--every=3] [--vox=0.02] [--thin=1] [--model=1] [--rebuild=<새 vt 출력>]
 의자 · 책상 다리처럼 가는 것은 사진 한 장의 LiDAR 깊이에는 찍혀 있는데, 12분을 합치는 단계에서 녹아 메쉬에서 빠진다(learned_depth/RESULT.md · vision_depth).
  1) 증거: 키프레임마다 지금 메쉬를 그 자세에서 그려 깊이를 구하고, LiDAR(신뢰도 2) 또는 모델 깊이(그 사진의 LiDAR 에 맞춘 것, --model)가 메쉬보다 max(5 cm, 3 %) 넘게 앞에 무언가를 본 화소 = "메쉬에 없는 것"을 3D 로 올려 2 cm 칸에 셈.
     --thin: 그 화소의 양옆(가로나 세로 양쪽 6 화소 안)이 15 cm 넘게 먼 것만 = 가는 것만. 처음 판(--thin=0)은 책상 모서리 · 책장 앞면처럼 자세 어긋남으로 밀린 면 가장자리를 많이 잡았다.
  2) 확인: 증거가 3장 넘게 쌓인 칸만, 모든 키프레임에 다시 비춰 — 그 칸이 메쉬 면보다 앞이라 보였어야 하는 사진에서 LiDAR 가 그 깊이를 봤나(맞음) / 그 너머를 봤나(비었음).
     남기는 칸 = 맞음 4장 넘고 맞음 비율 0.5 넘고 두 방향(45도 칸) 넘게에서 본 것. 움직인 사람 · 한두 장의 튀는 깊이 · 유리 너머는 여기서 걸러짐.
  3) 남은 칸을 이어진 덩어리 = "빠진 곳" 하나로 묶어 zones.json(자리 · 크기 · 높이 · 칸 수)과 그림(위에서 본 지도 · 실제 사진 위 표시)으로.
-바닥 위 2 cm 아래는 뺌(바닥 자체). 고치지 않고 찾기만 한다."""
+바닥 위 2 cm 아래는 뺌(바닥 자체).
+ 4) --rebuild: 찾은 자리(2 cm 칸 + 둘레 한 칸)에서만 1 cm 칸으로 같은 확인(맞음 3장 · 비율 0.5 · 두 방향)을 다시 해 남은 칸을 부드럽게 이어(가우스 흐림 → 마칭 큐브) 면으로 만들고,
+    색은 그 면이 보인 키프레임 사진(앞이 안 막힌 것)의 가운데값. 바탕 출력을 복사해 extra_NNN.npz 로 덧붙임 — 다른 곳 · 있던 메쉬는 건드리지 않는다."""
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "leg_votes"))
 import numpy as np, cv2, vtc, cmpv, views
@@ -147,4 +149,42 @@ if len(allp):
         t_ = np.hstack([im, np.full((H_, 4, 3), 255, np.uint8), o]); t_ = cv2.resize(t_, None, fx=380 / H_, fy=380 / H_); p = Image.fromarray(t_); ImageDraw.Draw(p).text((6, 4), f"키프레임 {k}", font=FN, fill=(255, 255, 0)); tiles.append(np.asarray(p))
     Wt = max(t_.shape[1] for t_ in tiles); tiles = [np.hstack([t_, np.full((t_.shape[0], Wt - t_.shape[1], 3), 255, np.uint8)]) for t_ in tiles]; hd = Image.new("RGB", (Wt, 40), (20, 20, 20))
     ImageDraw.Draw(hd).text((8, 8), f"{name}: 왼쪽 = 실제 사진, 오른쪽 = 분홍: '사진에는 있는데 메쉬에 빠진 곳'으로 잡힌 자리", font=FN, fill=(255, 255, 255)); Image.fromarray(np.vstack([np.asarray(hd)] + tiles)).save(os.path.join(dst, "photos.jpg"), quality=88)
+REB = next((x[10:] for x in sys.argv if x.startswith("--rebuild=")), None)
+if REB and len(kc):
+    import shutil, glob as _g
+    from skimage.measure import marching_cubes
+    FV = 0.01; reg = set(map(tuple, kc))
+    for d_ in np.argwhere(np.ones((3, 3, 3))) - 1: reg |= set(map(tuple, kc + d_))
+    reg = np.array(sorted(reg)); off = np.argwhere(np.ones((2, 2, 2))); fine = (reg[:, None, :] * 2 + off[None]).reshape(-1, 3); Cf = (fine + 0.5) * FV; Cf = Cf[Cf[:, 2] > zf + 0.015]; fine = np.floor(Cf / FV).astype(int)
+    ag_ = np.zeros(len(Cf), int); fr_ = np.zeros(len(Cf), int); az_ = np.zeros((len(Cf), 8), bool)
+    for k in ks:
+        T = cam["T"][k]; zm, D = F_[k][:2]; Dm = F_[k][2] if len(F_[k]) > 2 else None; X = (Cf - T[:3, 3]) @ T[:3, :3]; z = X[:, 2]; ok = z > 0.2; u = np.full(len(Cf), -1); v = np.full(len(Cf), -1)
+        u[ok] = np.round(fx * X[ok, 0] / z[ok] + cx).astype(int); v[ok] = np.round(fy * X[ok, 1] / z[ok] + cy).astype(int); ok &= (u >= 0) & (v >= 0) & (u < w) & (v < h); i = np.flatnonzero(ok)
+        if not len(i): continue
+        m = zm[v[i], u[i]]; vis = z[i] < m + 0.02; tol = np.maximum(0.02, 0.015 * z[i]); d = D[v[i], u[i]]
+        ag = vis & (d > 0) & (np.abs(d - z[i]) < tol); fr = vis & (d > 0) & (d > z[i] + np.maximum(0.04, 0.025 * z[i]))
+        if Dm is not None: dm = Dm[v[i], u[i]]; hitm = vis & (np.abs(dm - z[i]) < np.maximum(0.03, 0.02 * z[i])); ag |= hitm; fr &= ~hitm
+        ag &= z[i] < m - np.maximum(0.03, 0.02 * z[i])                                                  # 맞음은 메쉬 면보다 앞에서만 — 처음에 이것이 없어 있던 면에 붙은 칸까지 남아 절반(67,848칸)이 남았다
+        ag_[i[ag]] += 1; fr_[i[fr]] += 1; b = (np.degrees(np.arctan2(T[1, 3] - Cf[i[ag], 1], T[0, 3] - Cf[i[ag], 0])) % 360 // 45).astype(int); az_[i[ag], b] = True
+    kf_ = (ag_ >= 3) & (ag_ / np.maximum(ag_ + fr_, 1) >= 0.5) & (az_.sum(1) >= 2); I = fine[kf_]; print(f"[{name}] ④ 1 cm 칸 {len(Cf)} → 남김 {len(I)} ({time.time() - t0:.0f}초)", flush=True)
+    ev_, ef_, ec_ = np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3))
+    if len(I) >= 20:
+        lo_ = I.min(0) - 3; g = np.zeros(I.max(0) - lo_ + 4, np.float32); g[tuple((I - lo_).T)] = 1.0; g = ndi.gaussian_filter(g, 0.6)
+        lab_, n_ = ndi.label(g > 0.42, structure=np.ones((3, 3, 3))); sz = ndi.sum(np.ones_like(g), lab_, range(1, n_ + 1)); small = np.isin(lab_, 1 + np.flatnonzero(sz < 8)); g[small] = 0       # 8칸 안 되는 조각은 칸 단계에서 뺌
+        vtx, fac, _, _ = marching_cubes(g, 0.42); P = (vtx + lo_ + 0.5) * FV; fac = fac[:, ::-1].copy()                                   # 겉면 기준: 처음 0.8 · 0.25 는 실제 다리(지름 2 cm)보다 두껍고 울퉁불퉁한 '소시지'가 됐다
+        # (Open3D 로 조각 거르기 · 다듬기를 하던 것은 겉면 기준을 바꾸자 프로그램이 죽어(Segmentation fault) 뺌 — 가우스 흐림이 이미 다듬음)
+        acc = [[] for _ in range(len(P))]                                                                  # 색: 보인 키프레임 사진의 가운데값
+        for k in ks[::2]:
+            T = cam["T"][k]; zm = F_[k][0]; X = (P - T[:3, 3]) @ T[:3, :3]; z = X[:, 2]; ok = z > 0.2; u = np.zeros(len(P), int); v = np.zeros(len(P), int)
+            u[ok] = (fx * X[ok, 0] / z[ok] + cx).astype(int); v[ok] = (fy * X[ok, 1] / z[ok] + cy).astype(int); ok &= (u >= 0) & (v >= 0) & (u < w) & (v < h)
+            i = np.flatnonzero(ok); i = i[z[i] < zm[v[i], u[i]] + 0.03]
+            if not len(i): continue
+            im = cv2.imread(cam["color"][k])[:, :, ::-1]; sx = im.shape[1] / w
+            for j_, c_ in zip(i, im[np.clip((v[i] * sx).astype(int), 0, im.shape[0] - 1), np.clip((u[i] * sx).astype(int), 0, im.shape[1] - 1)]): acc[j_].append(c_)
+        col = np.array([np.median(a_, 0) / 255.0 if a_ else [0.5, 0.5, 0.5] for a_ in acc]); ev_, ef_, ec_ = P, fac, col
+    if os.path.isdir(REB): shutil.rmtree(REB)
+    shutil.copytree(src, REB); r_ = json.load(open(os.path.join(REB, "result.json"), encoding="utf-8"))
+    if len(ef_): np.savez(os.path.join(REB, f"extra_{len(_g.glob(os.path.join(REB, 'extra_*.npz'))):03d}.npz"), v=ev_.astype(np.float32), f=ef_.astype(np.int64), c=np.clip(ec_, 0, 1).astype(np.float32))
+    r_["missing_rebuild"] = dict(zones=len(zones), fine_voxels=int(len(I)), faces=int(len(ef_))); json.dump(r_, open(os.path.join(REB, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
+    print(f"[{name}] ④ 덧붙인 면 {len(ef_)} → {REB} ({time.time() - t0:.0f}초)", flush=True)
 print(f"[{name}] 끝 {time.time() - t0:.0f}초")
