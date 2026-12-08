@@ -169,6 +169,44 @@ if REB and len(kc):
     kf_ = (ag_ >= 3) & (ag_ / np.maximum(ag_ + fr_, 1) >= 0.5) & (az_.sum(1) >= 2); I = fine[kf_]; print(f"[{name}] ④ 1 cm 칸 {len(Cf)} → 남김 {len(I)} ({time.time() - t0:.0f}초)", flush=True)
     ev_, ef_, ec_ = np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3))
     if len(I) >= 20:
+        # 균열 잇기(사용자: "균열이 있는 거 좀 매끄럽게 이을 수 없나"): 칸이 끊긴 자리(다리 토막 사이 · 새 다리와 좌석 · 바퀴 사이)를 곧은 다리로 이음
+        #  ① 조각끼리: 두 조각의 가장 가까운 칸이 BR 칸(5 cm) 안이면 그 사이를 반지름 1 칸 선으로 채움.
+        #     BL 칸(15 cm) 안이라도 두 조각이 한 줄로 나란하면(각 조각의 긴 방향 · 잇는 방향이 ANG 도 안, 둘 다 길쭉함) 이음 — 5 cm 만으로는 눈에 띄는 균열(10 ~ 15 cm)이 그대로였다
+        #  ② 있던 메쉬까지: 조각의 가장 가까운 칸이 있던 메쉬 면(지금 장면의 정점)에서 BM 칸(4 cm) 안이고 1.5 칸보다 멀면 그 면까지 선으로 채움
+        from scipy.spatial import cKDTree as _KD
+        BR, BM, BL, ANG = 5, 4, 15, 30.0; Iset = set(map(tuple, I)); lo0 = I.min(0); gb = np.zeros(I.max(0) - lo0 + 1, bool); gb[tuple((I - lo0).T)] = True; labc, nc_ = ndi.label(gb, structure=np.ones((3, 3, 3)))
+        comp = labc[tuple((I - lo0).T)]; TK = _KD(I); add = []; nb_ = np.argwhere(np.ones((3, 3, 3))) - 1
+        def line(a_, b_):
+            n_ = int(np.ceil(np.abs(b_ - a_).max())) + 1
+            for t_ in np.linspace(0, 1, n_ + 1):
+                q_ = np.round(a_ + (b_ - a_) * t_).astype(int); add.extend(map(tuple, q_ + nb_[np.abs(nb_).sum(1) <= 1]))
+        axes_ = {}
+        for c_ in range(1, nc_ + 1):
+            Q_ = I[comp == c_].astype(float)
+            if len(Q_) >= 4:
+                ev_v, evec = np.linalg.eigh(np.cov((Q_ - Q_.mean(0)).T)); axes_[c_] = (evec[:, -1], ev_v[-1] > 4 * max(ev_v[-2], 1e-6) and np.ptp(Q_ @ evec[:, -1]) >= 4)
+        def aligned(x_, y_, d_vec):
+            if x_ not in axes_ or y_ not in axes_ or not (axes_[x_][1] and axes_[y_][1]): return False
+            u_ = d_vec / max(np.linalg.norm(d_vec), 1e-9); c_ = np.cos(np.radians(ANG)); return abs(u_ @ axes_[x_][0]) > c_ and abs(u_ @ axes_[y_][0]) > c_
+        pairs = TK.query_pairs(BL, output_type="ndarray"); bridged = 0
+        if len(pairs):
+            ca_, cb_ = comp[pairs[:, 0]], comp[pairs[:, 1]]; m_ = ca_ != cb_; best = {}
+            for (i_, j_), x_, y_ in zip(pairs[m_], ca_[m_], cb_[m_]):
+                key = (min(x_, y_), max(x_, y_)); d_ = float(np.linalg.norm(I[i_] - I[j_]))
+                if key not in best or d_ < best[key][0]: best[key] = (d_, i_, j_)
+            for (x_, y_), (d_, i_, j_) in best.items():
+                if d_ <= BR or aligned(x_, y_, (I[j_] - I[i_]).astype(float)): line(I[i_].astype(float), I[j_].astype(float)); bridged += 1
+        VV = np.asarray(G["Visual"][0]); drop_ = np.load(os.path.join(src, "visual_drop.npy")); keepv = np.zeros(len(VV), bool); keepv[np.unique(G["Visual"][1][~drop_])] = True
+        Pm = VV[keepv] / FV; inb = ((Pm >= I.min(0) - BM) & (Pm <= I.max(0) + BM)).all(1); Pm = Pm[inb]; tied = 0
+        if len(Pm):
+            TM = _KD(Pm)
+            for c_ in range(1, nc_ + 1):
+                J = np.flatnonzero(comp == c_)
+                if not len(J): continue
+                d_, k_ = TM.query(I[J] + 0.5, distance_upper_bound=BM); j0 = int(np.argmin(d_))
+                if np.isfinite(d_[j0]) and d_[j0] > 1.5: line(I[J[j0]].astype(float), Pm[k_[j0]] - 0.5); tied += 1
+        if add: I = np.unique(np.vstack([I, np.array(add)]), axis=0)
+        print(f"[{name}] ④ 균열 잇기: 조각끼리 {bridged} · 있던 메쉬까지 {tied} (조각 {nc_})", flush=True)
         lo_ = I.min(0) - 3; g = np.zeros(I.max(0) - lo_ + 4, np.float32); g[tuple((I - lo_).T)] = 1.0; g = ndi.gaussian_filter(g, 0.6)
         lab_, n_ = ndi.label(g > 0.42, structure=np.ones((3, 3, 3))); sz = ndi.sum(np.ones_like(g), lab_, range(1, n_ + 1)); small = np.isin(lab_, 1 + np.flatnonzero(sz < 8)); g[small] = 0       # 8칸 안 되는 조각은 칸 단계에서 뺌
         vtx, fac, _, _ = marching_cubes(g, 0.42); P = (vtx + lo_ + 0.5) * FV; fac = fac[:, ::-1].copy()                                   # 겉면 기준: 처음 0.8 · 0.25 는 실제 다리(지름 2 cm)보다 두껍고 울퉁불퉁한 '소시지'가 됐다
