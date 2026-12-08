@@ -50,7 +50,49 @@ def choose(center, n, k=NF, dmax=5.0):
     return pick
 
 
-SHARP, DEP, RAY, FRONT = {}, {}, {}, {}
+SHARP, DEP, RAY, FRONT, SHIFT = {}, {}, {}, {}, {}
+def footprint(j, zs, nv, nu, bx0, by0, su, sv, dmax=7.5):
+    """사진 j 가 천장 면(높이 zs)에서 보는 범위의 격자 상자 (r0, r1, c0, c1) 또는 None — 화면 둘레 광선을 면에 맞히고 카메라 둘레 dmax 안으로 자름"""
+    e = np.linspace(0, 1, 16); bu = np.r_[e * 1919, np.full(16, 1919), e[::-1] * 1919, np.zeros(16)]; bv = np.r_[np.zeros(16), e * 1439, np.full(16, 1439), e[::-1] * 1439]
+    d = np.c_[(bu - CX) / FX, (bv - CY) / FY, np.ones(64)] @ T[j][:3, :3].T; c = T[j][:3, 3]; t = np.where(d[:, 2] > 1e-3, (zs - c[2]) / np.maximum(d[:, 2], 1e-3), 1e9)
+    p = c[:2] + d[:, :2] * t[:, None]; off = p - c[:2]; L = np.linalg.norm(off, axis=1); p = c[:2] + off * np.minimum(1, dmax / np.maximum(L, 1e-6))[:, None]
+    p = np.vstack([p, c[:2]]); cc = (p[:, 0] - bx0) / su; rr = (p[:, 1] - by0) / sv
+    r0, r1, c0, c1 = max(int(rr.min()) - 2, 0), min(int(rr.max()) + 3, nv), max(int(cc.min()) - 2, 0), min(int(cc.max()) + 3, nu)
+    return (r0, r1, c0, c1) if r1 - r0 > 20 and c1 - c0 > 20 else None
+
+
+def align_frames(P, n, picks, mask, gain, geo):
+    """A. 사진 맞추기(천장): 사진마다 천장 면에 펼친 그림을 지금까지 쌓은 모자이크에 맞춤(밝기 기울기 그림끼리 ECC, 평면 위 이동 + 회전).
+    자세가 2~5 cm 어긋나 섞으면 조명 테두리가 두 겹 · 번짐이 됐다. 무게가 큰 사진부터, 겹침이 적은 사진은 한 번 더 미뤘다가. 10 cm · 3° 넘게 고치려 하면 버림(잘못 맞춤)."""
+    nv, nu = P.shape[:2]; bx0, by0, su, sv = geo; mos = np.zeros((nv, nu), np.float32); den = np.zeros((nv, nu), np.float32); IM = {}
+    for j in picks:
+        img = frame_of(j); fb = footprint(j, P[0, 0, 2], nv, nu, bx0, by0, su, sv) if img is not None else None
+        if fb is None: continue
+        r0, r1, c0, c1 = fb; Qc = P[r0:r1, c0:c1].reshape(-1, 3); r = sample(Qc, n, j, img, mask[r0:r1, c0:c1].ravel(), True)
+        if r is None: continue
+        g = (r[0] * gain.get(j, np.ones(3, np.float32))[None]).mean(1).reshape(r1 - r0, c1 - c0); w = r[1].reshape(r1 - r0, c1 - c0); IM[j] = (fb, g, w)
+    grad = lambda a: cv2.GaussianBlur(np.hypot(cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(a, cv2.CV_32F, 0, 1, ksize=3)), (0, 0), 1.5)
+    order = sorted(IM, key=lambda j: -float(IM[j][2].sum())); done = 0; tried = set(); queue = list(order); nok = 0; why = dict(small=0, ecc=0, far=0)
+    while queue:
+        j = queue.pop(0); (r0, r1, c0, c1), g, w = IM[j]; vj = w > 0; mc = den[r0:r1, c0:c1] > 0; ov = vj & mc; Wm = np.eye(2, 3, dtype=np.float32); good = done == 0
+        if done > 0:
+            if ov.sum() < 1500:
+                if j not in tried: tried.add(j); queue.append(j); continue
+                why["small"] += 1
+            else:
+                ref = mos[r0:r1, c0:c1] / np.maximum(den[r0:r1, c0:c1], 1e-9)
+                try:
+                    _, Wm = cv2.findTransformECC(grad(ref), grad(np.where(vj, g, ref).astype(np.float32)), Wm, cv2.MOTION_EUCLIDEAN, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 60, 1e-4), cv2.erode(ov.astype(np.uint8), np.ones((5, 5), np.uint8)), 5)
+                    tx, ty = Wm[0, 2] * su, Wm[1, 2] * sv; th = np.degrees(np.arctan2(Wm[1, 0], Wm[0, 0])); good = np.hypot(tx, ty) < 0.10 and abs(th) < 3
+                    why["far"] += not good
+                except cv2.error: good = False; why["ecc"] += 1
+                if not good: Wm = np.eye(2, 3, dtype=np.float32)
+        if good and done > 0:                                                                         # 격자 → 세계 xy 로: 이 사진에서 x 자리는 W(x) 에서 읽어야 함
+            Gm = np.array([[1 / su, 0, -bx0 / su - 0.5 - c0], [0, 1 / sv, -by0 / sv - 0.5 - r0], [0, 0, 1]]); M = np.linalg.inv(Gm) @ np.vstack([Wm, [0, 0, 1]]) @ Gm; SHIFT[j] = M; nok += 1
+        gw = cv2.warpAffine(g, Wm, (c1 - c0, r1 - r0), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP); ww = cv2.warpAffine(w, Wm, (c1 - c0, r1 - r0), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        mos[r0:r1, c0:c1] += gw * ww ** 4; den[r0:r1, c0:c1] += ww ** 4; done += 1
+    sh = [np.hypot(*(M[:2, 2] + (M[:2, :2] - np.eye(2)) @ np.array([bx0 + nu * su / 2, by0 + nv * sv / 2]))) for M in SHIFT.values()]
+    print(f"  사진 맞추기: {nok}/{len(IM)}장 고침 (겹침 적음 {why['small']} · 수렴 못 함 {why['ecc']} · 너무 멀어 버림 {why['far']}) (고친 거리 가운데 {100 * np.median(sh) if sh else 0:.1f} cm)", flush=True)
 def front_masks(picks, zc):
     """천장 앞을 가린 것 찾기(깊이 모델): 사진마다 깊이 모델(Depth Anything V2 작은 판)의 상대 역깊이를 '천장 면이라면 이 화소의 깊이'에 맞추고(위로 15° 넘게 본 화소로,
     튀는 것 빼며 4번), 면보다 7 % 넘게 가까운 화소 = 천장 앞의 물체 → FRONT[j]. 엔진 메쉬에 없는 프로젝터 · 멀어서 LiDAR 깊이가 없는 곳도 잡음."""
@@ -92,6 +134,7 @@ def depth(j, widen):
 
 def sample(Q, n, j, img, mflat, widen):
     """텍셀 자리 Q (N, 3) 를 키프레임 j 에 비춤 → (색 (N, 3), 무게 (N,)) 또는 None — 안 보인 텍셀은 무게 0"""
+    if widen and j in SHIFT: M = SHIFT[j]; Q = Q.copy(); Q[:, :2] = Q[:, :2] @ M[:2, :2].T + M[:2, 2]   # 천장: 이 사진의 자세 어긋남을 평면 위에서 바로잡은 자리에서 읽음(align_frames)
     R = T[j][:3, :3]; X = (Q - T[j][:3, 3]) @ R; z = X[:, 2]; ok = z > 0.2; u = np.full(len(Q), -1.0); v = np.full(len(Q), -1.0)
     u[ok] = FX * X[ok, 0] / z[ok] + CX; v[ok] = FY * X[ok, 1] / z[ok] + CY; ok &= (u > 2) & (v > 2) & (u < 1917) & (v < 1437)
     if mflat is not None: ok &= mflat
@@ -167,8 +210,11 @@ def bake(P, n, picks, mask, gain, smooth, widen):
                 if sel.any(): med = np.nanmedian(np.where(vis[:, sel], lum[:, sel], np.nan), axis=0); bad[:, sel] = vis[:, sel] & (np.abs(lum[:, sel] - med) > 0.15 * med + 12)
                 two = nvw == 2
                 if two.any(): mx = np.where(vis[:, two], lum[:, two], -1).max(0); bad[:, two] = vis[:, two] & (lum[:, two] < mx - (0.15 * mx + 12))
-                Wt = Wt * ~bad
-                Wg = np.stack([cv2.GaussianBlur((w ** 2).reshape(th, tw), (0, 0), 6).ravel() * (w > 0) for w in Wt]); s = Wg.sum(0); o_ = (A * Wg[..., None]).sum(0) / np.maximum(s, 1e-12)[:, None]
+                bad = np.stack([cv2.dilate(cv2.morphologyEx(b.reshape(th, tw).astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8)), np.ones((5, 5), np.uint8)).ravel() > 0 for b in bad]) & vis
+                Wt = Wt * ~bad                                                                          # 7 텍셀 넘는 덩어리만 뺌(텍셀마다 따로 빼면 조명 테두리에서 사진이 번갈아 바뀌어 톱니가 됐다)
+                # B. 자리마다 가장 좋은 사진 위주: 무게 ** BP(6) 를 σ 3 텍셀로만 흐림 → 한 자리는 사실상 한 장, 바뀌는 경계만 좁게 섞임(무게² · σ 6 은 여러 장이 섞여 흐렸다)
+                BP, BS = float(os.environ.get("S2S_PB_P", "6")), float(os.environ.get("S2S_PB_SIG", "3")); Wn = Wt / np.maximum(Wt.max(), 1e-12)
+                Wg = np.stack([cv2.GaussianBlur((w ** BP).reshape(th, tw), (0, 0), BS).ravel() * (w > 0) for w in Wn]); s = Wg.sum(0); o_ = (A * Wg[..., None]).sum(0) / np.maximum(s, 1e-12)[:, None]
             else:                                                                                       # 판: 무게가 최고의 절반 넘는 사진만, 3장 넘게 본 텍셀은 가운데값(판 앞 케이블이 빠지게)
                 wmax = Wt.max(0); Wk = Wt * (Wt >= 0.5 * wmax[None]); s = Wk.sum(0); o_ = (A * Wk[..., None]).sum(0) / np.maximum(s, 1e-9)[:, None]
                 km = Wt >= 0.2 * wmax[None]; nk = km.sum(0) * (s > 0); sel = nk >= 3
@@ -228,14 +274,13 @@ def match_to(base, bm, img_f, seen, px):
 
 
 def grid_mesh(emit, o, u, v, W, H, n, bs):
-    """칸 bs × bs 텍셀을 네모 하나로: 그 안에 범위 텍셀이 하나라도 있으면 네모를 둠 → (v, f, uv)"""
-    nv, nu = emit.shape; NB, MB = -(-nv // bs), -(-nu // bs); E = np.zeros((NB * bs, MB * bs), bool); E[:nv, :nu] = emit; E = E.reshape(NB, bs, MB, bs).any((1, 3)); jj, ii = np.nonzero(E)
-    used = np.zeros((NB + 1, MB + 1), bool)
-    for dj, di in ((0, 0), (0, 1), (1, 1), (1, 0)): used[jj + dj, ii + di] = True
-    vid = -np.ones(used.shape, np.int64); vj, vi = np.nonzero(used); vid[vj, vi] = np.arange(len(vj)); rr, cc = np.minimum(vj * bs, nv), np.minimum(vi * bs, nu)
-    Vs = o + u * (cc * W / nu)[:, None] + v * ((nv - rr) * H / nv)[:, None]; UV = np.c_[cc / nu, (nv - rr) / nv]
-    q0, q1, q2, q3 = vid[jj, ii], vid[jj, ii + 1], vid[jj + 1, ii + 1], vid[jj + 1, ii]
-    F = np.r_[np.c_[q0, q1, q2], np.c_[q0, q2, q3]] if np.dot(np.cross(u, v), n) > 0 else np.r_[np.c_[q0, q2, q1], np.c_[q0, q3, q2]]
+    """판 메쉬: bs × bs 텍셀 칸이 꽉 차면 네모 하나, 가장자리 칸은 텍셀마다 네모(5 cm 칸 그대로 두면 판 테두리가 계단 · 톱니로 보였다) → (v, f, uv)"""
+    nv, nu = emit.shape; NB, MB = -(-nv // bs), -(-nu // bs); E = np.zeros((NB * bs, MB * bs), bool); E[:nv, :nu] = emit; Eb = E.reshape(NB, bs, MB, bs); full = Eb.all((1, 3)); part = Eb.any((1, 3)) & ~full
+    jj, ii = np.nonzero(full); Rq = [np.c_[jj * bs, np.minimum((jj + 1) * bs, nv), ii * bs, np.minimum((ii + 1) * bs, nu)]]
+    pt = np.repeat(np.repeat(part, bs, 0), bs, 1)[:nv, :nu] & emit; tj, ti = np.nonzero(pt); Rq.append(np.c_[tj, tj + 1, ti, ti + 1]); Rq = np.vstack(Rq).astype(np.float64)
+    r0, r1, c0, c1 = Rq.T; cr = np.stack([np.c_[r0, c0], np.c_[r0, c1], np.c_[r1, c1], np.c_[r1, c0]], 1).reshape(-1, 2)          # 네모마다 꼭짓점 4개
+    Vs = o + u * (cr[:, 1] * W / nu)[:, None] + v * ((nv - cr[:, 0]) * H / nv)[:, None]; UV = np.c_[cr[:, 1] / nu, (nv - cr[:, 0]) / nv]; b = np.arange(len(Rq))[:, None] * 4
+    F = np.vstack([np.c_[b, b + 1, b + 2], np.c_[b, b + 2, b + 3]]) if np.dot(np.cross(u, v), n) > 0 else np.vstack([np.c_[b, b + 2, b + 1], np.c_[b, b + 3, b + 2]])
     return Vs.astype(np.float32), F.astype(np.int64), UV.astype(np.float32)
 
 
@@ -257,19 +302,26 @@ if "--no-ceiling" not in sys.argv:
                 d = np.load(os.path.join(src, f"sheet_{i:03d}.npz")); V = d["v"]
                 for f in d["f"]: cv2.fillPoly(m, [np.round((V[f, :2] - [x0, y0]) / 0.02).astype(np.int32)], 1)
             return m > 0
-        main = max(ce, key=lambda t: t[1].get("area", 0)); zc = -float(main[1]["d"]); FS = [i for i, s in enumerate(res["sheets"]) if s.get("kind") == "horiz" and s["n"][2] > 0.9 and abs(s["d"]) < 0.3]
+        FS = [i for i, s in enumerate(res["sheets"]) if s.get("kind") == "horiz" and s["n"][2] > 0.9 and abs(s["d"]) < 0.3]
         allv = np.vstack([np.load(os.path.join(src, f"sheet_{i:03d}.npz"))["v"] for i in FS + [c[0] for c in ce]]); x0, y0 = allv[:, :2].min(0) - 0.1; nx, ny = (np.ceil((allv[:, :2].max(0) + 0.1 - [x0, y0]) / 0.02)).astype(int) + 1
-        foot = ndi.binary_fill_holes(ndi.binary_closing(ras(FS, x0, y0, nx, ny), iterations=10)); others = ndi.binary_dilation(ras([c[0] for c in ce if abs(-c[1]["d"] - zc) > 0.05], x0, y0, nx, ny), iterations=5)
-        same = [c[0] for c in ce if abs(-c[1]["d"] - zc) <= 0.05]; samel = ras(same, x0, y0, nx, ny)  # 같은 층 원래 천장 판이 덮던 곳도(바닥 판은 가구 밑에서 비어, 그 위 천장이 빠져 회색 배경막이 보였다)
-        foot = ndi.binary_fill_holes(ndi.binary_closing(foot | samel, iterations=25)); fill = foot & ~others; yy, xx = np.nonzero(fill)
-        if len(yy):
+        foot0 = ndi.binary_fill_holes(ndi.binary_closing(ras(FS, x0, y0, nx, ny), iterations=10)); lv = []
+        for i, s in sorted(ce, key=lambda t: -t[1].get("area", 0)):                                    # 천장 층 묶기: 8 cm 안은 같은 층(복도는 6.6 cm 차이 두 층으로 갈려 한쪽만 구워 구멍 · 찢어진 테두리가 났다)
+            z = -float(s["d"]); hit = next((q for q in lv if abs(q["z"] - z) <= 0.08), None)
+            if hit: hit["idx"].append(i); hit["area"] += s.get("area", 0)
+            else: lv.append(dict(z=z, idx=[i], area=s.get("area", 0)))
+        for li, Lv in enumerate(lv):                                                                    # 가장 넓은 층 + 2 m² 넘는 다른 층(강의실의 높은 천장 칸)도 각각 그 높이에서 구움
+            if li > 0 and Lv["area"] < 2.0: continue
+            zc = Lv["z"]; same = Lv["idx"]; samel = ras(same, x0, y0, nx, ny); others = ndi.binary_dilation(ras([i for q in lv if q is not Lv for i in q["idx"]], x0, y0, nx, ny), iterations=5)
+            foot = ndi.binary_fill_holes(ndi.binary_closing((foot0 | samel) if li == 0 else samel, iterations=25 if li == 0 else 10))   # 가장 넓은 층은 바닥 범위까지(바닥 판은 가구 밑에서 비어 그 위 천장이 빠졌었다)
+            fill = foot & ~others; fill_e = ndi.binary_dilation(fill, iterations=4) & ~others; yy, xx = np.nonzero(fill_e)      # fill_e: 8 cm 넓혀 벽 뒤로 밀어 넣음(벽과 천장 판 사이 틈으로 배경이 보여 찢어진 테두리)
+            if not len(yy) or not fill.any(): continue
             cov0 = float((samel & fill).sum() / fill.sum()); mode = CEIL if CEIL in ("keep", "replace") else ("keep" if cov0 >= 0.6 else "replace")
             bx0, by0, bx1, by1 = x0 + xx.min() * 0.02, y0 + yy.min() * 0.02, x0 + (xx.max() + 1) * 0.02, y0 + (yy.max() + 1) * 0.02; W, H = bx1 - bx0, by1 - by0
             px_c = max(PX, max(W, H) / 4096)                                                            # 큰 복도는 칸을 키워 그림이 4096 을 넘지 않게
             zs = zc - vt.OFF + (0.004 if mode == "keep" else 0.0)                                       # keep: 원래 판보다 4 mm 위(아래에서 보면 원래 판이 앞)
             o = np.array([bx0, by1, zs]); u = np.array([1.0, 0, 0]); v = np.array([0, -1.0, 0])          # 아래에서 볼 때 바르게: u = x, v = −y
-            print(f"천장: 높이 {zc:.2f} m · 범위 {W:.1f} × {H:.1f} m · 원래 판이 덮은 비율 {cov0:.2f} → {mode}", flush=True)
-            jobs.append(("천장", o, u, v, W, H, np.array([0, 0, -1.0]), (fill, samel, x0, y0, bx0, by1), "photobake_ceiling",
+            print(f"천장 층 {li}: 높이 {zc:.2f} m · 범위 {W:.1f} × {H:.1f} m · 원래 판 {len(same)}장이 덮은 비율 {cov0:.2f} → {mode}", flush=True)
+            jobs.append(("천장", o, u, v, W, H, np.array([0, 0, -1.0]), (fill, samel, x0, y0, bx0, by1, fill_e), "photobake_ceiling",
                          dict(z=round(zc, 3), px=round(px_c, 4), mode=mode, orig_cover=round(cov0, 2), same=same, replaced=same if mode == "replace" else [])))
 if "--no-panels" not in sys.argv:
     for p in res.get("desk_panels", []):
@@ -285,7 +337,7 @@ plan = []
 for jb in jobs:
     name, o, u, v, W, H, n, mk, kind, info = jb
     if name == "천장":                                                                                  # 넓은 천장: 범위를 3 m 칸으로 나눠 칸마다 프레임을 고름
-        fillm, _, x0, y0, bx0, by1 = mk; pk = set()
+        fillm, _, x0, y0, bx0, by1, _ = mk; pk = set()
         for gx in np.arange(bx0 + 1.5, bx0 + W, 3.0):
             for gy in np.arange(by1 - H + 1.5, by1, 3.0):
                 ix, iy = int((gx - x0) / 0.02), int((gy - y0) / 0.02)
@@ -306,9 +358,11 @@ for jb, picks in zip(jobs, plan):
         P, nu, nv = rect_points(o, u, v, W, H, PX); g = solve_gain(P, n, picks, None, False); img_f, seen = bake(P, n, picks, None, g, False, False); img, cov = finish(img_f, seen, None)
         if cov < 0.2: stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), skipped=True)); continue
         save_sheet(o, u, v, W, H, img, n, kind, info); stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), size_m=[round(W, 2), round(H, 2)])); continue
-    PXs = info["px"]; P, nu, nv = rect_points(o, u, v, W, H, PXs); fillm, samel, x0, y0, bx0, by1 = mk; ray_scene(info["z"]); front_masks(picks, info["z"])
-    ix = np.clip(((P[..., 0] - x0) / 0.02).astype(int), 0, fillm.shape[1] - 1); iy = np.clip(((P[..., 1] - y0) / 0.02).astype(int), 0, fillm.shape[0] - 1); mask = fillm[iy, ix]
-    g = solve_gain(P, n, picks, mask, True); img_f, seen = bake(P, n, picks, mask, g, True, True); st = dict(name=name, mode=info["mode"], orig_cover=info["orig_cover"], frames=len(picks), gained=len(g))
+    PXs = info["px"]; P, nu, nv = rect_points(o, u, v, W, H, PXs); fillm, samel, x0, y0, bx0, by1, fill_e = mk; ray_scene(info["z"]); front_masks(picks, info["z"])
+    ix = np.clip(((P[..., 0] - x0) / 0.02).astype(int), 0, fillm.shape[1] - 1); iy = np.clip(((P[..., 1] - y0) / 0.02).astype(int), 0, fillm.shape[0] - 1); mask = (fill_e if info["mode"] == "replace" else fillm)[iy, ix]
+    g = solve_gain(P, n, picks, mask, True); SHIFT.clear()
+    if os.environ.get("S2S_PB_ALIGN", "1") == "1": align_frames(P, n, picks, mask, g, (bx0, by1 - H, W / nu, H / nv))
+    img_f, seen = bake(P, n, picks, mask, g, True, True); st = dict(name=name, mode=info["mode"], orig_cover=info["orig_cover"], frames=len(picks), gained=len(g))
     if info["mode"] == "keep":
         oimg, om = orig_raster(info["same"], bx0, by1 - H, W / nu, H / nv, nu, nv); om &= mask
         img_f, g0 = match_to(oimg, om, img_f, seen, PXs); img_f = np.where(om[..., None], oimg, img_f); gap = mask & ~om
@@ -317,7 +371,15 @@ for jb, picks in zip(jobs, plan):
         jj_, ii_ = np.nonzero(gap & near); kill_m = np.zeros_like(fillm)
         kill_m[np.clip(((by1 - H + (jj_ + 0.5) * H / nv) - y0) / 0.02, 0, fillm.shape[0] - 1).astype(int), np.clip(((bx0 + (ii_ + 0.5) * W / nu) - x0) / 0.02, 0, fillm.shape[1] - 1).astype(int)] = True
         st.update(match_gain=g0, gap_m2=round(float(gap.sum() * PXs * PXs), 1), filled_m2=round(float((gap & near).sum() * PXs * PXs), 1))
-    else: emit, kill_m, cov = mask, fillm, None
+    else:
+        emit, kill_m, cov = mask, fillm, None
+        oimg, om = orig_raster(info["same"], bx0, by1 - H, W / nu, H / nv, nu, nv); om &= mask                # replace 에서도 원래 판 색을 대신 쓸 곳: 아무 사진도 못 본 곳 · 원래 판보다 훨씬 어둡게 구운 덩어리(복도 끝이 검게 구워졌다)
+        if om.any():
+            dark = seen & om & (img_f.mean(2) < 0.45 * np.maximum(oimg.mean(2), 1)) & (oimg.mean(2) > 60)
+            dark = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)) > 0; seen_ok = seen & ~dark
+            matched, g0 = match_to(oimg, om & seen_ok, img_f, seen_ok, PXs); use = om & ~seen_ok
+            if g0 is not None: oimg = oimg / np.exp(np.log(np.maximum(np.array(g0), 1e-3)))[None, None]     # 원래 판 색을 구운 쪽 밝기에 맞춤(match_to 의 반대 방향)
+            img_f = np.where(use[..., None], oimg, img_f); seen = seen_ok | use; st.update(orig_fallback_m2=round(float(use.sum() * PXs * PXs), 1), dark_m2=round(float(dark.sum() * PXs * PXs), 1))
     img, cov_all = finish(img_f, seen, mask); cov = cov_all if cov is None else cov; st.update(coverage=round(cov, 2), size_m=[round(W, 2), round(H, 2)], px_cm=round(100 * PXs, 1))
     if (info["mode"] == "replace" and cov < 0.2) or not emit.any(): st["skipped"] = True; stat.append(st); continue
     k = len(glob.glob(os.path.join(out, "sheet_*.npz"))); Vs, Fs, UV = grid_mesh(emit, o, u, v, W, H, n, max(1, int(round(0.05 / PXs))))
