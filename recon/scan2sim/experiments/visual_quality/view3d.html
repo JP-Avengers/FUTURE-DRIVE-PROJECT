@@ -15,7 +15,7 @@
 </script>
 </head>
 <body>
-<div id="bar"><span id="buttons"></span><span>왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 가까이/멀리 · 더블클릭 = 그 자리를 가운데로</span><span id="msg">읽는 중…</span></div>
+<div id="bar"><span id="buttons"></span><span>왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 가까이/멀리 · 더블클릭 = 그 자리를 가운데로 · W A S D = 앞 · 왼쪽 · 뒤 · 오른쪽으로 걷기 (Q · E = 아래 · 위, Shift = 빠르게)</span><span id="msg">읽는 중…</span></div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -58,7 +58,21 @@ renderer.domElement.addEventListener("dblclick", ev => {
   const hit = ray.intersectObjects(scene.children, true).find(h => h.object.visible && h.object.parent.visible !== false); if (hit) { controls.target.copy(hit.point); controls.update(); }
 });
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-(function tick() { requestAnimationFrame(tick); controls.update(); renderer.render(scene, camera); })();
+// W A S D 로 걷기: 보는 방향을 바닥에 눕힌 쪽이 '앞'. 카메라와 돌려 보는 중심을 함께 옮겨 마우스 돌려 보기는 그대로 씀. Q · E = 아래 · 위, Shift = 3배
+const keys = new Set(); let last = performance.now();
+addEventListener("keydown", e => { keys.add(e.code); if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "Space"].includes(e.code)) e.preventDefault(); });
+addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", () => keys.clear());
+function walk(dt) {
+  if (!keys.size) return;
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-6) return; fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize(), mv = new THREE.Vector3();
+  if (keys.has("KeyW")) mv.add(fwd); if (keys.has("KeyS")) mv.sub(fwd); if (keys.has("KeyD")) mv.add(right); if (keys.has("KeyA")) mv.sub(right);
+  if (keys.has("KeyE")) mv.y += 1; if (keys.has("KeyQ")) mv.y -= 1;
+  if (mv.lengthSq() === 0) return;
+  const speed = 1.5 * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 3 : 1); mv.normalize().multiplyScalar(speed * dt);   // 초당 1.5 m
+  camera.position.add(mv); controls.target.add(mv);
+}
+(function tick() { requestAnimationFrame(tick); const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now; walk(dt); controls.update(); renderer.render(scene, camera); })();
 </script>
 </body>
 </html>
