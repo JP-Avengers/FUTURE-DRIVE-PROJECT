@@ -25,7 +25,9 @@ if os.path.exists(bp): b = np.load(bp); colored("Backdrop", b["v"], b["f"], b["c
 for p in sorted(glob.glob(os.path.join(out, "extra_*.npz"))): e = np.load(p); colored("Extra_" + os.path.basename(p)[6:9], e["v"], e["f"], e["c"])
 looks = root.AppendChild("Looks"); UsdGeom.Scope.Define(st, looks); n = 0
 for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
-    s = np.load(p); k = os.path.basename(p)[6:9]; im = Image.open(p[:-4] + ".jpg").convert("RGB")
+    s = np.load(p); k = os.path.basename(p)[6:9]
+    if len(s["f"]) == 0: continue                                                     # 비운 판
+    im = Image.open(p[:-4] + ".jpg").convert("RGB")
     if max(im.size) > TEX: q = TEX / max(im.size); im = im.resize((max(1, int(im.size[0] * q)), max(1, int(im.size[1] * q))), Image.LANCZOS)
     im.save(os.path.join(dst, "textures", f"sheet_{k}.jpg"), quality=92)
     m = mesh("Sheet_" + k, s["v"], s["f"]); pv = UsdGeom.PrimvarsAPI(m.GetPrim()).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex); pv.Set(Vt.Vec2fArray.FromNumpy(np.ascontiguousarray(s["uv"], np.float32)))

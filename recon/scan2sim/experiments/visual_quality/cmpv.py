@@ -8,7 +8,9 @@ def scenes(job, out, sheets=True, backdrop=True):
         b = np.load(os.path.join(out, "backdrop.npz")); parts.append((b["v"], b["f"], b["c"], None, -1))
     if sheets:
         for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
-            s = np.load(p); tex.append(cv2.imread(p[:-4] + ".jpg")[:, :, ::-1]); parts.append((s["v"], s["f"], None, s["uv"], len(tex) - 1))
+            s = np.load(p)
+            if len(s["f"]) == 0: continue                                             # 비운 판
+            tex.append(cv2.imread(p[:-4] + ".jpg")[:, :, ::-1]); parts.append((s["v"], s["f"], None, s["uv"], len(tex) - 1))
     for p in sorted(glob.glob(os.path.join(out, "extra_*.npz"))):          # 정점 색 메쉬를 더한 것 (boards/vt_chairs.py — 한 구간으로 다시 만든 의자)
         e = np.load(p); parts.append((e["v"], e["f"], e["c"], None, -1))
     return G, before, vtc.Scene(parts, tex)

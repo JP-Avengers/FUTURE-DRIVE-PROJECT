@@ -20,7 +20,9 @@ for n in ("FloorFill", "FloorPatch"):
 bp = os.path.join(out, "backdrop.npz")
 if os.path.exists(bp): b = np.load(bp); colored(b["v"], b["f"], b["c"], "Backdrop")
 for p in sorted(glob.glob(os.path.join(out, "sheet_*.npz"))):
-    s = np.load(p); im = Image.open(p[:-4] + ".jpg").convert("RGB")
+    s = np.load(p)
+    if len(s["f"]) == 0: continue                                                     # 비운 판(vt_photobake 가 같은 층 천장을 새 판으로 바꿈)
+    im = Image.open(p[:-4] + ".jpg").convert("RGB")
     if max(im.size) > TEX: k = TEX / max(im.size); im = im.resize((max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))), Image.LANCZOS)
     mat = trimesh.visual.material.PBRMaterial(baseColorTexture=im, doubleSided=True, metallicFactor=0.0, roughnessFactor=1.0)
     m = trimesh.Trimesh(s["v"].astype(np.float64) @ R.T, s["f"], visual=trimesh.visual.TextureVisuals(uv=s["uv"].astype(np.float64), material=mat), process=False); sc.add_geometry(m, geom_name=os.path.basename(p)[:-4])
