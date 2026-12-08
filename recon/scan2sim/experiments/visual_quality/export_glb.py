@@ -14,6 +14,7 @@ def colored(v, f, c, name):
     if len(f) == 0: return
     used = np.unique(f); remap = np.full(len(v), -1); remap[used] = np.arange(len(used)); lin = vtc.srgb2lin(np.clip(c[used], 0, 1))      # glTF 의 정점 색은 선형
     m = trimesh.Trimesh(v[used] @ R.T, remap[f], vertex_colors=np.c_[(lin * 255).astype(np.uint8), np.full(len(used), 255, np.uint8)], process=False); sc.add_geometry(m, geom_name=name)
+if os.path.exists(os.path.join(out, "visual_colors.npy")): C = np.load(os.path.join(out, "visual_colors.npy"))        # 색 맞춘 정점 색 (boards/vt_color.py)
 colored(V, F[~drop], C, "Visual")
 for n in ("FloorFill", "FloorPatch"):
     if n in G and G[n][2] is not None: colored(G[n][0], G[n][1], G[n][2], n)

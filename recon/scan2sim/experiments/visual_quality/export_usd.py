@@ -14,6 +14,8 @@ for f_ in glob.glob(os.path.join(os.path.dirname(src), "*.usda")): shutil.copy(f
 st = Usd.Stage.Open(new); root = st.GetDefaultPrim().GetPath(); drop = np.load(os.path.join(out, "visual_drop.npy"))
 vis = UsdGeom.Mesh(st.GetPrimAtPath(root.AppendChild("Visual"))); F = np.array(vis.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)[~drop]
 vis.GetFaceVertexIndicesAttr().Set(Vt.IntArray.FromNumpy(F.ravel().astype(np.int32))); vis.GetFaceVertexCountsAttr().Set(Vt.IntArray.FromNumpy(np.full(len(F), 3, np.int32))); vis.GetDoubleSidedAttr().Set(True)
+if os.path.exists(os.path.join(out, "visual_colors.npy")):                         # 색 맞춘 정점 색 (boards/vt_color.py) — displayColor 는 선형
+    UsdGeom.PrimvarsAPI(vis.GetPrim()).CreatePrimvar("displayColor", Sdf.ValueTypeNames.Color3fArray, UsdGeom.Tokens.vertex).Set(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(vtc.srgb2lin(np.clip(np.load(os.path.join(out, "visual_colors.npy")), 0, 1)), np.float32)))
 def mesh(name, v, f):
     m = UsdGeom.Mesh.Define(st, root.AppendChild(name)); m.GetPointsAttr().Set(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(v, np.float32))); m.GetFaceVertexIndicesAttr().Set(Vt.IntArray.FromNumpy(np.ascontiguousarray(f, np.int32).ravel()))
     m.GetFaceVertexCountsAttr().Set(Vt.IntArray.FromNumpy(np.full(len(f), 3, np.int32))); m.GetSubdivisionSchemeAttr().Set("none"); m.GetDoubleSidedAttr().Set(True); return m

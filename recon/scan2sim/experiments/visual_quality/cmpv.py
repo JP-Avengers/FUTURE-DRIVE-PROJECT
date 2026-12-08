@@ -3,6 +3,7 @@ import sys, os, glob, json, math, numpy as np, cv2, vtc, vt
 def scenes(job, out, sheets=True, backdrop=True):
     G = vtc.read_prims(vtc.usd_path(job)); before = vtc.Scene(vtc.base_parts(G))
     V, F, C = G["Visual"]; V = np.load(os.path.join(out, "visual_points.npy")) if sheets and os.path.exists(os.path.join(out, "visual_points.npy")) else V; drop = np.load(os.path.join(out, "visual_drop.npy"))        # visual_points.npy: 평면에 붙인 정점 (boards/vt_snap.py) if sheets and os.path.exists(os.path.join(out, "visual_drop.npy")) else np.zeros(len(F), bool)
+    C = np.load(os.path.join(out, "visual_colors.npy")) if sheets and os.path.exists(os.path.join(out, "visual_colors.npy")) else C     # 색 맞춘 정점 색 (boards/vt_color.py)
     parts = [(V, F[~drop], C, None, -1)] + vtc.base_parts(G, ("FloorFill", "FloorPatch")); tex = []
     if backdrop:
         b = np.load(os.path.join(out, "backdrop.npz")); parts.append((b["v"], b["f"], b["c"], None, -1))
