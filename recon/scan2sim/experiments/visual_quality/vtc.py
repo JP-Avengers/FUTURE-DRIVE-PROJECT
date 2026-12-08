@@ -126,10 +126,15 @@ def frame_times(video):
 def read_frames_exact(video, rows):
     """영상에서 줄 번호의 프레임 (1920×1440 RGB) → {줄: 그림}. 프레임 번호가 아니라 **프레임의 시각**으로 자리를 찾음.
     (번호로 건너뛰면 프레임 간격이 고르지 않은 영상에서 엉뚱한 시각의 프레임이 나오고 — 강의실 촬영, 고른 영상에서도 한 프레임씩 흔들린다. 시각으로 건너뛴 뒤, 읽은 프레임의 시각을 시각표와 견줘 몇 번째인지 확인하며 읽음)"""
-    ts = frame_times(video); n = len(ts); rows = sorted(set(int(r) for r in rows if 0 <= int(r) < n)); out = {}; cap = cv2.VideoCapture(video); i = -1          # i = 방금 잡은 프레임의 번호
+    # 빠르게(2026-12-08): 하드웨어 디코딩(D3D11 — 안 되면 CPU 로 저절로) · 건너뛰기(seek)는 목표가 SEEK 프레임 넘게 떨어질 때만.
+    # HEVC 는 건너뛸 때마다 앞의 기준 프레임부터 다시 풀어서, 키프레임 간격(약 21 ~ 64 프레임)마다 건너뛰면 차례로 넘기는 것보다 느렸다.
+    ts = frame_times(video); n = len(ts); rows = sorted(set(int(r) for r in rows if 0 <= int(r) < n)); out = {}; i = -1
+    cap = cv2.VideoCapture(video, cv2.CAP_FFMPEG, [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY]) if os.environ.get("S2S_HWDEC", "1") == "1" else cv2.VideoCapture(video)
+    if not cap.isOpened(): cap = cv2.VideoCapture(video)
+    SEEK = int(os.environ.get("S2S_SEEK", "400"))          # i = 방금 잡은 프레임의 번호
     for r in rows:
         if r <= i: continue
-        if i < 0 or r - i > 60:
+        if i < 0 or r - i > SEEK:
             cap.set(cv2.CAP_PROP_POS_MSEC, float(ts[max(r - 20, 0)])); i = None
         while True:
             if not cap.grab(): break
