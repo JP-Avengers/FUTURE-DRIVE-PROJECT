@@ -1,12 +1,24 @@
 """영상 프레임 몇 장으로 판에 사진 굽기 — 천장(평면을 바닥 범위까지 늘림) · 책상 옆판 · 가림판.
-python vt_photobake.py <작업> <vt 출력(바탕)> <새 출력> [--px=0.01] [--nf=6] [--no-ceiling] [--no-panels]
+python vt_photobake.py <작업> <vt 출력(바탕)> <새 출력> [--px=0.01] [--nf=6] [--ceil=auto|keep|replace] [--no-ceiling] [--no-panels]
 사용자: "판떼기가 너무 인위적 · 단색 · 질감이 없다" → 원인 = 그 판들은 엔진 메쉬 색(수백 장 평균이라 뭉개짐)이나 한 색으로 칠했음.
 "기존에 있는 고해상도 영상의 프레임 몇 장으로 사진을 구우면 안 되나" → 이 단계.
  굽기(판 하나 = 직사각형, 가로 u · 세로 v 축): 판 가운데를 정면에 가깝게 · 가까이 · 선명하게 본 키프레임을 점수로 골라 nf 장. 텍셀(px)마다 그 프레임들에 비춰
-   보이는지(화면 안 · 그 프레임의 LiDAR 깊이가 텍셀보다 4 cm 넘게 앞이면 가림) · 무게(정면도² / 거리² × 선명도) → 무게가 그 텍셀 최고의 절반 넘는 프레임만 섞음(가장 좋은 몇 장만 → 안 뭉개짐).
-   밝기 · 색 배율은 쓰는 사진 모두를 한꺼번에 풂(겹쳐 본 텍셀의 로그 비율). 천장은 무게를 칸 단위로 흐려 경계 없이 섞고, 판은 3장 넘게 본 텍셀의 가운데값(케이블 빼기). 어느 프레임에도 안 보인 텍셀은 둘레 색으로 채움(cv2.inpaint).
- 천장: 위를 보는(아래를 향한) 판 가운데 가장 넓은 층의 높이 · 바닥 판이 덮은 범위(2 cm 칸으로 그려 구멍 메움) − 다른 천장 층 → 그 범위 전체에 판을 세우고 굽기.
-   같은 층의 원래 천장 판은 비우고 새 판 하나로 통째로 바꿈(겹쳐 두면 두 판이 몇 mm 어긋나 조명 둘레에 이음매 · 두 겹 테두리가 보였다). 그 범위의 천장 12 cm 안 울퉁불퉁한 원래 면은 지움(12 cm 넘게 내려온 프로젝터 · 에어컨은 남김).
+   보이는지(화면 안 · 그 프레임의 LiDAR 깊이가 텍셀보다 4 cm 넘게 앞이면 가림) · 무게(정면도² / 거리² × 선명도).
+   밝기 · 색 배율은 쓰는 사진 모두를 한꺼번에 풂(겹쳐 본 텍셀의 로그 비율 → 최소제곱; 먼저 판 전체를 성기게 봐서 풂).
+   천장은 무게를 칸 단위로 흐려 경계 없이 섞고, 판은 3장 넘게 본 텍셀의 가운데값(케이블 빼기). 어느 프레임에도 안 보인 텍셀은 둘레 색으로 채움(cv2.inpaint).
+   큰 판은 512 텍셀 칸으로 나눠 구움(복도 천장 21.8 × 78.1 m 를 한 번에 하면 사진 151 장 × 텍셀 470 만 = 메모리 8 GB).
+ 천장: 위를 보는(아래를 향한) 판 가운데 가장 넓은 층의 높이 · 바닥 판이 덮은 범위(2 cm 칸으로 그려 구멍 메움) ∪ 같은 층 원래 천장 판 − 다른 천장 층 → 그 범위에 판을 세우고 굽기.
+   두 방식(--ceil=auto 가 고름):
+   · keep — 같은 층 원래 천장 판이 범위의 60 % 넘게 덮으면 원래 판은 그대로 두고 빈 곳만 구운 판으로 메움. 구운 색은 원래 판과 겹쳐 본 텍셀의 비율로
+     맞춤(경계 근처는 그 자리 비율, 먼 곳은 전체 가운데값). 구운 판은 원래 판보다 4 mm 위에 두고 4 cm 겹침(아래에서 보면 원래 판이 앞).
+     (연구실: 천장을 덜 비춰 찍어 쓸 사진이 16 장뿐 — 통째로 바꿨더니 원래 판보다 번지고 조명이 두 겹으로 찍혔다)
+   · replace — 덜 덮으면(강의실 · 복도) 같은 층 원래 판을 비우고 새 판 하나로 통째로 바꿈(겹쳐 두면 두 판이 몇 mm 어긋나 조명 둘레에 이음매가 보였다).
+   천장 가림 판정(매달린 프로젝터가 천장에 길게 늘어난 유령으로 찍혔다): ⓪ 깊이 모델 — 사진마다 상대 깊이를 '천장 면이라면 이 깊이'에 맞춰 면보다 7 % 넘게 가까운 화소를
+   가림으로(front_masks; 프로젝터는 엔진 메쉬에 거의 없고 멀어서 LiDAR 깊이도 없었다 — 이것만 효과가 있었음). 맞추기에 실패한 사진(천장이 화면에 조금)은 천장에 안 씀.
+   keep 의 빈 곳은 사진이 본 곳(+10 cm)만 메우고, 아무도 안 본 넓은 곳은 원래 면을 그대로 둠. ① 카메라에서 텍셀까지 광선이 엔진 메쉬(천장 8 cm 아래까지 — 프로젝터 · 벽 · 가구)에
+   6 cm 넘게 앞에서 맞으면 가림(Open3D 광선; 먼 프로젝터는 LiDAR 가 잘 못 봄) ② LiDAR 깊이의 가까운 물체 테두리를 2 칸 넓힘(여유 = 거리의 3.5 %).
+   정면도 0.1 아래(아주 비스듬히 본) 사진은 천장에 안 씀(0.35 로 하면 높은 강의실 천장은 80 % 가 빠졌다). 같은 자리에서 다른 사진과 밝기가 크게 다른 사진은 뺌(메쉬에 없는 프로젝터 유령). 안 보인 텍셀은 반씩 줄인 단계로 둘레 색을 부드럽게 메움(cv2.inpaint 는 넓은 구멍에 줄무늬).
+   새 판이 덮는 곳의 천장 12 cm 안 울퉁불퉁한 원래 면은 지움(12 cm 넘게 내려온 프로젝터 · 에어컨은 남김). 판 메쉬는 5 cm 네모 칸(1 cm 텍셀 하나마다 네모를 두면 삼각형이 수백만 개).
  책상 옆판 · 가림판: result.json 의 desk_panels · partitions 자리에서 양쪽 큰 면에 2 mm 앞으로 사진 판을 덧댐(스캔 색 판 위를 덮음).
 결과: 새 판은 sheet_NNN.npz(v · f · uv) + .jpg, result.json["photobake"]."""
 import sys, os, json, shutil, glob, time
@@ -15,15 +27,15 @@ import numpy as np, cv2, vtc, vt, views
 from scipy import ndimage as ndi
 os.environ.pop("S2S_FRAME_SHIFT", None)
 a = [x for x in sys.argv[1:] if not x.startswith("--")]; job, src, out = a[:3]; opt = lambda k, d: next((x[len(k) + 3:] for x in sys.argv if x.startswith(f"--{k}=")), d)
-PX, NF = float(opt("px", 0.01)), int(opt("nf", 6)); t0 = time.time(); up = np.array([0, 0, 1.0])
+PX, NF, CEIL = float(opt("px", 0.01)), int(opt("nf", 6)), opt("ceil", "auto"); t0 = time.time(); up = np.array([0, 0, 1.0])
 cam = vtc.cameras(job); rows = np.asarray(cam["row"]).astype(int); T = cam["T"]; KW = cam["K"]; s16 = 1920.0 / KW[0]; FX, FY, CX, CY = (np.array(KW[2:]) * s16)
 G = vtc.read_prims(vtc.usd_path(job)); res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8")); drop = np.load(os.path.join(src, "visual_drop.npy"))
 fl = [s for s in res["sheets"] if s.get("kind") == "horiz" and s["n"][2] > 0.9 and abs(s["d"]) < 0.3]; zf = float(fl[0]["d"]) if fl else float(np.percentile(G["Visual"][0][:, 2], 1))
 CP = T[:, :3, 3]; FW = T[:, :3, 2]
 
 
-def rect_points(o, u, v, W, H):
-    nu, nv = max(int(np.ceil(W / PX)), 2), max(int(np.ceil(H / PX)), 2); su, sv = W / nu, H / nv
+def rect_points(o, u, v, W, H, px):
+    nu, nv = max(int(np.ceil(W / px)), 2), max(int(np.ceil(H / px)), 2); su, sv = W / nu, H / nv
     ii, jj = np.meshgrid(np.arange(nu), np.arange(nv)); P = o + u * ((ii + 0.5) * su)[..., None] + v * ((nv - 1 - jj + 0.5) * sv)[..., None]       # 그림 줄 0 = 위(v 큰 쪽)
     return P, nu, nv
 
@@ -38,52 +50,193 @@ def choose(center, n, k=NF, dmax=5.0):
     return pick
 
 
-SHARP = {}
-MODE = {"blend": "median"}
+SHARP, DEP, RAY, FRONT = {}, {}, {}, {}
+def front_masks(picks, zc):
+    """천장 앞을 가린 것 찾기(깊이 모델): 사진마다 깊이 모델(Depth Anything V2 작은 판)의 상대 역깊이를 '천장 면이라면 이 화소의 깊이'에 맞추고(위로 15° 넘게 본 화소로,
+    튀는 것 빼며 4번), 면보다 7 % 넘게 가까운 화소 = 천장 앞의 물체 → FRONT[j]. 엔진 메쉬에 없는 프로젝터 · 멀어서 LiDAR 깊이가 없는 곳도 잡음."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "learned_depth")); import ld_common as LD
+    try: dev, cm = LD.compile_models(("GPU", "NPU", "CPU"))[0]
+    except Exception as e: print(f"  깊이 모델 못 씀({e}) — 건너뜀", flush=True); return
+    hh, ww = LD.H, LD.W; uu, vv = np.meshgrid((np.arange(ww) + 0.5) * 1920 / ww, (np.arange(hh) + 0.5) * 1440 / hh); dc = np.stack([(uu - CX) / FX, (vv - CY) / FY, np.ones_like(uu)], -1); nd = np.linalg.norm(dc, axis=-1); n_ = 0
+    for j in picks:
+        img = frame_of(j)
+        if img is None: continue
+        dzw = dc @ T[j][2, :3]; t = np.where(dzw > 1e-3, (zc - T[j][2, 3]) / np.maximum(dzw, 1e-3), np.nan); valid = np.isfinite(t) & (t > 0.3) & (t < 15)
+        fit = valid & (dzw / nd > np.sin(np.radians(15)))
+        if fit.sum() < 3000: continue
+        pred = np.asarray(cm(LD.prep(img))[0]).squeeze().astype(np.float32); x = pred[fit].astype(np.float64); y = 1.0 / t[fit]; keep = np.ones(len(x), bool); a = 0.0
+        for _ in range(4):
+            if keep.sum() < 1000: break
+            a, b = np.linalg.lstsq(np.c_[x[keep], np.ones(keep.sum())], y[keep], rcond=None)[0]; r = (a * x + b) / y - 1; keep = np.abs(r) < max(0.03, 2.5 * np.median(np.abs(r[keep])))
+        if a <= 0 or keep.mean() < 0.4: continue                                                       # 맞추기 실패(천장이 화면의 적은 부분)
+        FRONT[j] = cv2.dilate((valid & ((a * pred + b) * np.nan_to_num(t) > 1.07)).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; n_ += 1
+        if os.environ.get("S2S_PB_DEBUG"):                                                             # 확인용 그림: 빨강 = 천장 앞 물체, 파랑 = 천장 면으로 맞춘 화소
+            sm = cv2.resize(img, (ww, hh)).copy(); sm[FRONT[j]] = (0.5 * sm[FRONT[j]] + [127, 0, 0]).astype(np.uint8); fk = np.zeros_like(fit); fk[fit] = keep; sm[fk] = (0.6 * sm[fk] + [0, 0, 100]).astype(np.uint8)
+            cv2.imwrite(os.path.join(os.environ["S2S_PB_DEBUG"], f"front_{j:04d}.jpg"), sm[:, :, ::-1])
+    print(f"  깊이 모델({dev})로 천장 앞 물체 찾음: 사진 {n_}/{len(picks)}장", flush=True)
+def ray_scene(zc):
+    """천장 가림 판정용 광선 장면: 천장 8 cm 아래까지의 엔진 메쉬(매달린 프로젝터 · 에어컨 · 벽 · 가구). 천장 자신의 울퉁불퉁한 면은 뺌."""
+    import open3d as o3d
+    V, F = G["Visual"][0], G["Visual"][1]; keep = V[F].mean(1)[:, 2] < zc - 0.08; s = o3d.t.geometry.RaycastingScene()
+    s.add_triangles(o3d.core.Tensor(np.ascontiguousarray(V, np.float32)), o3d.core.Tensor(np.ascontiguousarray(F[keep], np.uint32))); RAY.update(scene=s, o3d=o3d)
 def sharp(img):
     g = cv2.cvtColor(cv2.resize(img, (480, 360)), cv2.COLOR_RGB2GRAY); return float(cv2.Laplacian(g, cv2.CV_32F).var())
 
 
-def bake(P, n, picks, frames, mask=None):
-    """P (nv, nu, 3) 텍셀 자리 → (그림 uint8 RGB, 본 비율)"""
-    nv, nu = P.shape[:2]; Q = P.reshape(-1, 3); acc = []; ws = []
+def depth(j, widen):
+    if j not in DEP:
+        D = vtc.read_depth(cam["depth"][j]).astype(np.float32); Dv = np.where(D > 0.2, D, 99.0).astype(np.float32)
+        DEP[j] = (D, cv2.erode(Dv, np.ones((5, 5), np.uint8)))                                          # 둘째: 가까운 물체 테두리를 2 칸 넓힌 깊이(없는 깊이는 99 = 안 가림)
+    return DEP[j][1 if widen else 0]
+
+
+def sample(Q, n, j, img, mflat, widen):
+    """텍셀 자리 Q (N, 3) 를 키프레임 j 에 비춤 → (색 (N, 3), 무게 (N,)) 또는 None — 안 보인 텍셀은 무게 0"""
+    R = T[j][:3, :3]; X = (Q - T[j][:3, 3]) @ R; z = X[:, 2]; ok = z > 0.2; u = np.full(len(Q), -1.0); v = np.full(len(Q), -1.0)
+    u[ok] = FX * X[ok, 0] / z[ok] + CX; v[ok] = FY * X[ok, 1] / z[ok] + CY; ok &= (u > 2) & (v > 2) & (u < 1917) & (v < 1437)
+    if mflat is not None: ok &= mflat
+    dvec = Q - T[j][:3, 3]; L = np.linalg.norm(dvec, axis=1); cr = -(dvec @ n) / np.maximum(L, 1e-6); cosv = np.maximum(cr, 0.05)
+    if widen: ok &= cr >= float(os.environ.get("S2S_PB_COS", "0.1"))                                                                          # 천장: 너무 비스듬히 본 사진은 안 씀(길게 늘어난 번짐)
+    if ok.sum() < 50: return None
+    D = depth(j, widen); sd = D.shape[1] / 1920.0; du, dv = np.clip((u * sd).astype(int), 0, D.shape[1] - 1), np.clip((v * sd).astype(int), 0, D.shape[0] - 1)
+    dd = D[dv, du]; mg = np.maximum(0.04, 0.035 * z) if widen else 0.04; ok &= ~((dd > 0.2) & (dd < z - mg))       # 앞이 막힘
+    if widen and FRONT and j not in FRONT and os.environ.get("S2S_PB_STRICT", "1") == "1": return None   # 천장: 깊이 모델로 확인 못 한 사진은 안 씀(남은 프로젝터 얼룩)
+    if widen and j in FRONT:                                                                           # 천장: 깊이 모델이 '천장 면보다 앞'이라 본 화소(프로젝터 · 벽)는 가림
+        fm = FRONT[j]; ok &= ~fm[np.clip((v * fm.shape[0] / 1440).astype(int), 0, fm.shape[0] - 1), np.clip((u * fm.shape[1] / 1920).astype(int), 0, fm.shape[1] - 1)]
+    if widen and os.environ.get("S2S_PB_CONFIRM", "0") == "1":                                         # 천장: LiDAR 가 그 자리를 천장으로 잰 사진만(깊이 없음 = 안 씀) — 멀리서 본 프로젝터는 LiDAR 깊이가 없어 가림 판정을 빠져나갔다
+        d0 = depth(j, False)[dv, du]; ok &= (d0 > 0.2) & (np.abs(d0 - z) < np.maximum(0.08, 0.05 * z))
+    if widen and RAY.get("scene") is not None and ok.any() and os.environ.get("S2S_PB_RAY", "1") == "1":                                            # 천장: 메쉬로도 가림 판정 — 카메라에서 텍셀까지 광선이 그 앞에서 메쉬(프로젝터 · 벽)에 맞으면 가림
+        io = np.flatnonzero(ok); r_ = np.c_[np.repeat(T[j][:3, 3][None], len(io), 0), dvec[io] / L[io, None]].astype(np.float32)
+        th = RAY["scene"].cast_rays(RAY["o3d"].core.Tensor(r_))["t_hit"].numpy(); ok[io[th < L[io] - 0.06]] = False
+    if ok.sum() < 50: return None
+    edge = np.minimum.reduce([u, v, 1919 - u, 1439 - v]) / 120.0
+    w = (cosv ** 2 / np.maximum(L, 0.5) ** 2 * np.clip(edge, 0.1, 1) * SHARP.get(int(rows[j]), 1.0)).astype(np.float32); w[~ok] = 0
+    col = np.zeros((len(Q), 3), np.float32); io = np.flatnonzero(ok)
+    for c0 in range(0, len(io), 30000):                                                                 # cv2.remap 은 한 번에 32,767 줄까지
+        ic = io[c0:c0 + 30000]; col[ic] = cv2.remap(img, u[ic].astype(np.float32)[:, None], v[ic].astype(np.float32)[:, None], cv2.INTER_LINEAR)[:, 0].astype(np.float32)
+    return col, w
+
+
+def frame_of(j): return frames.get(int(rows[j]) + views.VSHIFT)
+
+
+def solve_gain(P, n, picks, mask, widen):
+    """쓰는 사진 모두의 밝기 · 색 배율(색 채널마다)을 한꺼번에: 두 사진이 같이 본 텍셀의 로그 비율 가운데값 r_ij 로 g_i − g_j = r_ij 를 최소제곱, 평균 0.
+    판 전체를 텍셀 25 만 개 안으로 성기게 봄(나눠 구워도 배율은 하나). (처음에는 '가장 좋은 사진' 하나에 맞춰 자리마다 쓰는 사진이 바뀌면 밝기가 튀었다)"""
+    nv, nu = P.shape[:2]; s = max(1, int(np.ceil(np.sqrt(nv * nu / 250000)))); Ps = P[::s, ::s].reshape(-1, 3); ms = None if mask is None else mask[::s, ::s].ravel(); S = {}
     for j in picks:
-        r = int(rows[j]); img = frames.get(r + views.VSHIFT)
+        img = frame_of(j)
         if img is None: continue
-        R = T[j][:3, :3]; X = (Q - T[j][:3, 3]) @ R; z = X[:, 2]; ok = z > 0.2; u = np.full(len(Q), -1.0); v = np.full(len(Q), -1.0)
-        u[ok] = FX * X[ok, 0] / z[ok] + CX; v[ok] = FY * X[ok, 1] / z[ok] + CY; ok &= (u > 2) & (v > 2) & (u < 1917) & (v < 1437)
-        D = vtc.read_depth(cam["depth"][j]); sd = D.shape[1] / 1920.0; du, dv = np.clip((u * sd).astype(int), 0, D.shape[1] - 1), np.clip((v * sd).astype(int), 0, D.shape[0] - 1)
-        dd = D[dv, du]; ok &= ~((dd > 0.2) & (dd < z - 0.04))                                          # 앞이 막힘
-        if mask is not None: ok &= mask.ravel()
-        if ok.sum() < 50: continue
-        dvec = Q - T[j][:3, 3]; L = np.linalg.norm(dvec, axis=1); cosv = np.maximum(-(dvec @ n) / np.maximum(L, 1e-6), 0.05)
-        edge = np.minimum.reduce([u, v, 1919 - u, 1439 - v]) / 120.0; w = cosv ** 2 / np.maximum(L, 0.5) ** 2 * np.clip(edge, 0.1, 1) * SHARP.get(r, 1.0); w[~ok] = 0
-        col = np.zeros((len(Q), 3), np.float32); io = np.flatnonzero(ok)
-        for c0 in range(0, len(io), 30000):                                                             # cv2.remap 은 한 번에 32,767 줄까지
-            ic = io[c0:c0 + 30000]; col[ic] = cv2.remap(img, u[ic].astype(np.float32)[:, None], v[ic].astype(np.float32)[:, None], cv2.INTER_LINEAR)[:, 0].astype(np.float32)
-        acc.append(col); ws.append(w)
-    if not acc: return None, 0.0
-    A, Wt = np.stack(acc), np.stack(ws); K = len(A)
-    # 밝기 · 색 배율을 한꺼번에(색 채널마다, 로그): 두 사진이 같이 본 텍셀의 로그 비율 가운데값 r_ij 를 모아 g_i − g_j = r_ij 를 최소제곱, 배율의 평균은 1
-    #   (처음에는 '가장 좋은 사진' 하나에만 맞춰, 자리마다 쓰는 사진이 바뀌면 밝기가 튀었다 — 사용자: "색상이나 밝기가 튀는데")
-    lum_ok = (A.mean(2) > 25) & (A.mean(2) < 235); rows_, rhs = [], []
-    for i in range(K):
-        for j in range(i + 1, K):
-            m = (Wt[i] > 0) & (Wt[j] > 0) & lum_ok[i] & lum_ok[j]
-            if m.sum() < 200: continue
-            r = np.median(np.log(A[i][m] + 1) - np.log(A[j][m] + 1), 0); row = np.zeros(K); row[i], row[j] = 1, -1; rows_.append(row); rhs.append(r)
-    if rows_:
-        M_ = np.vstack(rows_ + [np.ones(K) * 0.1]); R_ = np.vstack(rhs + [np.zeros(3)]); g = np.linalg.lstsq(M_, R_, rcond=None)[0]; A = A * np.exp(-g)[:, None, :]
-    if MODE["blend"] == "median":                                                                       # 판: 3장 넘게 본 텍셀은 가운데값(판 앞 케이블이 빠지게)
-        wmax = Wt.max(0); keep = Wt >= 0.5 * wmax[None]; Wk = Wt * keep; s = Wk.sum(0); out = (A * Wk[..., None]).sum(0) / np.maximum(s, 1e-9)[:, None]
-        km = Wt >= 0.2 * wmax[None]; nk = km.sum(0); B = np.where(km[..., None], A, np.nan)
-        if (nk >= 3).any(): out[nk >= 3] = np.nanmedian(B[:, nk >= 3], axis=0)
-    else:                                                                                               # 천장: 무게를 칸 단위로 흐려 사진이 바뀌는 자리를 서서히(경계 없음), 좋은 사진 쪽으로 기울게 무게²
-        Wg = np.stack([cv2.GaussianBlur((w ** 2).reshape(nv, nu).astype(np.float32), (0, 0), 6).ravel() * (w > 0) for w in Wt]); s = Wg.sum(0); out = (A * Wg[..., None]).sum(0) / np.maximum(s, 1e-12)[:, None]
-    seen = s > 0; img = np.clip(out, 0, 255).astype(np.uint8).reshape(nv, nu, 3); hole = (~seen).reshape(nv, nu).astype(np.uint8)
-    cover = float(seen[mask.ravel()].mean()) if mask is not None and mask.any() else float(seen.mean())          # 천장: 범위 안에서만 셈(긴 복도는 네모 상자의 대부분이 범위 밖이라 7 % 로 나와 건너뛰었다)
-    if hole.any() and seen.any(): img = cv2.inpaint(img, hole, 5, cv2.INPAINT_TELEA)
-    return img, cover
+        r = sample(Ps, n, j, img, ms, widen)
+        if r is None: continue
+        col, w = r; L = col.mean(1); ix = np.flatnonzero((w > 0) & (L > 25) & (L < 235)); S[j] = (ix, np.log(col[ix] + 1))
+    ks = list(S); K = len(ks); rows_, rhs = [], []; need = max(30, 200 // (s * s))
+    for p in range(K):
+        for q in range(p + 1, K):
+            i, j = ks[p], ks[q]
+            if np.linalg.norm(CP[i] - CP[j]) > 12: continue
+            _, ia, ib = np.intersect1d(S[i][0], S[j][0], assume_unique=True, return_indices=True)
+            if len(ia) < need: continue
+            row = np.zeros(K); row[p], row[q] = 1, -1; rows_.append(row); rhs.append(np.median(S[i][1][ia] - S[j][1][ib], 0))
+    if not rows_: return {}
+    sol = np.linalg.lstsq(np.vstack(rows_ + [np.ones(K) * 0.1]), np.vstack(rhs + [np.zeros(3)]), rcond=None)[0]
+    return {k: np.exp(-sol[p]).astype(np.float32) for p, k in enumerate(ks)}
+
+
+def bake(P, n, picks, mask, gain, smooth, widen):
+    """P (nv, nu, 3) 텍셀 자리 → (색 float (nv, nu, 3), 본 텍셀 (nv, nu)). 512 텍셀 칸으로 나눠(천장은 흐림 때문에 둘레 24 텍셀 겹쳐) 구움."""
+    nv, nu = P.shape[:2]; acc_img = np.zeros((nv, nu, 3), np.float32); seen = np.zeros((nv, nu), bool); TS, MG = 512, (24 if smooth else 0)
+    for r0 in range(0, nv, TS):
+        for c0 in range(0, nu, TS):
+            r1, c1 = min(r0 + TS, nv), min(c0 + TS, nu)
+            if mask is not None and not mask[r0:r1, c0:c1].any(): continue
+            ra, rb, ca, cb = max(r0 - MG, 0), min(r1 + MG, nv), max(c0 - MG, 0), min(c1 + MG, nu); Pt = P[ra:rb, ca:cb]; th, tw = Pt.shape[:2]; Q = Pt.reshape(-1, 3)
+            mt = None if mask is None else mask[ra:rb, ca:cb].ravel(); ctr = Q.mean(0); rad = np.linalg.norm(Pt[0, 0] - Pt[-1, -1]) / 2; A, Wt = [], []
+            for j in picks:
+                if np.linalg.norm(CP[j] - ctr) > 7.0 + rad: continue
+                img = frame_of(j)
+                if img is None: continue
+                r = sample(Q, n, j, img, mt, widen)
+                if r is not None: A.append(r[0] * gain.get(j, np.ones(3, np.float32))[None]); Wt.append(r[1])
+            if not A: continue
+            A, Wt = np.stack(A), np.stack(Wt)
+            if smooth:                                                                                  # 천장: 무게를 칸 단위로 흐려 사진이 바뀌는 자리를 서서히, 좋은 사진 쪽으로 기울게 무게²
+                # 튀는 색 빼기: 매달린 물체(엔진 메쉬에 없는 프로젝터 등)는 사진마다 천장의 다른 자리에 찍힘 → 한 자리에서 다른 사진들과 밝기가 크게 다른 사진은 뺌
+                #   (3장 넘게 본 텍셀은 가운데값에서 15 % + 12 넘게 먼 것, 2장만 본 텍셀은 어두운 쪽 — 천장은 흰색)
+                lum = A.mean(2); vis = Wt > 0; nvw = vis.sum(0); bad = np.zeros_like(vis); sel = nvw >= 3
+                if sel.any(): med = np.nanmedian(np.where(vis[:, sel], lum[:, sel], np.nan), axis=0); bad[:, sel] = vis[:, sel] & (np.abs(lum[:, sel] - med) > 0.15 * med + 12)
+                two = nvw == 2
+                if two.any(): mx = np.where(vis[:, two], lum[:, two], -1).max(0); bad[:, two] = vis[:, two] & (lum[:, two] < mx - (0.15 * mx + 12))
+                Wt = Wt * ~bad
+                Wg = np.stack([cv2.GaussianBlur((w ** 2).reshape(th, tw), (0, 0), 6).ravel() * (w > 0) for w in Wt]); s = Wg.sum(0); o_ = (A * Wg[..., None]).sum(0) / np.maximum(s, 1e-12)[:, None]
+            else:                                                                                       # 판: 무게가 최고의 절반 넘는 사진만, 3장 넘게 본 텍셀은 가운데값(판 앞 케이블이 빠지게)
+                wmax = Wt.max(0); Wk = Wt * (Wt >= 0.5 * wmax[None]); s = Wk.sum(0); o_ = (A * Wk[..., None]).sum(0) / np.maximum(s, 1e-9)[:, None]
+                km = Wt >= 0.2 * wmax[None]; nk = km.sum(0) * (s > 0); sel = nk >= 3
+                if sel.any(): o_[sel] = np.nanmedian(np.where(km[:, sel, None], A[:, sel], np.nan), axis=0)
+            o_ = o_.reshape(th, tw, 3); s = s.reshape(th, tw)
+            acc_img[r0:r1, c0:c1] = o_[r0 - ra:r1 - ra, c0 - ca:c1 - ca]; seen[r0:r1, c0:c1] = s[r0 - ra:r1 - ra, c0 - ca:c1 - ca] > 0
+    return acc_img, seen
+
+
+def pushpull(img_f, seen):
+    """안 보인 텍셀을 둘레 색으로 부드럽게 메움: 반씩 줄인 단계를 쌓아 비율 평균 → 거꾸로 키우며 빈 곳만 채움(cv2.inpaint 는 넓은 구멍에 줄무늬가 생겼다)"""
+    lv = [(img_f * seen[..., None], seen.astype(np.float32))]
+    while min(lv[-1][1].shape) > 2 and (lv[-1][1] <= 1e-6).any():
+        c, w = lv[-1]; sz = (max(w.shape[1] // 2, 1), max(w.shape[0] // 2, 1)); lv.append((cv2.resize(c, sz, interpolation=cv2.INTER_AREA), cv2.resize(w, sz, interpolation=cv2.INTER_AREA)))
+    c, w = lv[-1]; f = c / np.maximum(w, 1e-6)[..., None]; f[w <= 1e-6] = (img_f[seen].mean(0) if seen.any() else 128)
+    for c_, w_ in reversed(lv[:-1]):
+        upf = cv2.resize(f, (w_.shape[1], w_.shape[0]), interpolation=cv2.INTER_LINEAR); a_ = np.clip(w_ * 2, 0, 1)[..., None]
+        f = c_ / np.maximum(w_, 1e-6)[..., None] * a_ + upf * (1 - a_)
+    return np.where(seen[..., None], img_f, f)
+
+
+def finish(img_f, seen, mask):
+    """→ (그림 uint8, 범위 안 본 비율). 안 보인 텍셀은 pushpull 로 둘레 색을 부드럽게."""
+    cover = float(seen[mask].mean()) if mask is not None and mask.any() else float(seen.mean())          # 천장: 범위 안에서만 셈(긴 복도는 네모 상자의 대부분이 범위 밖)
+    if seen.any() and not seen.all(): img_f = pushpull(img_f.astype(np.float32), seen)
+    return np.clip(img_f, 0, 255).astype(np.uint8), cover
+
+
+def orig_raster(idx, bx0, by0, su, sv, nu, nv):
+    """같은 층 원래 천장 판(평면 텍스처)의 색을 굽는 격자로 옮김 → (색 float, 덮은 텍셀)"""
+    img = np.zeros((nv, nu, 3), np.float32); m = np.zeros((nv, nu), bool)
+    for i in idx:
+        d = np.load(os.path.join(src, f"sheet_{i:03d}.npz")); V, F, UV = d["v"], d["f"], d["uv"]; tex = cv2.imread(os.path.join(src, f"sheet_{i:03d}.jpg"))
+        if len(F) == 0 or tex is None: continue
+        tex = np.ascontiguousarray(tex[:, :, ::-1]); th, tw = tex.shape[:2]; mi = np.zeros((nv, nu), np.uint8); pc = np.c_[(V[:, 0] - bx0) / su - 0.5, (V[:, 1] - by0) / sv - 0.5]
+        for f in F: cv2.fillPoly(mi, [np.round(pc[f]).astype(np.int32)], 1)
+        Ah = np.c_[V[:, :2], np.ones(len(V))]; Afit = np.linalg.lstsq(Ah, UV, rcond=None)[0]
+        if np.abs(Ah @ Afit - UV).max() > 0.01: print(f"  원래 판 {i}: uv 가 평면이 아님 — 건너뜀", flush=True); continue
+        jj, ii = np.nonzero(mi); uv_ = np.c_[bx0 + (ii + 0.5) * su, by0 + (jj + 0.5) * sv, np.ones(len(ii))] @ Afit
+        cu, cv_ = (uv_[:, 0] * tw - 0.5).astype(np.float32), ((1 - uv_[:, 1]) * th - 0.5).astype(np.float32)
+        for c0 in range(0, len(ii), 30000):
+            sl = slice(c0, c0 + 30000); img[jj[sl], ii[sl]] = cv2.remap(tex, cu[sl, None], cv_[sl, None], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[:, 0]
+        m[jj, ii] = True
+    return img, m
+
+
+def match_to(base, bm, img_f, seen, px):
+    """구운 색을 원래 판 색에 맞춤: 둘 다 있는 텍셀의 로그 비율 → 전체 가운데값 + 둘레 60 cm 로 흐린 자리 차이(원래 판에서 멀면 전체 값만)"""
+    lb, lo = base.mean(2), img_f.mean(2); m = bm & seen & (lb > 25) & (lb < 235) & (lo > 25) & (lo < 235)
+    if m.sum() < 500: return img_f, None
+    lr = np.log(base + 1) - np.log(img_f + 1); g0 = np.median(lr[m], 0); f = max(1, int(round(0.08 / px))); sz = (max(img_f.shape[1] // f, 1), max(img_f.shape[0] // f, 1))
+    ms = cv2.resize(m.astype(np.float32), sz, interpolation=cv2.INTER_AREA); num = cv2.resize(np.where(m[..., None], lr - g0, 0).astype(np.float32), sz, interpolation=cv2.INTER_AREA)
+    sig = 0.6 / (px * f); bn, bw = cv2.GaussianBlur(num, (0, 0), sig), cv2.GaussianBlur(ms, (0, 0), sig)
+    fld = bn / np.maximum(bw, 1e-4)[..., None] * np.clip(bw / 0.05, 0, 1)[..., None]
+    fld = cv2.resize(fld, (img_f.shape[1], img_f.shape[0]), interpolation=cv2.INTER_LINEAR) + g0
+    return img_f * np.exp(np.clip(fld, -0.7, 0.7)), np.round(np.exp(g0), 3).tolist()
+
+
+def grid_mesh(emit, o, u, v, W, H, n, bs):
+    """칸 bs × bs 텍셀을 네모 하나로: 그 안에 범위 텍셀이 하나라도 있으면 네모를 둠 → (v, f, uv)"""
+    nv, nu = emit.shape; NB, MB = -(-nv // bs), -(-nu // bs); E = np.zeros((NB * bs, MB * bs), bool); E[:nv, :nu] = emit; E = E.reshape(NB, bs, MB, bs).any((1, 3)); jj, ii = np.nonzero(E)
+    used = np.zeros((NB + 1, MB + 1), bool)
+    for dj, di in ((0, 0), (0, 1), (1, 1), (1, 0)): used[jj + dj, ii + di] = True
+    vid = -np.ones(used.shape, np.int64); vj, vi = np.nonzero(used); vid[vj, vi] = np.arange(len(vj)); rr, cc = np.minimum(vj * bs, nv), np.minimum(vi * bs, nu)
+    Vs = o + u * (cc * W / nu)[:, None] + v * ((nv - rr) * H / nv)[:, None]; UV = np.c_[cc / nu, (nv - rr) / nv]
+    q0, q1, q2, q3 = vid[jj, ii], vid[jj, ii + 1], vid[jj + 1, ii + 1], vid[jj + 1, ii]
+    F = np.r_[np.c_[q0, q1, q2], np.c_[q0, q2, q3]] if np.dot(np.cross(u, v), n) > 0 else np.r_[np.c_[q0, q2, q1], np.c_[q0, q3, q2]]
+    return Vs.astype(np.float32), F.astype(np.int64), UV.astype(np.float32)
 
 
 def save_sheet(o, u, v, W, H, img, nrm, kind, info):
@@ -107,14 +260,17 @@ if "--no-ceiling" not in sys.argv:
         main = max(ce, key=lambda t: t[1].get("area", 0)); zc = -float(main[1]["d"]); FS = [i for i, s in enumerate(res["sheets"]) if s.get("kind") == "horiz" and s["n"][2] > 0.9 and abs(s["d"]) < 0.3]
         allv = np.vstack([np.load(os.path.join(src, f"sheet_{i:03d}.npz"))["v"] for i in FS + [c[0] for c in ce]]); x0, y0 = allv[:, :2].min(0) - 0.1; nx, ny = (np.ceil((allv[:, :2].max(0) + 0.1 - [x0, y0]) / 0.02)).astype(int) + 1
         foot = ndi.binary_fill_holes(ndi.binary_closing(ras(FS, x0, y0, nx, ny), iterations=10)); others = ndi.binary_dilation(ras([c[0] for c in ce if abs(-c[1]["d"] - zc) > 0.05], x0, y0, nx, ny), iterations=5)
-        samel = ras([c[0] for c in ce if abs(-c[1]["d"] - zc) <= 0.05], x0, y0, nx, ny)                                   # 같은 층 원래 천장 판이 덮던 곳도(바닥 판은 가구 밑에서 비어, 그 위 천장이 빠져 회색 배경막이 보였다)
+        same = [c[0] for c in ce if abs(-c[1]["d"] - zc) <= 0.05]; samel = ras(same, x0, y0, nx, ny)  # 같은 층 원래 천장 판이 덮던 곳도(바닥 판은 가구 밑에서 비어, 그 위 천장이 빠져 회색 배경막이 보였다)
         foot = ndi.binary_fill_holes(ndi.binary_closing(foot | samel, iterations=25)); fill = foot & ~others; yy, xx = np.nonzero(fill)
         if len(yy):
+            cov0 = float((samel & fill).sum() / fill.sum()); mode = CEIL if CEIL in ("keep", "replace") else ("keep" if cov0 >= 0.6 else "replace")
             bx0, by0, bx1, by1 = x0 + xx.min() * 0.02, y0 + yy.min() * 0.02, x0 + (xx.max() + 1) * 0.02, y0 + (yy.max() + 1) * 0.02; W, H = bx1 - bx0, by1 - by0
             px_c = max(PX, max(W, H) / 4096)                                                            # 큰 복도는 칸을 키워 그림이 4096 을 넘지 않게
-            zs = zc - vt.OFF;                                                                       # 원래 천장 판 자리(같은 층의 원래 판은 아래에서 비움 — 겹치면 몇 mm 어긋난 이음매가 보였다)
-            same = [c[0] for c in ce if abs(-c[1]["d"] - zc) <= 0.05]; o = np.array([bx0, by1, zs]); u = np.array([1.0, 0, 0]); v = np.array([0, -1.0, 0])     # 아래에서 볼 때 바르게: u = x, v = −y
-            jobs.append(("천장", o, u, v, W, H, np.array([0, 0, -1.0]), (fill, x0, y0, bx0, by1), "photobake_ceiling", dict(z=round(zc, 3), px=round(px_c, 4), replaced=same)))
+            zs = zc - vt.OFF + (0.004 if mode == "keep" else 0.0)                                       # keep: 원래 판보다 4 mm 위(아래에서 보면 원래 판이 앞)
+            o = np.array([bx0, by1, zs]); u = np.array([1.0, 0, 0]); v = np.array([0, -1.0, 0])          # 아래에서 볼 때 바르게: u = x, v = −y
+            print(f"천장: 높이 {zc:.2f} m · 범위 {W:.1f} × {H:.1f} m · 원래 판이 덮은 비율 {cov0:.2f} → {mode}", flush=True)
+            jobs.append(("천장", o, u, v, W, H, np.array([0, 0, -1.0]), (fill, samel, x0, y0, bx0, by1), "photobake_ceiling",
+                         dict(z=round(zc, 3), px=round(px_c, 4), mode=mode, orig_cover=round(cov0, 2), same=same, replaced=same if mode == "replace" else [])))
 if "--no-panels" not in sys.argv:
     for p in res.get("desk_panels", []):
         n = np.array(p["normal"], float); c = np.array(p["center"], float); t = np.cross(up, n); t /= np.linalg.norm(t); hw = p["width"] / 2; z0, z1 = zf + p["z0"], zf + p["z1"]; th = p.get("thick_cm", 2.0) / 200 + 0.002
@@ -129,11 +285,11 @@ plan = []
 for jb in jobs:
     name, o, u, v, W, H, n, mk, kind, info = jb
     if name == "천장":                                                                                  # 넓은 천장: 범위를 3 m 칸으로 나눠 칸마다 프레임을 고름
-        fillm, x0, y0, bx0, by1 = mk; pk = set()
+        fillm, _, x0, y0, bx0, by1 = mk; pk = set()
         for gx in np.arange(bx0 + 1.5, bx0 + W, 3.0):
             for gy in np.arange(by1 - H + 1.5, by1, 3.0):
                 ix, iy = int((gx - x0) / 0.02), int((gy - y0) / 0.02)
-                if 0 <= iy < fillm.shape[0] and 0 <= ix < fillm.shape[1] and fillm[max(iy - 50, 0):iy + 50, max(ix - 50, 0):ix + 50].any(): pk |= set(choose(np.array([gx, gy, o[2]]), n, k=4, dmax=6.0))
+                if 0 <= iy < fillm.shape[0] and 0 <= ix < fillm.shape[1] and fillm[max(iy - 75, 0):iy + 75, max(ix - 75, 0):ix + 75].any(): pk |= set(choose(np.array([gx, gy, o[2]]), n, k=4, dmax=6.0))
         plan.append(sorted(pk))
     else: plan.append(choose(o + u * W / 2 + v * H / 2, n))
 need = sorted({int(rows[j]) + views.VSHIFT for p in plan for j in p}); frames = vt.read_frames(cam["video"], need) if need else {}
@@ -145,26 +301,32 @@ print(f"프레임 {len(frames)}장 꺼냄 ({time.time() - t0:.0f}초)", flush=Tr
 if os.path.isdir(out): shutil.rmtree(out)
 shutil.copytree(src, out); stat = []; kill = np.zeros(len(drop), bool)
 for jb, picks in zip(jobs, plan):
-    name, o, u, v, W, H, n, mk, kind, info = jb; PXs = PX
-    if name == "천장": PXs = info["px"]
-    globals()["PX"] = PXs; P, nu, nv = rect_points(o, u, v, W, H); globals()["PX"] = float(opt("px", 0.01)); mask = None
-    if name == "천장":
-        fillm, x0, y0, bx0, by1 = mk; ix = np.clip(((P[..., 0] - x0) / 0.02).astype(int), 0, fillm.shape[1] - 1); iy = np.clip(((P[..., 1] - y0) / 0.02).astype(int), 0, fillm.shape[0] - 1); mask = fillm[iy, ix]
-    MODE["blend"] = "smooth" if name == "천장" else "median"; img, cov = bake(P, n, picks, frames, mask)
-    if img is None or cov < 0.2: stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), skipped=True)); continue
-    if name == "천장":                                                                                  # 범위 밖은 투명 대신 지움: 범위 안 텍셀로만 이루어진 삼각형 격자로 판을 만듦
-        k = len(glob.glob(os.path.join(out, "sheet_*.npz"))); jj, ii = np.nonzero(mask); vid = -np.ones((nv + 1, nu + 1), int); cells = np.c_[jj, ii]; Vs, Fs, UV = [], [], []
-        for (j_, i_) in cells:
-            for dj, di in ((0, 0), (0, 1), (1, 1), (1, 0)):
-                if vid[j_ + dj, i_ + di] < 0: vid[j_ + dj, i_ + di] = len(Vs); Vs.append(o + u * ((i_ + di) * W / nu) + v * ((nv - j_ - dj) * H / nv)); UV.append([(i_ + di) / nu, (nv - j_ - dj) / nv])
-            a_, b_, c_, d_ = vid[j_, i_], vid[j_, i_ + 1], vid[j_ + 1, i_ + 1], vid[j_ + 1, i_]; Fs += [[a_, b_, c_], [a_, c_, d_]] if np.dot(np.cross(u, v), n) > 0 else [[a_, c_, b_], [a_, d_, c_]]
-        np.savez(os.path.join(out, f"sheet_{k:03d}.npz"), v=np.array(Vs, np.float32), f=np.array(Fs, np.int64), uv=np.array(UV, np.float32)); cv2.imwrite(os.path.join(out, f"sheet_{k:03d}.jpg"), img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92])
-        res["sheets"].append(dict(kind=kind, n=[0, 0, -1.0], d=-float(o[2]), area=round(float(mask.mean() * W * H), 2), **info))
-        for i in info.get("replaced", []):                                                              # 같은 층의 원래 천장 판 비우기(번호는 그대로 둠)
-            np.savez(os.path.join(out, f"sheet_{i:03d}.npz"), v=np.zeros((0, 3), np.float32), f=np.zeros((0, 3), np.int64), uv=np.zeros((0, 2), np.float32)); res["sheets"][i]["replaced_by_photobake"] = True
-        V_, F_ = G["Visual"][0], G["Visual"][1]; c3 = V_[F_].mean(1); fillm, x0, y0 = mk[:3]; ixx = ((c3[:, 0] - x0) / 0.02).astype(int); iyy = ((c3[:, 1] - y0) / 0.02).astype(int); inr = (ixx >= 0) & (iyy >= 0) & (ixx < fillm.shape[1]) & (iyy < fillm.shape[0])
-        hit = np.zeros(len(c3), bool); hit[inr] = fillm[iyy[inr], ixx[inr]]; zc_ = info["z"]; kill |= hit & (c3[:, 2] > zc_ - 0.12) & (c3[:, 2] < zc_ + 0.15)                     # 천장 12 cm 안의 울퉁불퉁한 원래 면
-    else: save_sheet(o, u, v, W, H, img, n, kind, info)
-    stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), size_m=[round(W, 2), round(H, 2)], px_cm=round(100 * PXs, 1)))
+    name, o, u, v, W, H, n, mk, kind, info = jb; t1 = time.time()
+    if name != "천장":
+        P, nu, nv = rect_points(o, u, v, W, H, PX); g = solve_gain(P, n, picks, None, False); img_f, seen = bake(P, n, picks, None, g, False, False); img, cov = finish(img_f, seen, None)
+        if cov < 0.2: stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), skipped=True)); continue
+        save_sheet(o, u, v, W, H, img, n, kind, info); stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), size_m=[round(W, 2), round(H, 2)])); continue
+    PXs = info["px"]; P, nu, nv = rect_points(o, u, v, W, H, PXs); fillm, samel, x0, y0, bx0, by1 = mk; ray_scene(info["z"]); front_masks(picks, info["z"])
+    ix = np.clip(((P[..., 0] - x0) / 0.02).astype(int), 0, fillm.shape[1] - 1); iy = np.clip(((P[..., 1] - y0) / 0.02).astype(int), 0, fillm.shape[0] - 1); mask = fillm[iy, ix]
+    g = solve_gain(P, n, picks, mask, True); img_f, seen = bake(P, n, picks, mask, g, True, True); st = dict(name=name, mode=info["mode"], orig_cover=info["orig_cover"], frames=len(picks), gained=len(g))
+    if info["mode"] == "keep":
+        oimg, om = orig_raster(info["same"], bx0, by1 - H, W / nu, H / nv, nu, nv); om &= mask
+        img_f, g0 = match_to(oimg, om, img_f, seen, PXs); img_f = np.where(om[..., None], oimg, img_f); gap = mask & ~om
+        cov = float(seen[gap].mean()) if gap.any() else 1.0; near = ndi.binary_dilation(seen & gap, iterations=int(np.ceil(0.10 / PXs)))
+        seen = seen | om; emit = (gap & near) | (mask & om & ~ndi.binary_erosion(om, iterations=int(np.ceil(0.04 / PXs))))   # 빈 곳 가운데 본 곳(+10 cm)만 — 아무도 안 본 넓은 빈 곳은 메우면 번져(조명 옆 얼룩) 원래 면을 그대로 둠
+        jj_, ii_ = np.nonzero(gap & near); kill_m = np.zeros_like(fillm)
+        kill_m[np.clip(((by1 - H + (jj_ + 0.5) * H / nv) - y0) / 0.02, 0, fillm.shape[0] - 1).astype(int), np.clip(((bx0 + (ii_ + 0.5) * W / nu) - x0) / 0.02, 0, fillm.shape[1] - 1).astype(int)] = True
+        st.update(match_gain=g0, gap_m2=round(float(gap.sum() * PXs * PXs), 1), filled_m2=round(float((gap & near).sum() * PXs * PXs), 1))
+    else: emit, kill_m, cov = mask, fillm, None
+    img, cov_all = finish(img_f, seen, mask); cov = cov_all if cov is None else cov; st.update(coverage=round(cov, 2), size_m=[round(W, 2), round(H, 2)], px_cm=round(100 * PXs, 1))
+    if (info["mode"] == "replace" and cov < 0.2) or not emit.any(): st["skipped"] = True; stat.append(st); continue
+    k = len(glob.glob(os.path.join(out, "sheet_*.npz"))); Vs, Fs, UV = grid_mesh(emit, o, u, v, W, H, n, max(1, int(round(0.05 / PXs))))
+    np.savez(os.path.join(out, f"sheet_{k:03d}.npz"), v=Vs, f=Fs, uv=UV); cv2.imwrite(os.path.join(out, f"sheet_{k:03d}.jpg"), img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92])
+    res["sheets"].append(dict(kind=kind, n=[0, 0, -1.0], d=-float(o[2]), area=round(float(emit.mean() * W * H), 2), **{k_: v_ for k_, v_ in info.items() if k_ != "same"}))
+    for i in info.get("replaced", []):                                                                  # replace: 같은 층의 원래 천장 판 비우기(번호는 그대로 둠)
+        np.savez(os.path.join(out, f"sheet_{i:03d}.npz"), v=np.zeros((0, 3), np.float32), f=np.zeros((0, 3), np.int64), uv=np.zeros((0, 2), np.float32)); res["sheets"][i]["replaced_by_photobake"] = True
+    V_, F_ = G["Visual"][0], G["Visual"][1]; c3 = V_[F_].mean(1); ixx = ((c3[:, 0] - x0) / 0.02).astype(int); iyy = ((c3[:, 1] - y0) / 0.02).astype(int); inr = (ixx >= 0) & (iyy >= 0) & (ixx < kill_m.shape[1]) & (iyy < kill_m.shape[0])
+    hit = np.zeros(len(c3), bool); hit[inr] = kill_m[iyy[inr], ixx[inr]]; kill |= hit & (c3[:, 2] > info["z"] - 0.12) & (c3[:, 2] < info["z"] + 0.15)          # 새 판이 덮는 곳의 천장 12 cm 안 울퉁불퉁한 원래 면
+    st.update(tris=int(len(Fs)), s=round(time.time() - t1, 1)); stat.append(st)
 np.save(os.path.join(out, "visual_drop.npy"), drop | kill); res["photobake"] = dict(items=stat, faces_removed=int(kill.sum()), s=round(time.time() - t0, 1)); json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
 print(f"구운 판 {sum(not s_.get('skipped') for s_ in stat)}장 · 건너뜀 {sum(bool(s_.get('skipped')) for s_ in stat)} · 천장 울퉁불퉁 면 지움 {int(kill.sum())} · {time.time() - t0:.0f}초"); [print("  ", s_) for s_ in stat if s_["name"] == "천장" or s_.get("skipped")]
