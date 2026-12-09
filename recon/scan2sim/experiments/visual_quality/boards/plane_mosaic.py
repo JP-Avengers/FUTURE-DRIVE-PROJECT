@@ -1,5 +1,6 @@
 """평평한 판(벽 · 천장)의 텍스처를 파노라마처럼 이어 붙여 다시 만듦 — 모양 · uv 는 그대로, 그림만 바꿈.
-python plane_mosaic.py <작업> <vt 출력(바탕)> <새 출력> --sheets=13[,0,7] [--nmax=60] [--yolo]
+python plane_mosaic.py <작업> <vt 출력(바탕)> <새 출력> --sheets=13[,0,7] [--nmax=60] [--yolo] [--front=0.2]
+  기본값 = 연구실 천장에서 실제 사진과 견주어 확인한 것(README "평평한 판"). 바닥 · 벽에 해 본 것(확실히 낫지 않음): --kcov=3 --qblur=2 --clip=0.97 --edge=0.3 --guard=0.25 --inset=0.25
 사용자: "천장은 거의 하나의 평면인데 너가 만든 건 너무 지저분하잖아, 벽면도 거의 평면인데 텍스처가 이상하잖아."
 지금까지: 벽 판은 사진에서 잔무늬만 · 넓은 색은 엔진 메쉬 색(얼룩)을 따랐고, 천장은 사진 수십 장의 가운데값 — 사진이 몇 cm 씩 어긋나 흐려지고 얼룩.
 방법(파노라마 이어 붙이기와 같음, OpenCV stitching 의 부품):
@@ -17,7 +18,14 @@ import numpy as np, cv2, vtc, views
 from scipy.spatial.transform import Rotation as Rot
 os.environ.pop("S2S_FRAME_SHIFT", None); cv2.ocl.setUseOpenCL(False)                                            # Intel GPU 의 OpenCL 에서 그래프 컷이 멈췄다
 a = [x for x in sys.argv[1:] if not x.startswith("--")]; job, src, out = a[:3]; opt = lambda k, d: next((x[len(k) + 3:] for x in sys.argv if x.startswith(f"--{k}=")), d)
-SHEETS = [int(x) for x in opt("sheets", "").split(",") if x]; NMAX = int(opt("nmax", 60)); t0 = time.time()
+SHEETS = [int(x) for x in opt("sheets", "").split(",") if x]; NMAX_OPT = opt("nmax", ""); t0 = time.time()
+KC = int(opt("kcov", 1))                                                                                 # 10 cm 칸마다 좋은 사진 이만큼 겹치게 고름(가장 좋은 한 장만 덮게 골랐더니 바닥 사진 60장이 서로 거의 안 겹쳐 가운데값이 안 먹혔다)
+PART = int(opt("partners", 8))                                                                           # 2D 맞추기: 사진마다 가장 많이 겹친 짝 이만큼만(사진이 많을 때 시간)
+GUARD = float(opt("guard", 0))                                                                           # >0: 지금 텍스처(①)와 넓은 밝기가 이 비율(로그) 넘게 다른 자리는 바꾸지 않음 — 물건 많은 바닥: 검은 물건 · 전선이 사진에 찍혀 덩어리가 됐다
+INSET = float(opt("inset", 0))                                                                           # >0: 판 가장자리(물건 둘레 구멍 포함)에서 이 거리 안은 바꾸지 않음 — 의자 · 책상 둘레가 들쭉날쭉했다
+QBLUR = float(opt("qblur", 0))                                                                            # 고를 때 화질을 흐리는 정도(1/4 해상도 칸, 2 = 4 cm). 0 = 안 흐림
+CLIPL = float(opt("clip", 0.85))                                                                         # 자리마다 밝기 맞춤에서 뺄 '날아간' 화소(선형 빛). 처음엔 0.85(sRGB 약 237)라 흰 벽까지 빠져 벽에 밝은 조각이 남았다
+EDGE_M = float(opt("edge", 0))                                                                         # 판 가장자리에서 이 거리 안은 밝기를 옆(지금 텍스처)에 자리마다 맞춤 — 바닥 판 경계가 옆 메쉬보다 밝아 들쭉날쭉한 경계가 보였다
 KILL = float(opt("kill", 0.05))                                                                           # 판 바로 앞(카메라 쪽) 이 거리 안의, 판과 같은 방향인 엔진 메쉬 면은 지움 — 조명 둘레에서 LiDAR 가 출렁여 천장 1~2 cm 아래로 나온 메쉬가 판을 가려 회색 고리가 됐다
 FRONT = float(opt("front", 0.0))                                                                          # --front=0.2: 판보다 이만큼 넘게 가까워야 '앞의 물건'(천장: 조명 둘레 LiDAR 가 엉터리라 몇 cm 차이는 무시, 매달린 프로젝터는 20 cm 넘게 아래)
 cam = vtc.cameras(job); rows = np.asarray(cam["row"]).astype(int); T = cam["T"]; KW = cam["K"]; FX, FY, CX, CY = np.array(KW[2:]) * (1920.0 / KW[0]); N = len(rows)
@@ -45,15 +53,17 @@ def affine(V, F, UV):
 def look(j, Q, n0, shape=None):
     """자리 Q 를 키프레임 j 에 비춤 → u, v(1920 기준), 보임, 화질"""
     c = T[j][:3, 3]; R = T[j][:3, :3]; X = (Q - c) @ R; z = X[:, 2]; zz = np.maximum(z, 1e-3); u = FX * X[:, 0] / zz + CX; v = FY * X[:, 1] / zz + CY
+    sure = np.zeros(len(Q), bool)
     ok = (z > 0.3) & (u > 20) & (u < 1900) & (v > 20) & (v < 1420); d = Q - c; L = np.linalg.norm(d, axis=1); cosv = np.abs(d @ n0) / np.maximum(L, 1e-6); ok &= (L < 5.5) & (cosv > 0.3)
     if ok.any():
         D = vtc.read_depth(cam["depth"][j]); D = cv2.erode(np.where(D > 0.2, D, 99.0).astype(np.float32), np.ones((5, 5), np.uint8)); sd = D.shape[1] / 1920.0   # 둘레 2 칸 안에 더 가까운 것이 있으면 그것으로(선반 가장자리의 나무색이 벽에 번졌다)
         sd = D.shape[1] / 1920.0; dd = D[np.clip((v * sd).astype(int), 0, D.shape[0] - 1), np.clip((u * sd).astype(int), 0, D.shape[1] - 1)]
         ok &= ~((dd > 0.2) & (dd < 90) & (dd < z - np.maximum(0.05 + 0.02 * z, FRONT)))                                                 # LiDAR 가 판보다 가까이 잼 = 앞에 물건. (멀게 잰 것은 조명 패널 둘레의 엉터리 깊이 — 처음엔 이것도 뺐더니 조명마다 둥근 구멍)
+        sure = ok & (dd < 90)                                                                              # 깊이가 있고 판보다 가깝지 않음 = 확실히 보임. 깊이가 없는 곳(검은 의자 다리 · 컴퓨터는 LiDAR 가 못 잼)은 '모름' — 처음엔 모름도 보임으로 써서 검은 물건이 바닥에 찍혔다
         if j in YM: ym = YM[j]; ok &= ~ym[np.clip((v * 192 / 1440).astype(int), 0, 191), np.clip((u * 256 / 1920).astype(int), 0, 255)]
     edge = np.clip(np.minimum.reduce([u, v, 1919 - u, 1439 - v]) / 150.0, 0.2, 1)
-    q = (cosv ** 2 / np.maximum(L, 0.8) ** 2 * edge * SHARP[j]).astype(np.float32); q[~ok] = 0
-    return u.astype(np.float32), v.astype(np.float32), ok, q
+    q = (cosv ** 2 / np.maximum(L, 0.8) ** 2 * edge * SHARP[j]).astype(np.float32); q[~ok] = 0; sure &= ok
+    return u.astype(np.float32), v.astype(np.float32), ok, q, sure
 
 G = vtc.read_prims(vtc.usd_path(job)); V0_, F0_ = G["Visual"][0], G["Visual"][1]; DROP = np.load(os.path.join(src, "visual_drop.npy")).copy()
 Vp_ = np.load(os.path.join(src, "visual_points.npy")) if os.path.exists(os.path.join(src, "visual_points.npy")) else V0_; killed = 0
@@ -92,20 +102,21 @@ for k in SHEETS:
     # 1) 사진 고르기 (10 cm 칸)
     g = max(1, int(round(0.10 / ts))); gy, gx = np.mgrid[g // 2:th:g, g // 2:tw:g]; inn = cov[gy, gx]; gy, gx = gy[inn], gx[inn]; Qg = t2w(gx.ravel(), gy.ravel())
     QS = np.zeros((N, len(Qg)), np.float32)
-    for j in range(0, N, 2): QS[j] = look(j, Qg, n0)[3]
-    best = np.zeros(len(Qg), np.float32); pick = []; qmax = QS.max(0)
-    for _ in range(NMAX):
-        gain = np.maximum(QS - best[None], 0).sum(1); j = int(np.argmax(gain))
-        if gain[j] < 0.01 * max(qmax.sum(), 1e-9) / NMAX: break
-        pick.append(j); best = np.maximum(best, QS[j])
-    pick = sorted(pick); seen_g = (best > 0).mean(); print(f"  사진 고름 {len(pick)}장 ({time.time() - t1:.0f}초)", flush=True)
+    for j in range(0, N, 2): _, _, _, q_, s_ = look(j, Qg, n0); QS[j] = q_ * np.where(s_, 1.0, 0.1)        # 깊이로 확실히 본 곳을 더 쳐줌
+    area = cov.sum() * ts * ts; nmax = int(NMAX_OPT) if NMAX_OPT else int(min(160, max(60, round(2.5 * area))))
+    topk = np.zeros((KC, len(Qg)), np.float32); pick = []; qmax = QS.max(0)
+    for _ in range(nmax):
+        gain = np.maximum(QS - topk[0][None], 0).sum(1); gain[pick] = 0; j = int(np.argmax(gain))
+        if gain[j] < 0.01 * KC * max(qmax.sum(), 1e-9) / nmax: break
+        pick.append(j); topk[0] = np.maximum(topk[0], QS[j]); topk.sort(0)
+    pick = sorted(pick); seen_g = (topk[-1] > 0).mean(); print(f"  사진 고름 {len(pick)}장 (판 {area:.0f} m², 칸마다 좋은 사진 {KC}장 목표 — {KC}장 다 찬 칸 {(topk[0] > 0).mean():.2f}) ({time.time() - t1:.0f}초)", flush=True)
     # 2) 판 위로 펴기 (전체 해상도 사진)
     fr = vtc.read_frames_exact(cam["video"], [rows[j] + views.VSHIFT for j in pick]); yy, xx = np.nonzero(cov); Qt = t2w(xx, yy)
-    W_, Mk, Qm = [], [], []; s4 = 4; th4, tw4 = -(-th // s4), -(-tw // s4)
+    W_, Mk, Qm, Sm = [], [], [], []; s4 = 4; th4, tw4 = -(-th // s4), -(-tw // s4)
     for j in pick:
         im = fr.get(int(rows[j]) + views.VSHIFT)
         if im is None: continue
-        u, v, ok, q = look(j, Qt, n0); mx = np.full((th, tw), -1, np.float32); my = np.full((th, tw), -1, np.float32); mx[yy[ok], xx[ok]] = u[ok]; my[yy[ok], xx[ok]] = v[ok]
+        u, v, ok, q, su = look(j, Qt, n0); sf_ = np.zeros((th, tw), np.float32); sf_[yy[su], xx[su]] = 1; Sm.append(cv2.resize(sf_, (tw4, th4), interpolation=cv2.INTER_AREA)); mx = np.full((th, tw), -1, np.float32); my = np.full((th, tw), -1, np.float32); mx[yy[ok], xx[ok]] = u[ok]; my[yy[ok], xx[ok]] = v[ok]
         w = cv2.remap(im, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT); m = np.zeros((th, tw), np.uint8); m[yy[ok], xx[ok]] = 255
         qm = np.zeros((th, tw), np.float32); qm[yy, xx] = q; W_.append(w); Mk.append(m); Qm.append(cv2.resize(qm, (tw4, th4), interpolation=cv2.INTER_AREA))
     del fr; nf = len(W_); print(f"판 {k}: {tw}×{th} 텍셀({ts * 100:.2f} cm) · 사진 {nf}장 · 10 cm 칸 가운데 사진이 본 것 {seen_g:.2f} ({time.time() - t1:.0f}초)", flush=True)
@@ -117,8 +128,22 @@ for k in SHEETS:
     for w in W_:
         gr = cv2.resize(cv2.cvtColor(w, cv2.COLOR_RGB2GRAY), (tw // hs, th // hs), interpolation=cv2.INTER_AREA).astype(np.float32); hp.append(gr - cv2.GaussianBlur(gr, (0, 0), 6))
     mh = [cv2.resize(m, (tw // hs, th // hs), interpolation=cv2.INTER_NEAREST) for m in Mk]; pairs = []
+    bb = []
+    for m in mh:
+        ys_, xs_ = np.nonzero(m); bb.append((ys_.min(), ys_.max(), xs_.min(), xs_.max()) if len(ys_) else (1, 0, 1, 0))
+    msz = [int((m > 0).sum()) for m in mh]; cand = []
     for i1 in range(nf):
         for i2 in range(i1 + 1, nf):
+            a1, b1 = bb[i1], bb[i2]
+            if a1[0] > b1[1] or b1[0] > a1[1] or a1[2] > b1[3] or b1[2] > a1[3]: continue
+            so = int(((mh[i1] > 0) & (mh[i2] > 0)).sum())
+            if so >= max(0.15 * min(msz[i1], msz[i2]), 4000): cand.append((i1, i2, so))
+    byi = {}
+    for c_ in cand: byi.setdefault(c_[0], []).append(c_); byi.setdefault(c_[1], []).append(c_)
+    keepp = sorted({(c_[0], c_[1]) for lst in byi.values() for c_ in sorted(lst, key=lambda c_: -c_[2])[:PART]})
+    print(f"  겹친 짝 후보 {len(cand)} → 맞출 짝 {len(keepp)}", flush=True)
+    for i1, i2 in keepp:
+        if True:
             ov = cv2.erode(((mh[i1] > 0) & (mh[i2] > 0)).astype(np.uint8), np.ones((9, 9), np.uint8))
             if ov.sum() < 0.15 * min((mh[i1] > 0).sum(), (mh[i2] > 0).sum()) or ov.sum() < 4000: continue
             ys, xs = np.nonzero(ov); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
@@ -162,7 +187,7 @@ for k in SHEETS:
     s16 = 16; th16, tw16 = -(-th // s16), -(-tw // s16); Ls, Ms = [], []
     for i in range(nf):
         li = lin(W_[i].astype(np.float32) / 255) * np.exp(lg[i])[None, None]; W_[i] = (srgb(li) * 255 + 0.5).astype(np.uint8)
-        m = (cv2.erode(Mk[i], np.ones((9, 9), np.uint8)) > 0) & (li.max(2) < 0.85); y = li.mean(2) * m
+        m = (cv2.erode(Mk[i], np.ones((9, 9), np.uint8)) > 0) & (li.max(2) < CLIPL); y = li.mean(2) * m
         ms = cv2.resize(m.astype(np.float32), (tw16, th16), interpolation=cv2.INTER_AREA); ys = cv2.resize(y, (tw16, th16), interpolation=cv2.INTER_AREA)
         Ls.append(np.where(ms > 0.5, ys / np.maximum(ms, 1e-6), np.nan)); Ms.append(ms > 0.5)
     lg[:] = 0
@@ -187,11 +212,15 @@ for k in SHEETS:
         en = cv2.GaussianBlur(hpf * hpf * mi, (0, 0), 6) / np.maximum(cv2.GaussianBlur(mi.astype(np.float32), (0, 0), 6), 1e-3) / np.maximum(cv2.GaussianBlur(gq, (0, 0), 6), 20) ** 2
         E4[i] = cv2.resize(en, (tw4, th4), interpolation=cv2.INTER_AREA) * (cv2.resize(mi.astype(np.uint8), (tw4, th4), interpolation=cv2.INTER_NEAREST) > 0)
     E4[clipped] = 0                                                                                        # 밝기 배율이 끝에 닿은 사진은 못 믿음
+    S4 = np.stack([cv2.warpAffine(Sm[i], np.float32([[1, 0, Dsh[i, 0] / s4], [0, 1, Dsh[i, 1] / s4]]), (tw4, th4), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP) for i in range(nf)]) > 0.5
+    S4 &= np.stack(m4); anys = S4.any(0); Q4 = np.where(anys[None] & ~S4, 0, Q4)
+    print(f"  깊이로 확실히 본 사진이 있는 자리 {anys[np.stack(m4).any(0)].mean():.2f} (나머지는 깊이 없는 사진으로)", flush=True)
     Q4 = np.sqrt(np.maximum(Q4, 0)) ** 0.5 * E4 * (Q4 > 0); keep4 = (Q4 >= 0.7 * Q4.max(0, keepdims=True)) & (Q4 > 0)
     print(f"  잔무늬 세기로 화질 · 밝기 배율이 끝에 닿아 뺀 사진 {int(clipped.sum())}장", flush=True)
     imgs4 = [(srgb(L4[i] * np.exp(lg[i])[None, None]) * 255).astype(np.float32) for i in range(nf)]
     if opt("blend", "median") == "median":                                                                 # 맞춘 사진 여러 장의 가운데값: 이음매 · 밝기 조각이 없음. 자리마다 잔무늬가 가장 선명한 사진의 50 % 넘는 것 중 위 5장
-        Qf = Q4 / np.maximum(Q4.max(0, keepdims=True), 1e-12); rank = np.argsort(-Qf, 0); top = np.zeros_like(Qf, bool)
+        Qs_ = np.stack([cv2.GaussianBlur(q_, (0, 0), QBLUR) for q_ in Q4]) * (Q4 > 0) if QBLUR > 0 else Q4                         # 화질을 4 cm 로 흐려서 고름 — 무늬 없는 흰 벽은 잔무늬 세기가 잡음뿐이라 고른 사진이 2 cm 칸마다 바뀌어 계단 모양 경계가 생겼다
+        Qf = Qs_ / np.maximum(Qs_.max(0, keepdims=True), 1e-12); rank = np.argsort(-Qf, 0); top = np.zeros_like(Qf, bool)
         for r_ in range(min(5, nf)): np.put_along_axis(top, rank[r_:r_ + 1], True, 0)
         top &= (Qf >= 0.5) & (Q4 > 0); none = ~top.any(0); top[:, none] = np.stack(m4)[:, none]           # 좋은 사진이 없는 자리(사진 가장자리에서만 본 곳)는 본 사진 아무거나 — 처음엔 삼각형 구멍
         mos = np.zeros((th, tw, 3), np.uint8); mm = np.zeros((th, tw), np.uint8)
@@ -237,8 +266,22 @@ for k in SHEETS:
         if SC is None:
             sc = np.median(old[have].astype(np.float32), 0) / np.maximum(np.median(mos[have].astype(np.float32), 0), 1)       # 판 전체 밝기는 지금 텍스처에 맞춤(옆 판과 이어지게)
             SC = np.exp(np.clip(np.log(sc), -0.3, 0.3))
-        mos = np.clip(mos.astype(np.float32) * SC[None, None], 0, 255)
+        gsc = np.log(SC)[None, None] * np.ones((th, tw, 1), np.float32)
+        if EDGE_M > 0:                                                                                     # 판 가장자리(옆 메쉬와 닿는 곳)는 지금 텍스처의 넓은 밝기(20 cm 흐림)에 맞춤 → 안쪽으로 갈수록 판 전체 배율
+            s8 = 8; hv8 = cv2.resize(have.astype(np.float32), (tw // s8, th // s8), interpolation=cv2.INTER_AREA); sg = 0.20 / (ts * s8)
+            o8 = cv2.resize(old.astype(np.float32) * have[..., None], (tw // s8, th // s8), interpolation=cv2.INTER_AREA); m8 = cv2.resize(mos.astype(np.float32) * have[..., None], (tw // s8, th // s8), interpolation=cv2.INTER_AREA)
+            bh = cv2.GaussianBlur(hv8, (0, 0), sg) + 1e-6; lo_ = np.log(cv2.GaussianBlur(o8, (0, 0), sg) / bh[..., None] + 1) - np.log(cv2.GaussianBlur(m8, (0, 0), sg) / bh[..., None] + 1)
+            lo_ = np.clip(lo_, np.log(SC)[None, None] - 0.4, np.log(SC)[None, None] + 0.4); lo_ = cv2.resize(lo_.astype(np.float32), (tw, th), interpolation=cv2.INTER_LINEAR)
+            dist = cv2.distanceTransform(cov.astype(np.uint8), cv2.DIST_L2, 3) * ts; we_ = np.exp(-dist / EDGE_M)[..., None]; gsc = gsc * (1 - we_) + lo_ * we_
+        mos = np.clip(mos.astype(np.float32) * np.exp(gsc), 0, 255)
     al = np.clip(cv2.distanceTransform((have | ~cov).astype(np.uint8), cv2.DIST_L2, 3) / 8.0, 0, 1)[..., None]   # 사진이 못 본 곳과의 경계에서만 섞음(판 가장자리에서 섞었더니 좁은 구멍 메움 띠가 옛 텍스처로 남았다)
+    if INSET > 0:                                                                                          # 가장자리 안쪽 INSET 부터 10 cm 에 걸쳐 바꿈
+        dist_ = cv2.distanceTransform(np.pad(cov, 1).astype(np.uint8), cv2.DIST_L2, 3)[1:-1, 1:-1] * ts; al = al * np.clip((dist_ - INSET) / 0.10, 0, 1)[..., None]
+    if GUARD > 0:                                                                                          # ①과 넓은 밝기(1.5 cm 흐림)가 크게 다른 자리 → ① 그대로(경계 2 cm 섞음)
+        bm = cv2.GaussianBlur(cv2.cvtColor(np.clip(mos, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 0.015 / ts); bo = cv2.GaussianBlur(cv2.cvtColor(old, cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 0.015 / ts)
+        bad = (np.abs(np.log((bm + 8) / (bo + 8))) > GUARD).astype(np.uint8); bad = cv2.dilate(bad, np.ones((5, 5), np.uint8))
+        al = al * (1 - np.clip(cv2.GaussianBlur(bad.astype(np.float32), (0, 0), 0.02 / ts) * 2, 0, 1))[..., None]
+    if INSET > 0 or GUARD > 0: print(f"  바꾼 곳(판의) {float((al[..., 0] > 0.5)[cov].mean()):.2f} — 나머지는 지금 텍스처 그대로", flush=True)
     new = (mos * al + old.astype(np.float32) * (1 - al) + 0.5).astype(np.uint8); cv2.imwrite(pth, new, [cv2.IMWRITE_JPEG_QUALITY, 94])
     for r in RIDERS.get(k, []):                                                                            # 묶인 판: 텍셀 → 3D → 이 판의 격자에서 읽음
         dr = np.load(os.path.join(src, f"sheet_{r:03d}.npz")); afr = affine(dr["v"].astype(np.float64), dr["f"], dr["uv"].astype(np.float64)); pr = os.path.join(out, f"sheet_{r:03d}.jpg"); oldr = cv2.imread(pr); thr, twr = oldr.shape[:2]
