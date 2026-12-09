@@ -43,14 +43,20 @@
 어긋남 중앙값 1~2.5 cm). 그래서 카메라 쪽은 그대로 두고 세계만 y 위 → z 위로 돌림.
 """
 import argparse
+import collections
 import json
 import os
+import queue
 import shutil
 import sys
+import threading
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+
+from . import png_cache                                         # 깊이 · 신뢰도 png 는 한 번만 읽어 뒤 단계(revisit · 보정 · 진단)와 나눠 씀
 
 Y_UP_TO_Z_UP = np.array([[1.0, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])   # (x, y, z) → (x, −z, y)
 
@@ -90,9 +96,13 @@ FLOOR_MIN_PX, FLOOR_MIN_SHARE, FLOOR_BELOW_CAM_M = 5000, 0.3, 0.6    # 바닥 ±
 FLOOR_ALONG_PARTS, FLOOR_ALONG_NEAR_M, FLOOR_ALONG_MIN_PX, FLOOR_DRIFT_M = 10, 0.4, 500, 0.15   # 촬영 순서대로 나눈 구간 수 · 구간 바닥으로 셀 폭(찾은 바닥 ±) · 구간 최소 화소 ·
                                                                      # 구간 사이 바닥 높이가 이만큼 넘게 다르면 "바닥 몫이 적은" 까닭을 책상 · 단이 아니라 높이 틀어짐 · 경사로 알림
                                                                      # (12/2 촬영본 여덟 건: 그렇게 찍힌 세 건 28 · 28 · 38 cm, 나머지 다섯 건 3.5 ~ 9.7 cm — 잠정값)
+WORKERS = os.cpu_count() or 4                                   # 키프레임마다 하는 일(깊이 고르기 · 줄이기 · jpg/png 인코딩)을 디코딩과 겹쳐 돌릴 스레드 수
+DECODE_QUEUE = 3 * WORKERS                                      # 디코딩 스레드가 앞서 꺼내 둘 수 있는 장 수 (1920×1440 한 장 8.3 MB → 24장 ≈ 200 MB)
+FULL_QUALITY = 95                                               # 원래 크기 키프레임(keyframes/full) jpg 품질 — 텍스처용, 영상을 다시 풀지 않게 (S2S_KEEP_FULL=0 이면 안 씀)
+UNZIP_THREADS = 8                                               # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일 (engine_speed/README.md)
 
 
-STALE = ("stray_meta.json", "trajectory_camera_optical.txt", "pose_fix.json", "floor_fix.json", "stray_quality.json", "stray_revisit.json")   # convert 가 시작할 때 지우는 예전 결과
+STALE =("stray_meta.json", "trajectory_camera_optical.txt", "pose_fix.json", "floor_fix.json", "stray_quality.json", "stray_revisit.json")   # convert 가 시작할 때 지우는 예전 결과
 
 
 class CaptureError(Exception):
@@ -148,14 +158,32 @@ def _unzip(path, info, root):
         if not inside or (target == root and not i.filename.replace("\\", "/").endswith("/")):
             raise CaptureError(f"zip 안에 폴더 밖을 가리키는 경로가 있음: {i.filename}")
         plan.append((i, target, i.filename.replace("\\", "/").endswith("/")))
-    with zipfile.ZipFile(path) as z:
-        for i, target, is_dir in plan:
-            if is_dir:
-                os.makedirs(target, exist_ok=True)
-                continue
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with z.open(i) as s, open(target, "wb") as d:
-                shutil.copyfileobj(s, d, 1 << 20)
+    files = []
+    for i, target, is_dir in plan:
+        if is_dir:
+            os.makedirs(target, exist_ok=True)
+        else:
+            files.append((i, target))
+    local, handles, lock = threading.local(), [], threading.Lock()   # ZipFile 은 스레드 사이에 같이 못 씀 (읽는 자리를 나눠 가짐) → 스레드마다 손잡이 하나
+
+    def one(a):
+        i, target = a
+        z = getattr(local, "z", None)
+        if z is None:
+            z = local.z = zipfile.ZipFile(path)
+            with lock:
+                handles.append(z)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with z.open(i) as s, open(target, "wb") as d:
+            shutil.copyfileobj(s, d, 1 << 20)
+    ex = ThreadPoolExecutor(UNZIP_THREADS)
+    try:
+        for _ in ex.map(one, files):                              # 첫 오류(CRC · 디스크)에서 멈춤 — 나머지는 취소
+            pass
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
+        for z in handles:
+            z.close()
 
 
 def find_capture(path, work=None):
@@ -441,7 +469,6 @@ def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0
     """깊이 고르기 규칙 → (rule dict = stray_meta.json 의 depth_rule, 주의 문장 또는 None). hf 면 바닥 높이를 먼저 훑음 (머리말 "깊이 고르기"):
     frames(고른 키프레임 줄 번호)의 FLOOR_EVERY 장마다 신뢰도 2 화소 중 위를 향한 면 · 카메라 높이 중앙값보다 FLOOR_SEARCH_M 아래인 것의
     세계 높이 (pose(i) = 카메라 광학 → 세계, K = 깊이 그림 크기, fid = 줄 번호 → 깊이 · 신뢰도 파일 번호 — frame_ids, None 이면 줄 번호)"""
-    import cv2
     from .stray_fix import frame_points                         # 법선 — 높이 보정이 위를 향한 면을 고를 때와 같은 계산
     if conf_rule not in CONF_RULES:
         raise ValueError(f"conf_rule 은 {CONF_RULES} 중 하나: {conf_rule!r}")
@@ -456,7 +483,7 @@ def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0
     for i in frames[::step]:
         f = i if fid is None else int(fid[i])
         dp, cp = (os.path.join(src, d, f"{f:06d}.png") for d in ("depth", "confidence"))
-        z, c = (cv2.imread(p, cv2.IMREAD_UNCHANGED) if os.path.exists(p) else None for p in (dp, cp))
+        z, c = png_cache.read(dp), png_cache.read(cp)             # 읽기 전용 배열 — 아래는 모두 새 배열을 만듦 (np.where · 비교)
         if z is None or c is None or z.ndim != 2 or c.shape != z.shape:
             continue
         n += 1
@@ -502,6 +529,19 @@ def depth_rule(src, frames, pose, K, conf_rule="hf", min_conf=1, max_depth_m=5.0
     return rule, None
 
 
+def _open_video(path):
+    """rgb.mp4 열기 → (cap, 디코딩 방식 "hw" | "cpu"). S2S_HWDEC 가 "0" 이 아니면 하드웨어 디코딩(D3D11 · VAAPI … 있는 것 아무거나)을 먼저 — 이 PC 내장 그래픽에서
+    변환 129 → 50 s (12/9 이 PC). 못 열거나 실제로는 CPU 로 돌아갔으면 보통처럼 연다. 화소는 CPU 디코딩과 조금 다름 (원래 크기에서 평균 0.4/255 · 최대 21, 줄인 jpg 에서 평균 1.0 — YUV → BGR 변환 경로가 달라서):
+    키프레임 색은 보기용 · 텍스처용이라 되고, 형상(깊이 · 자세 · 키프레임 번호)은 영상과 상관없어 같음. 바이트까지 같은 결과가 필요하면 S2S_HWDEC=0"""
+    import cv2
+    if os.environ.get("S2S_HWDEC", "1") != "0":
+        cap = cv2.VideoCapture(path, cv2.CAP_FFMPEG, [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY])
+        if cap.isOpened() and cap.get(cv2.CAP_PROP_FRAME_WIDTH) > 0 and int(cap.get(cv2.CAP_PROP_HW_ACCELERATION)) != cv2.VIDEO_ACCELERATION_NONE:
+            return cap, "hw"
+        cap.release()
+    return cv2.VideoCapture(path), "cpu"
+
+
 def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_speed=1.5, max_depth_m=5.0, skip_s=1.0, log=print, max_keyframes=None,
             conf_rule="hf", near_conf1_m=3.0, floor_margin_m=0.10):
     """촬영 폴더 src → 맵 폴더 out. → 요약 dict (stray_meta.json 과 같음). 자료가 잘못됐으면 CaptureError (무엇이 잘못됐는지 한국어로)
@@ -520,13 +560,13 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
         log(f"[stray] 주의: {w}")
     od = np.atleast_2d(np.genfromtxt(os.path.join(src, "odometry.csv"), delimiter=",", skip_header=1, usecols=range(13)))
     K = np.loadtxt(os.path.join(src, "camera_matrix.csv"), delimiter=",")
-    cap = cv2.VideoCapture(os.path.join(src, "rgb.mp4"))
+    cap, decode = _open_video(os.path.join(src, "rgb.mp4"))
     W0, H0 = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if len(od) < 2 or W0 == 0:
         raise CaptureError("촬영 자료를 읽지 못함 (odometry.csv 가 비었거나 rgb.mp4 를 열 수 없음)")
     fid, pairing = frame_ids(src, od[:, 1])                        # 줄 번호 → 깊이 · 신뢰도 파일 번호 (영상은 줄 순서)
     dfirst = sorted(f for f in os.listdir(os.path.join(src, "depth")) if f.endswith(".png"))[0]
-    z0 = cv2.imread(os.path.join(src, "depth", dfirst), cv2.IMREAD_UNCHANGED)
+    z0 = png_cache.read(os.path.join(src, "depth", dfirst))
     if z0 is None or z0.ndim != 2 or z0.dtype != np.uint16:
         raise CaptureError(f"depth/{dfirst} 를 " + ("읽지 못함 — 깨졌거나 올리기가 끝나지 않았을 수 있음" if z0 is None else
                                                  f"16비트 깊이(mm) 한 장으로 읽지 못함 ({z0.dtype} · 모양 {z0.shape})"))
@@ -580,50 +620,129 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
         warns.append(why)
         log(f"[stray] 주의: {why}")
 
-    for sub in ("rgb", "depth", "calib"):
+    keep_full = os.environ.get("S2S_KEEP_FULL", "1") != "0"      # 원래 크기 키프레임도 남김 (텍스처 단계가 영상을 다시 풀지 않게)
+    for sub in ("rgb", "depth", "calib", "full"):
         d = os.path.join(out, "keyframes", sub)
-        shutil.rmtree(d, ignore_errors=True)
-        os.makedirs(d)
-    rows, conf_hist, conf_used, valid, used, i, unread = [], np.zeros(3), np.zeros(3), [], [], 0, []
-    while True:                                                   # 영상은 차례로만 읽음 (건너뛰어 읽으면 빈 장이 나옴)
-        ok = cap.grab()
-        if not ok or i >= len(od):
-            break
-        if i in keep_set:
-            ok, bgr = cap.retrieve()
-            name = f"{int(fid[i]):06d}.png"
-            dp = os.path.join(src, "depth", name)
-            z = cv2.imread(dp, cv2.IMREAD_UNCHANGED) if ok and os.path.exists(dp) else None
-            if ok and z is None and os.path.exists(dp):
-                unread.append(name)                                # 깨진 깊이 파일 — 그 장만 빼고 주의
-            if z is not None:
-                if z.shape != (DH, DW) or z.dtype != np.uint16:
-                    raise CaptureError(f"depth/{name} 의 크기 · 형식({z.shape} {z.dtype})이 첫 장({DH}×{DW} 16비트)과 다름 — 깨졌거나 다른 촬영과 섞였음")
-                T = pose(i)
-                cp = os.path.join(src, "confidence", name)
-                c = cv2.imread(cp, cv2.IMREAD_UNCHANGED) if os.path.exists(cp) else None   # 없으면 cv2 가 장마다 경고를 찍음
-                if c is not None and c.shape != z.shape:
-                    raise CaptureError(f"confidence/{name} 의 크기 {c.shape} 가 깊이 {z.shape} 와 다름 — 깨졌거나 다른 촬영과 섞였음")
-                k_px = depth_keep(z, c, rule, T, Kd)
-                ok_px = (z > 0) & (z <= max_depth_m * 1000)              # 쓸 수 있는 깊이 = 신뢰도 1 이상 · max_depth_m 안 (규칙과 상관없이 — 촬영 상태)
-                if c is not None:
-                    conf_hist += np.bincount(c.ravel(), minlength=3)[:3]
-                    conf_used += np.bincount(c[k_px].ravel(), minlength=3)[:3]
-                    ok_px &= c >= 1
-                valid.append(float(ok_px.mean()))
-                used.append(float(k_px.mean()))
-                z = np.where(k_px, z, 0).astype(np.uint16)
-                kid = len(rows) + 1
-                if W < MID[0] < bgr.shape[1]:
-                    bgr = cv2.resize(bgr, MID, interpolation=cv2.INTER_AREA)
-                cv2.imwrite(os.path.join(out, "keyframes", "rgb", f"{kid}.jpg"), cv2.resize(bgr, (W, H), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 92])
-                if z.shape[1] != W or z.shape[0] != H:                 # 키울 때는 가까운 값 그대로 — 섞으면 물체 가장자리에 없는 점이 생김
-                    z = cv2.resize(z, (W, H), interpolation=cv2.INTER_NEAREST)
-                cv2.imwrite(os.path.join(out, "keyframes", "depth", f"{kid}.png"), z)
-                open(os.path.join(out, "keyframes", "calib", f"{kid}.yaml"), "w", encoding="utf-8").write(CALIB.format(id=kid, w=W, h=H, fx=fx, fy=fy, cx=cx, cy=cy))
-                rows.append((t[i], *T[:3, 3], *_quat(T[:3, :3]), kid))
-        i += 1
-    cap.release()
+        shutil.rmtree(d, ignore_errors=True)                      # full 은 안 남길 때도 지움 — 예전 것이 섞이지 않게
+        if sub != "full" or keep_full:
+            os.makedirs(d)
+    kf = os.path.join(out, "keyframes")
+    rows, conf_hist, conf_used, valid, used, unread, full_rows = [], np.zeros(3), np.zeros(3), [], [], [], []
+
+    def work(i, bgr, crow):
+        """키프레임 한 장 (스레드 풀) — 깊이 · 신뢰도 읽고 고르고 색을 줄여 인코딩까지. 파일 번호(kid)는 앞 장의 깊이가 읽혔는지에 달려서 여기서 모름 →
+        인코딩한 바이트를 돌려주고 main 이 키프레임 순서대로 번호를 매겨 씀. → (i, 결과 dict 또는 None, 깊이 파일이 있는데 깨졌나)
+        bgr = 이 줄의 색으로 쓸 영상 프레임(번호 crow) — 기본은 i-1: 사진이 깊이 · 자세보다 한 프레임 늦음 (experiments/visual_quality/one_frame, 2026-12-10 다시 잼:
+        빨리 돌던 142 장 중 74 장이 i-1 에 가장 잘 맞고 i 는 16 장). 키프레임 색(rgb/)과 원래 크기(keyframes/full) 모두 이 프레임. S2S_COLOR_SHIFT=0 이면 예전처럼 i"""
+        name = f"{int(fid[i]):06d}.png"
+        dp = os.path.join(src, "depth", name)
+        z = png_cache.read(dp)                                    # 읽기 전용 — 고칠 때는 np.where 로 새 배열
+        if z is None:
+            return i, None, os.path.exists(dp)
+        if z.shape != (DH, DW) or z.dtype != np.uint16:
+            raise CaptureError(f"depth/{name} 의 크기 · 형식({z.shape} {z.dtype})이 첫 장({DH}×{DW} 16비트)과 다름 — 깨졌거나 다른 촬영과 섞였음")
+        T = pose(i)
+        c = png_cache.read(os.path.join(src, "confidence", name))   # 없으면 None (cv2 를 부르지 않아 경고도 없음)
+        if c is not None and c.shape != z.shape:
+            raise CaptureError(f"confidence/{name} 의 크기 {c.shape} 가 깊이 {z.shape} 와 다름 — 깨졌거나 다른 촬영과 섞였음")
+        k_px = depth_keep(z, c, rule, T, Kd)
+        ok_px = (z > 0) & (z <= max_depth_m * 1000)              # 쓸 수 있는 깊이 = 신뢰도 1 이상 · max_depth_m 안 (규칙과 상관없이 — 촬영 상태)
+        hist = None
+        if c is not None:
+            hist = (np.bincount(c.ravel(), minlength=3)[:3], np.bincount(c[k_px].ravel(), minlength=3)[:3])
+            ok_px &= c >= 1
+        z = np.where(k_px, z, 0).astype(np.uint16)
+        full = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, FULL_QUALITY])[1] if keep_full else None   # 디코딩한 그대로 (BGR · 줄이지 않음)
+        if W < MID[0] < bgr.shape[1]:
+            bgr = cv2.resize(bgr, MID, interpolation=cv2.INTER_AREA)
+        jpg = cv2.imencode(".jpg", cv2.resize(bgr, (W, H), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 92])[1]
+        if z.shape[1] != W or z.shape[0] != H:                 # 키울 때는 가까운 값 그대로 — 섞으면 물체 가장자리에 없는 점이 생김
+            z = cv2.resize(z, (W, H), interpolation=cv2.INTER_NEAREST)
+        return i, dict(T=T, hist=hist, valid=float(ok_px.mean()), used=float(k_px.mean()), jpg=jpg, png=cv2.imencode(".png", z)[1], full=full,
+                       full_row=int(crow) if keep_full else None), False
+
+    def finish(fut):
+        """끝난 장을 키프레임 순서대로 받아 번호를 매기고 씀 — 순서가 같으니 번호 · 통계가 차례로 돌 때와 같음"""
+        i, r, broken = fut.result()                               # 스레드에서 난 CaptureError · KeyboardInterrupt 가 여기서 다시 남
+        if r is None:
+            if broken:
+                unread.append(f"{int(fid[i]):06d}.png")           # 깨진 깊이 파일 — 그 장만 빼고 주의
+            return
+        if r["hist"] is not None:
+            conf_hist[:] += r["hist"][0]
+            conf_used[:] += r["hist"][1]
+        valid.append(r["valid"])
+        used.append(r["used"])
+        kid = len(rows) + 1
+        for sub, ext, buf in (("rgb", "jpg", r["jpg"]), ("depth", "png", r["png"]), ("full", "jpg", r["full"])):
+            if buf is not None:
+                with open(os.path.join(kf, sub, f"{kid}.{ext}"), "wb") as f:
+                    f.write(buf)
+        with open(os.path.join(kf, "calib", f"{kid}.yaml"), "w", encoding="utf-8") as f:
+            f.write(CALIB.format(id=kid, w=W, h=H, fx=fx, fy=fy, cx=cx, cy=cy))
+        T = r["T"]
+        rows.append((t[i], *T[:3, 3], *_quat(T[:3, :3]), kid))
+        full_rows.append(None if r["full_row"] is None else int(r["full_row"]))
+
+    q, stop, dec = queue.Queue(DECODE_QUEUE), threading.Event(), dict(i=0, err=None)
+    shift = os.environ.get("S2S_COLOR_SHIFT", "-1") != "0"       # 줄 i 의 색 = 영상 프레임 i-1 (위 work 의 설명)
+
+    def put(x):
+        while not stop.is_set():                                  # main 이 멈췄으면(오류) 꽉 찬 줄에서 영원히 기다리지 않게
+            try:
+                q.put(x, timeout=0.2)
+                return
+            except queue.Full:
+                pass
+
+    def decode_loop():
+        """영상은 차례로만 읽음 (건너뛰어 읽으면 빈 장이 나옴) — 고른 장만 꺼내 줄에 넣음. 디코딩(ffmpeg · 하드웨어)은 GIL 을 놓아 풀과 겹침"""
+        i, held = 0, None                                         # held = 바로 앞 프레임 (다음 줄이 키프레임이면 그 줄의 색 — 사진은 한 프레임 늦음)
+        try:
+            while not stop.is_set() and i < len(od) and cap.grab():
+                now, nxt = i in keep_set, shift and (i + 1) in keep_set
+                f = None
+                if nxt or (now and held is None):
+                    ok, f = cap.retrieve()
+                    if not ok:
+                        f = None
+                if now:
+                    if shift and held is not None:
+                        put((i, held, i - 1))
+                    elif f is not None:
+                        put((i, f, i))                            # 첫 줄처럼 앞 프레임이 없으면(또는 S2S_COLOR_SHIFT=0) 자기 프레임
+                held = f if nxt else None
+                i += 1
+        except BaseException as e:                                # 디코딩 오류는 main 이 다시 냄
+            dec["err"] = e
+        finally:
+            dec["i"] = i
+            put(None)
+
+    ex, pending = ThreadPoolExecutor(WORKERS), collections.deque()
+    th = threading.Thread(target=decode_loop, name="stray-decode", daemon=True)
+    try:
+        th.start()
+        while True:
+            item = q.get()
+            if item is None:
+                break
+            pending.append(ex.submit(work, *item))
+            while len(pending) > 2 * WORKERS:                     # 기다리는 장 수를 묶어 메모리를 묶음 (줄 24장 + 풀 16장 ≈ 330 MB)
+                finish(pending.popleft())
+        while pending:
+            finish(pending.popleft())
+        if dec["err"] is not None:
+            raise dec["err"]
+    finally:
+        stop.set()                                                # 오류로 나갈 때 — 디코딩 스레드를 세우고 남은 일은 취소
+        ex.shutdown(wait=True, cancel_futures=True)
+        th.join()
+        cap.release()
+    i = dec["i"]
+    if keep_full:
+        # kid 순서 → 그 full jpg 가 영상의 몇 번째 프레임인지 (키프레임 줄 - 1 · 첫 줄은 자기 줄 · 없으면 null). shift = 왜 -1 인지의 표시
+        _write_text(os.path.join(kf, "full", "index.json"), json.dumps(dict(rows=full_rows, shift=-1 if shift else 0, size=[W0, H0], quality=FULL_QUALITY)))
     if unread:
         warns.append(f"깊이 파일 {len(unread)}개를 읽지 못해 그 키프레임을 뺌 (첫 파일 depth/{unread[0]}) — 깨졌거나 올리기가 끝나지 않았을 수 있음")
         log(f"[stray] 주의: {warns[-1]}")
@@ -650,13 +769,16 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
                 valid_depth_pct=round(100 * float(np.mean(valid)), 1), used_depth_pct=round(100 * float(np.mean(used)), 1),
                 select=dict(move_m=move_m, turn_deg=turn_deg, max_speed_mps=max_speed, max_depth_m=max_depth_m, skip_s=skip_s,
                             max_keyframes=cap_n, widen=round(widen, 3), move_m_used=round(move_m * widen, 4), turn_deg_used=round(turn_deg * widen, 2)),
+                full_frames=dict(dir="keyframes/full", quality=FULL_QUALITY, size=[W0, H0], index="keyframes/full/index.json") if keep_full else None,   # 원래 크기 키프레임 (텍스처용) — index.json 의 rows[kid-1] = 영상 장 번호
+                video_decode=decode, color_shift=-1 if shift else 0,   # "hw" (하드웨어) · "cpu" — 결과는 같음 · 키프레임 색 = 영상 프레임 i + color_shift
                 checks=dict(warnings=warns, info=info))                # validate 결과 — 주의는 보고서에 띄울 수 있게
     _write_text(os.path.join(out, "stray_meta.json"), json.dumps(meta, ensure_ascii=False, indent=1))   # 맨 끝 — 이 파일이 있으면 변환을 마친 것
     rs = (f"신뢰도 {rule['min_confidence']} 이상 · {max_depth_m:g} m 안" if rule["name"] == "min" else
           f"신뢰도 2 는 {max_depth_m:g} m · 1 은 {near_conf1_m:g} m 안" + (f" · 바닥({rule['floor_z_m']} m) + {100 * floor_margin_m:g} cm 위만" if rule["name"] == "hf" else
                                                                          " (바닥 높이 조건 없음)" if rule["name"] == "dist" else " (신뢰도 그림 없음 — 모두)"))
     log(f"[stray] {meta['frames_total']}장 중 {meta['keyframes']}장 고름 (빨라서 뺀 것 {fast}) | 이동 {meta['path_length_m']} m · {meta['duration_s']} s | "
-        f"깊이 규칙 {rule['name']}: {rs} | 쓸 수 있는 깊이 {meta['valid_depth_pct']}% 중 {meta['used_depth_pct']}% 씀 → {out}")
+        f"깊이 규칙 {rule['name']}: {rs} | 쓸 수 있는 깊이 {meta['valid_depth_pct']}% 중 {meta['used_depth_pct']}% 씀 | 영상 디코딩 {decode}"
+        f"{' · 원래 크기 키프레임 keyframes/full' if keep_full else ''} → {out}")
     return meta
 
 

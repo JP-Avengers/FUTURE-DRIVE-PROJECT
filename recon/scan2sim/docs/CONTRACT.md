@@ -221,6 +221,7 @@ out/
   input_map/                  Stray 입력일 때만 — Stray 를 맵 폴더 형식으로 바꾼 것 (6장)
     _unzip/                     zip 을 푼 원본 촬영 (rgb.mp4 · depth/ · odometry.csv …). 사람 얼굴이 든 영상이 그대로 남음 — 서버는 작업이 끝나면 지움 (2-1)
     keyframes/rgb/<n>.jpg · keyframes/depth/<n>.png · keyframes/calib/<n>.yaml
+    keyframes/full/<n>.jpg · keyframes/full/index.json   원래 크기(1920×1440, q95) 키프레임 사진 — 텍스처 후처리가 영상을 다시 풀지 않게 (E 12/10, 더한 것). index.json 의 rows[n-1] = 그 사진의 영상 프레임 번호(키프레임 줄 - 1: 사진은 깊이보다 한 프레임 늦음), shift. S2S_KEEP_FULL=0 이면 없음. 사람 얼굴이 그대로 남으므로 _unzip 처럼 서버가 끝난 작업에서 지워야 함 (약 0.75 GB / 2,000 장)
     trajectory_camera_optical.txt   키프레임 자세 — 자세 보정 전 (6-4)
     stray_meta.json             변환이 끝나면 맨 끝에 씀 (6-3)
     stray_quality.json          Stray 입력이면 진단 단계가 씀 (`stray_quality.measure`, 통합 기록 R3 — C `620a2b0`). 진단 수치의 `stray_quality` 와 같은 값

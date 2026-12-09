@@ -38,8 +38,24 @@ class Context(dict):
         return p
 
 
+def preload():
+    """무거운 모듈(trimesh · open3d · USD · scipy)을 뒤 스레드에서 미리 읽음 — input 단계가 zip 을 풀고 영상을 푸는 동안 (CPU 가 남음).
+    전에는 진단의 detect.profile_glb 가 처음 import 하느라 그 시간의 절반(≈ 10 s)을 썼음 (experiments/engine_speed). 못 읽어도 조용히 — 쓰는 자리에서 다시 import 함"""
+    import threading
+
+    def go():
+        for m in ("numpy", "scipy.ndimage", "scipy.spatial", "trimesh", "open3d", "pxr.Usd", "PIL.Image", "yaml"):
+            try:
+                __import__(m)
+            except Exception:
+                pass
+    threading.Thread(target=go, name="preload", daemon=True).start()
+
+
 def run(stages, ctx, force=False):
     """stages = [(이름, 함수(ctx) → Result)]. 실패하면 멈춘다(force 면 계속). → [(이름, Result dict)]"""
+    if os.environ.get("S2S_PRELOAD", "1") != "0":
+        preload()
     done = []
     os.makedirs(os.path.join(ctx["out"], "stages"), exist_ok=True)
     stopped = None

@@ -118,9 +118,11 @@ info (stray_mesh 가 <빌드 폴더>/pose_fix.json 으로 씀 (되면 맵 폴더
         육각형 · 둥근 방: 수평 거부 (r4 0.15 · 0.21) — 수평 틀어짐을 넣어도 그대로. 한 축 벽만 있는 방 흉내: u 만 고치고 v 는 0
 """
 import argparse
+import contextlib
 import json
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -130,7 +132,8 @@ METHOD, VERSION = "floor_cells", 1                              # 높이 보정
 XY_METHOD, XY_VERSION = "wall_cells", 1                         # 수평 보정
 CHAIN_METHOD, CHAIN_VERSION = "chain", 1                        # 여러 단계를 묶은 info (pose_fix.json)
 NATIVE_W = 256                                                  # 아이폰 깊이 원래 가로 크기 — 키운 깊이 그림은 이 근처가 되게 건너뜀
-WORKERS = 2                                                     # 깊이를 읽고 칸으로 나누는 스레드 (cv2 · numpy 가 GIL 을 놓음)
+WORKERS = min(16, os.cpu_count() or 1)                          # 깊이를 읽고 칸으로 나누는 스레드 (cv2 · numpy 가 GIL 을 놓음). 2 였을 때 읽기 대기가 21 s
+                                                                # (experiments/engine_speed). 결과는 스레드 수와 무관 — map 이 차례를 지키고 합치는 것은 그 뒤 한 스레드
 DEFAULTS = dict(step=None, max_depth=3.0, cell=0.20, nz_min=0.9, band=(0.3, 2.6), min_views=2,
                 q=0.02, sig0=0.01, sig_r=0.005, huber=0.02, iters=6,
                 tilt=True, tilt_sigma_deg=1.0, tilt_q_deg=0.5)  # tilt: 높이 단계를 쓸 때 기본 켬 (근거: 머리말 "측정" · "예전 측정"). tilt_q_deg 는 °/√s
@@ -155,22 +158,74 @@ AX = ("u", "v")
 # ── 읽기 ─────────────────────────────────────────────────────────────────
 
 def read_depth(path):
-    """키프레임 깊이 그림(16비트 mm) → m (float32). 없거나 못 읽으면 None"""
-    import cv2
+    """키프레임 깊이 그림(16비트 mm) → m (float32, 새 배열). 없거나 못 읽으면 None. 읽기는 png_cache (같은 장을 다른 단계가 다시 읽지 않게)"""
+    from . import png_cache
     if not path:
         return None
-    z = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    z = png_cache.read(path)
     return None if z is None else z.astype(np.float32) / 1000.0
+
+
+_blas, _blas_lock, _blas_depth = None, threading.Lock(), [0, None]   # OpenBLAS (get, set) · 겹쳐 들어간 깊이와 되돌릴 값
+
+
+def _openblas():
+    """numpy 가 묶어 온 OpenBLAS 의 스레드 수 (읽기, 쓰기) 함수 — 못 찾으면 None (다른 BLAS · 시스템 OpenBLAS). 한 번만 찾음.
+    휠의 numpy.libs/*openblas* (Windows dll · Linux so) 를 ctypes 로 — 이미 올라온 것이라 같은 핸들"""
+    global _blas
+    if _blas is None:
+        _blas = False
+        try:
+            import ctypes
+            import glob
+            libs = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(np.__file__))), "numpy.libs")
+            for p in sorted(glob.glob(os.path.join(libs, "*openblas*"))):
+                lib = ctypes.CDLL(p)
+                for pre in ("scipy_openblas_", "openblas_"):
+                    for suf in ("64_", ""):
+                        g, s = getattr(lib, f"{pre}get_num_threads{suf}", None), getattr(lib, f"{pre}set_num_threads{suf}", None)
+                        if g is not None and s is not None:
+                            g.restype, s.argtypes = ctypes.c_int, [ctypes.c_int]
+                            _blas = (g, s)
+                            return _blas
+        except Exception:                                       # 어떤 까닭이든 못 찾으면 그냥 지금 설정으로
+            _blas = False
+    return _blas or None
+
+
+@contextlib.contextmanager
+def blas_threads(n=1):
+    """이 안에서 numpy 의 OpenBLAS 스레드를 n 개로 — 장마다 작은 행렬곱(n×3 @ 3×3)을 스레드 풀에서 돌릴 때 풀 8 × BLAS 8 이 서로 기다려
+    한 스레드보다 느렸음 (experiments/engine_speed: _points 32 s → 17 s 는 BLAS 1 로만). 결과는 같음 (행마다 같은 커널 · K=3 이라 합을 나누지 않음).
+    전역 값이라 나가면 되돌림 (겹쳐 쓰면 맨 바깥이 되돌림). OpenBLAS 를 못 찾으면 아무것도 안 함"""
+    b = _openblas()
+    if b is None:
+        yield
+        return
+    get, set_ = b
+    with _blas_lock:
+        if _blas_depth[0] == 0:
+            _blas_depth[1] = int(get())
+            set_(int(n))
+        _blas_depth[0] += 1
+    try:
+        yield
+    finally:
+        with _blas_lock:
+            _blas_depth[0] -= 1
+            if _blas_depth[0] == 0:
+                set_(_blas_depth[1])
 
 
 def _per_frame(depth, n, one, workers):
     """키프레임마다 one(k) → 목록 (None 은 뺌). depth 가 함수면 한 스레드 (받은 함수는 스레드에 안전한지 모름), 아니면 workers 스레드 —
-    map 은 순서를 지킴 (결과가 실행마다 같음)"""
-    if callable(depth) or workers <= 1:
-        out = [one(k) for k in range(n)]
-    else:
-        with ThreadPoolExecutor(workers) as ex:
-            out = list(ex.map(one, range(n)))
+    map 은 순서를 지킴 (결과가 실행마다 같음). 안에서는 BLAS 스레드 1 (blas_threads)"""
+    with blas_threads(1):
+        if callable(depth) or workers <= 1:
+            out = [one(k) for k in range(n)]
+        else:
+            with ThreadPoolExecutor(workers) as ex:
+                out = list(ex.map(one, range(n)))
     return [o for o in out if o is not None]
 
 

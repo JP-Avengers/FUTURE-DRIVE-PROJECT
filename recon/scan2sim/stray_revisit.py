@@ -77,12 +77,15 @@ import argparse
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from . import stray, stray_fix
+from . import png_cache, stray, stray_fix
 
 EVERY_S, SKIP_S, MAX_SPEED = 0.1, 1.0, 1.5                       # 프레임 간격 · 처음 건너뛸 초 · 이보다 빠른 장 뺌 (stray.py 와 같은 값)
+WORKERS = min(16, os.cpu_count() or 1)                           # 깊이 · 신뢰도를 읽고 점을 내는 스레드 (장마다 따로, 결과는 idx 차례 — 실행마다 같음)
+CACHE_KEYS = ("every_s", "name", "src", "cap", "idx", "fr", "jumps", "n_jumps")   # measure 가 돌려주는 res["cache"] (같은 촬영을 다시 잴 때 넘김)
 MAX_DEPTH, MIN_CONF = 4.0, 2                                      # 깊이: 신뢰도 2 · 4 m 안
 WALL_NZ, FLOOR_NZ, FLOOR_BAND = 0.15, 0.9, (0.6, 2.2)            # 벽 · 바닥 법선, 바닥 = 카메라보다 이만큼 아래 (stray.depth_rule 의 띠)
 THIN_M = 0.05                                                     # 장마다 점 솎는 칸
@@ -110,7 +113,7 @@ def _load(src):
     speed = np.convolve(step / np.r_[1, np.maximum(np.diff(t), 1e-3)], np.ones(5) / 5, mode="same")
     fid, _ = stray.frame_ids(src, od[:, 1])
     f0 = next((f"{int(i):06d}.png" for i in fid if os.path.exists(os.path.join(src, "depth", f"{int(i):06d}.png"))), f"{int(fid[0]):06d}.png")
-    z0 = cv2.imread(os.path.join(src, "depth", f0), cv2.IMREAD_UNCHANGED)   # 크기만 봄 — 첫 장이 빠진 촬영(stray.MISS_FRAC 안)도 받게 처음으로 있는 파일
+    z0 = png_cache.read(os.path.join(src, "depth", f0))        # 크기만 봄 — 첫 장이 빠진 촬영(stray.MISS_FRAC 안)도 받게 처음으로 있는 파일
     if z0 is None:
         raise stray.CaptureError(f"depth/{f0} 를 읽지 못함")
     Kc = np.loadtxt(os.path.join(src, "camera_matrix.csv"), delimiter=",")
@@ -129,36 +132,45 @@ def _frames(cap, every_s=EVERY_S):
     return np.array([i for i in range(a, len(t), k) if cap["speed"][i] <= MAX_SPEED], dtype=int)
 
 
-def _points(src, cap, idx):
-    """프레임마다 카메라 좌표의 벽 · 바닥 점 → 목록 [(줄 번호, 점 (n,3), 법선 (n,3), 넓이, 바닥이면 True)]. 바닥 · 벽 가르기는 원래 자세의 방향으로"""
-    import cv2
-    out = []
+def _points(src, cap, idx, workers=WORKERS):
+    """프레임마다 카메라 좌표의 벽 · 바닥 점 → 목록 [(줄 번호, 점 (n,3), 법선 (n,3), 넓이, 바닥이면 True)]. 바닥 · 벽 가르기는 원래 자세의 방향으로.
+    장마다 스레드 풀(workers)에서 따로 읽고(png_cache — 뒤 단계가 같은 장을 다시 읽지 않게) 계산, 결과는 idx 차례 (map) — 한 스레드로 돌린 것과 같음.
+    (스레드는 GIL 때문에 2 개 넘어도 크게 빨라지지 않음 — 프로세스 풀이면 4 개에서 2.3 배, experiments/engine_speed)"""
     has_conf = os.path.isdir(os.path.join(src, "confidence"))
-    for i in idx:
-        name = f"{int(cap['fid'][i]):06d}.png"
-        z = cv2.imread(os.path.join(src, "depth", name), cv2.IMREAD_UNCHANGED)
+    K, T, fid = cap["K"], cap["T"], cap["fid"]
+
+    def one(i):
+        name = f"{int(fid[i]):06d}.png"
+        z = png_cache.read(os.path.join(src, "depth", name))       # 읽기 전용 배열 — 고치지 않음 (np.where · astype 이 새 배열)
         if z is None or z.ndim != 2:
-            continue
-        c = cv2.imread(os.path.join(src, "confidence", name), cv2.IMREAD_UNCHANGED) if has_conf else None
+            return None
+        c = png_cache.read(os.path.join(src, "confidence", name)) if has_conf else None
         ok = (z > 0) & (z <= 1000 * (MAX_DEPTH if c is not None else 3.0))
         if c is not None:
             if c.shape != z.shape:
-                continue
+                return None
             ok &= c >= MIN_CONF
         zz = np.where(ok, z, 0).astype(np.float32) / 1000.0
-        Pc, nc, a = stray_fix.frame_points(zz, cap["K"], np.eye(4), max(1, int(round(z.shape[1] / 128))), MAX_DEPTH, nb=2)
-        R, tr = cap["T"][i][:3, :3], cap["T"][i][:3, 3]
+        Pc, nc, a = stray_fix.frame_points(zz, K, np.eye(4), max(1, int(round(z.shape[1] / 128))), MAX_DEPTH, nb=2)
+        R, tr = T[i][:3, :3], T[i][:3, 3]
         nz = nc @ R[2]
         below = tr[2] - (Pc @ R[2] + tr[2])
         fl = (nz > FLOOR_NZ) & (below > FLOOR_BAND[0]) & (below < FLOOR_BAND[1])
         keep = fl | (np.abs(nz) < WALL_NZ)
         if keep.sum() < 50:
-            continue
+            return None
         q = np.floor(Pc[keep] / THIN_M).astype(np.int64)
         _, first = np.unique((q[:, 0] * 100003 + q[:, 1]) * 100003 + q[:, 2], return_index=True)
         k = np.nonzero(keep)[0][np.sort(first)]
-        out.append((int(i), Pc[k].astype(np.float32), nc[k].astype(np.float32), a[k].astype(np.float32), fl[k]))
-    return out
+        return int(i), Pc[k].astype(np.float32), nc[k].astype(np.float32), a[k].astype(np.float32), fl[k]
+
+    with stray_fix.blas_threads(1):                             # 풀 스레드 × BLAS 스레드가 서로 기다리지 않게 (결과는 같음)
+        if workers <= 1 or len(idx) < 2:
+            out = [one(i) for i in idx]
+        else:
+            with ThreadPoolExecutor(workers) as ex:
+                out = list(ex.map(one, idx))
+    return [o for o in out if o is not None]
 
 
 def _world(fr, T):
@@ -511,18 +523,38 @@ def check_fix(info):
         raise ValueError("자세 보정 info 를 적용할 수 없음: " + "; ".join(bad))
 
 
-def measure(path, fix_info=None, write=True, every_s=EVERY_S, capture=None):
-    """촬영 폴더 · zip · scan2sim 결과 폴더 → dict {raw, fixed (보정이 있으면), verdict (고친 자세가 있으면 그것), pose_fix, …}.
+def usable_cache(cached, every_s, name, frames_total=None):
+    """전에 잰 결과의 res["cache"] 가 이 촬영 · 이 프레임 간격의 것이면 그것, 아니면 None (키가 모자라거나 every_s · 촬영 폴더 이름 · odometry
+    줄 수가 다르면 다시 읽음 — 다른 간격의 점으로 재면 숫자가 달라지므로 조용히 쓰지 않음)"""
+    if not isinstance(cached, dict) or any(k not in cached for k in CACHE_KEYS):
+        return None
+    if cached["every_s"] != every_s or cached["name"] != name:
+        return None
+    if frames_total is not None and len(cached["cap"]["t"]) != int(frames_total):
+        return None
+    return cached
+
+
+def plain(res):
+    """measure 의 결과에서 JSON 으로 못 쓰는 cache 를 뺀 것 (파일 · --json 에 쓸 때)"""
+    return {k: v for k, v in res.items() if k != "cache"}
+
+
+def measure(path, fix_info=None, write=True, every_s=EVERY_S, capture=None, cached=None):
+    """촬영 폴더 · zip · scan2sim 결과 폴더 → dict {raw, fixed (보정이 있으면), verdict (고친 자세가 있으면 그것), pose_fix, …, cache}.
     결과 폴더면 맵과 같은 보정(stray_quality._pose_fix — sha256 이 맞을 때만)을 읽고, write 면 input_map/stray_revisit.json 에 씀.
     capture = 결과 폴더의 촬영 원본 (input_map/_unzip 이 없을 때 — stray_quality.measure 와 같음). fix_info = 보정 info (pose_fix.json 내용) 를
-    직접 줄 때 (적용할 수 없는 꼴이면 ValueError). zip 은 임시 폴더에 풀고 지움. 촬영 자료가 잘못됐으면 CaptureError (stray.validate 의 문구)"""
+    직접 줄 때 (적용할 수 없는 꼴이면 ValueError). zip 은 임시 폴더에 풀고 지움. 촬영 자료가 잘못됐으면 CaptureError (stray.validate 의 문구)
+    cache = 읽은 것 (CACHE_KEYS: every_s · name · src · cap · idx · fr · jumps · n_jumps — JSON 에는 안 씀, plain() 으로 뺌). 같은 촬영을 다시 잴 때
+    cached= 로 넘기면 (stray_mesh.choose_fix 의 raw → 진단의 raw + fixed) 깊이를 다시 읽지 않고 evaluate 만 — 결과는 같음. every_s · 촬영
+    이름 · odometry 줄 수가 다르면 무시하고 다시 읽음 (usable_cache)"""
     import shutil
     import tempfile
     from . import stray_quality
     t0 = time.time()
     path = os.path.abspath(os.path.expanduser(path))
     mp = os.path.join(path, "input_map")
-    fix_st, tmp, given = None, None, fix_info is not None
+    fix_st, tmp, given, total = None, None, fix_info is not None, None
     if given:
         check_fix(fix_info)
     try:
@@ -530,6 +562,7 @@ def measure(path, fix_info=None, write=True, every_s=EVERY_S, capture=None):
             meta = stray_quality._meta(mp)
             src = stray_quality._capture(path, capture, meta.get("source"))
             name = os.path.basename(os.path.normpath(src))
+            total = meta.get("frames_total")
             if not given:
                 fix_info, fix_st = stray_quality._pose_fix(mp, os.path.join(path, "build"))
                 want = _build_sha(path)
@@ -544,16 +577,20 @@ def measure(path, fix_info=None, write=True, every_s=EVERY_S, capture=None):
             name = os.path.basename(os.path.normpath(src))
             if tmp and os.path.normpath(src) == os.path.normpath(tmp):
                 name = os.path.splitext(os.path.basename(path))[0]   # zip 맨 위에 파일이 있음 — 임시 폴더 이름 대신 zip 이름
-        errs, _, _ = stray.validate(src)
-        if errs:
-            raise stray.CaptureError("촬영 자료에 문제가 있어 재지 않음: " + " / ".join(errs))
-        cap = _load(src)
-        idx = _frames(cap, every_s)
-        fr = _points(src, cap, idx)
+        use = usable_cache(cached, every_s, name, total)
+        if use is None:                                         # 처음이거나 다른 촬영 · 간격 — 읽음 (캐시는 validate 를 거친 촬영에서 만든 것)
+            errs, _, _ = stray.validate(src)
+            if errs:
+                raise stray.CaptureError("촬영 자료에 문제가 있어 재지 않음: " + " / ".join(errs))
+            cap = _load(src)
+            idx = _frames(cap, every_s)
+            fr = _points(src, cap, idx)
+            jumps, n_jumps = _jumps(cap)
+            use = dict(every_s=every_s, name=name, src=src, cap=cap, idx=idx, fr=fr, jumps=jumps, n_jumps=n_jumps)
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
-    jumps, n_jumps = _jumps(cap)
+    cap, idx, fr, jumps, n_jumps = (use[k] for k in ("cap", "idx", "fr", "jumps", "n_jumps"))
     res = dict(source=name, frames=len(fr), every_s=every_s,
                params=dict(seg_m=SEG_M, min_gap_s=MIN_GAP_S, foot_m=FOOT_M, foot_share=FOOT_SHARE, radius_m=RADIUS_M, search_m=SEARCH_M,
                            max_depth_m=MAX_DEPTH, min_conf=MIN_CONF),
@@ -571,7 +608,8 @@ def measure(path, fix_info=None, write=True, every_s=EVERY_S, capture=None):
         reasons.append(f"자세 보정: {note}")
     res.update(verdict=main["verdict"], reasons=reasons, seconds=round(time.time() - t0, 1))
     if write:
-        stray._write_text(os.path.join(mp, "stray_revisit.json"), json.dumps(res, ensure_ascii=False, indent=1))   # 임시 이름으로 쓰고 바꿔 놓음
+        stray._write_text(os.path.join(mp, "stray_revisit.json"), json.dumps(plain(res), ensure_ascii=False, indent=1))   # 임시 이름으로 쓰고 바꿔 놓음
+    res["cache"] = use                                          # 같은 촬영을 다시 잴 때 cached= 로 (JSON 에는 안 씀)
     return res
 
 
@@ -617,7 +655,7 @@ def main():
         print("  - " + m)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump(r, f, ensure_ascii=False, indent=1)
+            json.dump(plain(r), f, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

@@ -77,7 +77,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from . import stray, stray_fix
+from . import png_cache, stray, stray_fix
 
 FIX_FILE = "pose_fix.json"                                      # 빌드 폴더에 쓰는 자세 보정 info (단계 묶음 — stray_quality 가 sha256 을 확인해 읽음). 맵 폴더에도 복사 (되면)
 OLD_FIX_FILE = "floor_fix.json"                                 # 11/24 af65f1b 판이 쓰던 높이 info — 새로 만들면 지움 (stray_quality 는 예전 맵에서 계속 읽음)
@@ -289,11 +289,13 @@ def _capture_seconds(src, meta):
     return None
 
 
-def choose_fix(map_root, capture=None, log=print):
+def choose_fix(map_root, capture=None, log=print, extras=None):
     """fix="auto" → (쓸 보정 이름, auto dict — pose_fix.auto). 촬영 원본의 원래 자세로 되돌아온 자리 어긋남을 재서 (stray_revisit.measure 의 raw)
     믿을 쌍이 있고 높이 어긋남 최대 z_max_cm 가 AUTO_FLOOR_Z_CM 를 넘으면 AUTO_FLOOR ("floor+xy"), 아니면 AUTO_BASE ("xy").
     프레임 간격 = max(AUTO_EVERY_S, 촬영 초 / AUTO_MAX_FRAMES) — 긴 촬영도 메모리 · 시간이 늘지 않게 (auto.every_s 에 남김).
-    촬영 원본을 못 찾거나 재다 오류가 나면 (measure 의 SystemExit 도) AUTO_BASE 와 이유 — 빌드를 멈추지 않음. 같은 입력이면 같은 고름"""
+    촬영 원본을 못 찾거나 재다 오류가 나면 (measure 의 SystemExit 도) AUTO_BASE 와 이유 — 빌드를 멈추지 않음. 같은 입력이면 같은 고름.
+    extras = dict 을 주면 extras["revisit"] 에 measure 결과(res — res["cache"] 포함)를 남김: 진단 단계가 같은 프레임 · 점을 다시 계산하지 않게
+    (experiments/engine_speed — 전에는 input 과 diagnose 가 깊이 1,500장 읽기 · 점 계산을 똑같이 두 번 했음)"""
     t = time.time()
     auto = dict(chosen=AUTO_BASE, threshold_cm=AUTO_FLOOR_Z_CM, measured=False, source=None, verdict=None, pairs=None, reliable=None,
                 z_max_cm=None, h_max_cm=None, every_s=None)
@@ -302,7 +304,10 @@ def choose_fix(map_root, capture=None, log=print):
         sec = _capture_seconds(src, _read_meta(map_root))
         auto["every_s"] = every = round(max(AUTO_EVERY_S, sec / AUTO_MAX_FRAMES), 3) if sec else AUTO_EVERY_S
         from . import stray_revisit                             # auto 를 쓸 때만 읽음 — 읽다 깨져도 빌드는 xy 로 계속
-        raw = stray_revisit.measure(src, write=False, every_s=every)["raw"]
+        res = stray_revisit.measure(src, write=False, every_s=every)
+        if extras is not None:
+            extras["revisit"] = res
+        raw = res["raw"]
         sm = raw["summary"]
         z, rel, pairs = sm.get("z_max_cm"), int(sm.get("reliable") or 0), int(sm.get("pairs") or 0)
         auto.update(measured=True, source=os.path.basename(os.path.normpath(src)), verdict=raw.get("verdict"), pairs=pairs, reliable=rel,
@@ -363,7 +368,7 @@ def _fix_poses(fr, poses, fix, fix_opts, pose_fix, log):
 
 
 def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, image_step=1, pose_fix=None, log=print,
-          fix=AUTO, fix_opts=None, capture=None):
+          fix=AUTO, fix_opts=None, capture=None, extras=None):
     """맵 폴더 → <build_dir>/mesh_raw.ply · tsdf_meta.json · pose_fix.json (+ 되면 <map_root>/pose_fix.json). → meta dict (tsdf_meta.json 과 같음).
     만들 수 없으면 MeshError.
     fix = 합치기 전 자세 보정: "auto" (기본 — 되돌아온 자리 높이 어긋남을 재서 "floor+xy" · "xy" 중 고름, choose_fix · 머리말 "자세 보정") ·
@@ -372,7 +377,8 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
     fix_opts = 단계별 설정 {"floor": {...}, "xy": {...}} (예: {"floor": dict(tilt=True)} — fix 에 floor 단계가 있어야 함, 없으면 ValueError.
     auto 면 고른 보정에 있는 단계의 설정만 씀). 예전 꼴 dict(tilt=True) 는 높이 설정으로 받음.
     pose_fix(times, poses) → (poses, info): 다른 보정 함수 (주면 fix 보다 먼저 씀 — auto 도 재지 않음). 자세는 N×4×4, 카메라 광학 → 세계.
-    image_step = 그림을 이 화소마다 하나씩만 읽음 (2 = 절반 크기 — 빠르지만 메쉬가 조금 달라짐, docs/C_TRACK.md)"""
+    image_step = 그림을 이 화소마다 하나씩만 읽음 (2 = 절반 크기 — 빠르지만 메쉬가 조금 달라짐, docs/C_TRACK.md)
+    extras = dict 을 주면 파일에 안 쓰는 중간 결과를 담아 줌 (choose_fix 의 "revisit") — 엔진이 뒤 단계에서 다시 계산하지 않게"""
     import cv2
     import open3d as o3d
     if voxel <= 0 or depth_trunc <= 0 or sdf_trunc_voxels <= 0 or int(image_step) < 1:
@@ -388,7 +394,7 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
     auto = None
     if pose_fix is None and fix == AUTO:
         per = stray_fix.split_opts(stray_fix.FIXES[AUTO_FLOOR], fix_opts)   # 설정 이름이 틀리면 재기 전에 ValueError
-        fix, auto = choose_fix(map_root, capture, log)
+        fix, auto = choose_fix(map_root, capture, log, extras)
         steps = stray_fix.FIXES[fix]
         unused = sorted(k for k in per if k not in steps)
         if unused:
@@ -428,7 +434,8 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
 
     def load(k):                                                # 스레드에서 읽음 — 장마다 해상도 확인 (tsdf.py 는 첫 장만)
         c = cv2.imread(fr["color"][k], cv2.IMREAD_COLOR)
-        d = cv2.imread(fr["depth"][k], cv2.IMREAD_UNCHANGED)
+        d = png_cache.read(fr["depth"][k])                      # 자세 보정이 같은 장을 이미 읽어 둠 (png_cache — 읽기 전용이라 복사해서 넘김)
+        d = None if d is None else d.copy()
         if c is None or d is None:
             raise MeshError(f"키프레임 {fr['ids'][k]} 의 그림을 읽지 못함 — 파일이 깨졌을 수 있음")
         if c.shape[:2] != (h, w) or d.shape[:2] != (h, w) or d.dtype != np.uint16:

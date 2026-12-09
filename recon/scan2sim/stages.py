@@ -67,7 +67,9 @@ def s_input(ctx):
             try:
                 with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:
                     # capture = 높이 보정 자동 고르기(fix "auto")가 원래 자세를 잴 촬영 원본 (통합 기록 R20). 폴더 입력은 input_map/_unzip 이 없어 넘겨야 잼
-                    stray_mesh.build(mp, build, log=lambda s: print(s, file=fh, flush=True), capture=ctx.get("capture") or ctx["input"])
+                    extras = {}                                 # 자세 보정 고르기가 잰 되돌아온 자리(프레임 · 점) — 진단이 다시 계산하지 않게 (experiments/engine_speed)
+                    stray_mesh.build(mp, build, log=lambda s: print(s, file=fh, flush=True), capture=ctx.get("capture") or ctx["input"], extras=extras)
+                    ctx["_revisit_input"] = extras.get("revisit")
             except stray.CaptureError as e:                     # stray_mesh.MeshError 도 여기로 — 쓸 장 없음 · 해상도 불일치 · 메쉬 빔
                 return Result(FAIL, "촬영본에서 형상을 만들지 못함", metrics=dict(stray=sm), messages=[str(e)])
             ctx["mesh_rebuilt"] = True                          # --resume 이어도 변환(USD · visual.ply · transform.json)을 다시 — 예전 메쉬 것이 남지 않게 (통합 기록 R15)
@@ -449,7 +451,13 @@ def s_diagnose(ctx):
         # 판정은 주의까지만 — "쓸 수 없음"은 걸어간 길이 실제로 막혔을 때(drivable)만
         from . import stray_revisit
         try:
-            rv = ctx.get("stray_revisit") or stray_revisit.measure(ctx["out"], capture=ctx["input"])
+            # input 의 자세 보정 고르기가 같은 촬영본을 이미 쟀으면 그 프레임 · 점(cache)을 그대로 — 깊이 1,500장 읽기 · 점 계산을 두 번 하지 않음.
+            # 그때의 프레임 간격(every_s — 긴 촬영은 0.1 s 보다 넓음)을 따르므로 긴 촬영의 진단 수치는 전보다 성긴 프레임으로 잰 값 (짧은 촬영은 같음)
+            prev = ctx.get("_revisit_input") or {}
+            kw = dict(cached=prev["cache"], every_s=prev.get("every_s", 0.1)) if prev.get("cache") else {}
+            rv = ctx.get("stray_revisit") or stray_revisit.measure(ctx["out"], capture=ctx["input"], **kw)
+            rv.pop("cache", None)                                   # 프레임 · 점(수백 MB)은 여기까지 — 들고 있으면 뒤 계산이 느려짐 (JSON 에도 안 들어가게)
+            ctx["_revisit_input"] = None
             ctx["stray_revisit"] = rv
             keys = ("pairs", "reliable", "h_max_cm", "z_max_cm", "yaw_max_deg", "h_worst", "z_worst")
             m["revisit"] = dict(verdict=rv.get("verdict"), **{k: {kk: (rv[k].get("summary") or {}).get(kk) for kk in keys} for k in ("raw", "fixed") if rv.get(k)})

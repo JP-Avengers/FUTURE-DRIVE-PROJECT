@@ -151,6 +151,12 @@ def _dname(cap, i):
     return f"{int(cap['fid'][i]):06d}.png"
 
 
+def _depth_files(src):
+    """depth/ 에 있는 이름 집합 (폴더가 없으면 빈 집합) — 프레임마다 os.path.exists 하지 않게"""
+    d = os.path.join(src, "depth")
+    return set(os.listdir(d)) if os.path.isdir(d) else set()
+
+
 def _keyframe_rows(mp, t, src=None, frames_total=None):
     """trajectory_camera_optical.txt 의 시각 → odometry.csv 의 줄 번호 (키프레임으로 쓴 장).
     키프레임이 모두 서로 다른 줄과 맞지 않거나 줄 수가 stray_meta.json 과 다르면 다른 촬영 → SystemExit"""
@@ -302,14 +308,14 @@ def _rule(meta, min_conf):
 
 def _depth(src, i, trunc, min_conf, rule=None, cap=None):
     """원본 깊이(m) · 쓸 수 있는 화소. 없거나 깨졌으면 (신뢰도 크기가 다름 등) None. rule 이 있으면 stray.py 와 같은 규칙
-    (높이 조건은 cap 의 보정 전 자세 · stray.py 와 같은 내부 파라미터 _intr_map). 파일은 frame 번호로 (cap 이 없으면 줄 번호)"""
-    import cv2
+    (높이 조건은 cap 의 보정 전 자세 · stray.py 와 같은 내부 파라미터 _intr_map). 파일은 frame 번호로 (cap 이 없으면 줄 번호).
+    읽기는 png_cache (변환 · 보정이 읽은 장을 다시 읽지 않게 — 배열은 읽기 전용, astype 으로 새 배열)"""
+    from . import png_cache
     name = _dname(cap, i) if cap is not None and "fid" in cap else f"{i:06d}.png"
-    z = cv2.imread(os.path.join(src, "depth", name), cv2.IMREAD_UNCHANGED)
+    z = png_cache.read(os.path.join(src, "depth", name))
     if z is None or z.ndim != 2:
         return None, None
-    cp = os.path.join(src, "confidence", name)
-    c = cv2.imread(cp, cv2.IMREAD_UNCHANGED) if os.path.exists(cp) else None
+    c = png_cache.read(os.path.join(src, "confidence", name))   # 없으면 None (exists 와 같음)
     if c is not None and c.shape != z.shape:                    # 깨졌거나 섞인 파일 — 이 장은 재지 않음 (stray.py 는 키프레임이면 멈춤)
         return None, None
     ok = (z > 0) & (z <= trunc * 1000)
@@ -489,8 +495,9 @@ def measure(out_dir, n=30, seed=0, capture=None, min_conf=None, write=True, min_
     rule = _rule(meta, min_conf)                                # _limits 가 min_conf 를 채우기 전에 (주지 않았을 때만 맵의 규칙)
     trunc, lim, min_conf = _limits(meta, bd, min_conf, rule)
     start = int(np.searchsorted(t, t[0] + sel.get("skip_s", 1.0)))
+    have = _depth_files(src)                                    # 프레임마다 exists (stat 4 만 번) 대신 listdir 한 번 — 같은 결과
     cand = np.array([i for i in range(start, N) if i not in kf and cap["speed"][i] <= sel.get("max_speed_mps", 1.5)
-                     and os.path.exists(os.path.join(src, "depth", _dname(cap, i)))], dtype=int)
+                     and _dname(cap, i) in have], dtype=int)
 
     # 안 쓴 프레임: 촬영 시간을 n 구간으로 나눠 구간마다 목표 시각에 가장 가까운, 키프레임에서 min_gap_s 넘게 떨어진 후보
     # (그런 장이 없는 구간만 기준을 낮춤) — 키프레임 설정이 바뀌어도 같은 구간 · 거의 같은 시각을 잼

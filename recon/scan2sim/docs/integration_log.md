@@ -1119,3 +1119,17 @@ index f64017f..643763d 100644
   - 카톡 안 브라우저에서 링크 열기 — 13 미니는 카톡을 깔지 않은 기기다. 다른 폰에서 볼 것.
   - 실제 촬영본 크기(228 MB 이상)를 폰에서 올리기 — 이번에는 41 MB 까지만 했다. 큰 파일은 올리는 시간이 길어 잠금 · 앱 전환의 결과가 다를 수 있다. (11/25 에 D 가 아이폰에서 올려 끝까지 처리한 적은 있다.)
   - iOS 판 번호는 적어 두지 않았다.
+
+## 12/10 엔진 처리 시간 (E — bc 허락으로 B · C 파일을 고침. 측정 · 설계: `experiments/engine_speed/README.md`)
+
+바꾼 것 (결과가 바뀌는 것은 ★):
+- `stray.convert`: 영상 디코딩 스레드 + 키프레임마다 하는 일(깊이 고르기 · 줄이기 · 인코딩)을 스레드 풀로 겹침. 하드웨어 디코딩(`S2S_HWDEC=0` 으로 끔 — 색이 ±1 수준 다름, 형상은 같음). zip 풀기 8 스레드. 깊이 · 신뢰도는 `png_cache` 로 한 번만 읽음.
+  - ★ **키프레임 색(rgb/)을 영상 프레임 i 가 아니라 i-1 로** (`S2S_COLOR_SHIFT=0` 이면 예전처럼). 근거: `experiments/visual_quality/one_frame` — 빨리 돌던 142 장에서 깊이 윤곽에 가장 잘 맞는 사진이 i-1 (74 장, i 는 16 장). 메쉬 색이 깊이와 맞게 됨. 형상(depth · calib · 자세)은 바이트까지 같음.
+  - 더한 파일 `keyframes/full/` (CONTRACT 9장). `stray_meta.json` 에 `video_decode` · `color_shift` · `full_frames` 더함.
+- `stray_mesh.choose_fix` 가 잰 되돌아온 자리(프레임 · 점)를 `extras` 로 돌려주고, `stages` 가 진단의 `stray_revisit.measure(cached=…)` 에 넘김 — 같은 계산을 두 번 하지 않음.
+  - ★ 긴 촬영(> 300 s)의 진단 `revisit` 수치는 auto 와 같은 프레임 간격(0.1 s 대신 촬영 초 / 3000)으로 잰 값이 됨. 짧은 촬영은 전과 같음.
+- `stray_revisit._points` · `stray_fix` · `stray_quality`: 스레드 수를 코어 수로, 프레임마다 파일 존재를 묻던 것을 listdir 한 번으로 (수치 동일 — 전후 JSON 비교로 확인).
+- `core.run`: 무거운 모듈(trimesh · open3d · USD)을 뒤 스레드에서 미리 import (`S2S_PRELOAD=0` 으로 끔).
+- 새 모듈 `png_cache.py` (깊이 png 메모리 캐시, 상한 `S2S_PNG_CACHE_MB` 기본 1536).
+
+D 에게: 서버가 끝난 작업을 정리할 때 `input_map/keyframes/full/` 도 `_unzip` 과 같이 지울 것 (얼굴이 든 사진 · 0.75 GB). 서버 램은 64 GB 라 캐시 상한은 그대로 둬도 됨.

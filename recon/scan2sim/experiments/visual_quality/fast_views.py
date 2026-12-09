@@ -1,5 +1,6 @@
 """texrecon 사진 준비를 빠르게 — texrecon_run.py prep 의 사진 부분 + norm 을 한 번에. 고르기 · 배율 식은 그대로, 결과 꼴도 같음.
-python fast_views.py <작업> <vt 출력(바탕)> <폴더> [--every=3] [--raw-gb=3] [--render=3] [--dec=1] [--seek=60] [--back=5]
+python fast_views.py <작업> <vt 출력(바탕)> <폴더> [--every=3] [--raw-gb=3] [--render=3] [--dec=1] [--seek=60] [--back=5] [--full=<input_map/keyframes/full>]
+   --full: 엔진(stray.convert)이 영상을 풀면서 남긴 원래 크기 키프레임(q95, index.json 의 rows = 영상 프레임 번호, 줄 - 1)을 읽음 → 영상을 다시 풀지 않음 (63 s → 수 s)
    → <폴더>/views_n/kf_XXXX.jpg (노출 맞춘 사진, q95) + .cam (prep 과 같은 MVE 형식) + gains.npy (norm 과 같은 배율, kf 번호 순)
    texrecon 은 views_n 으로 돌림. 맞추기 전 사진 views/ 는 만들지 않음. 메쉬는 그대로 texrecon_run.py prep ... --mesh-only.
 연구실(키프레임 1999 → 662 장, 2026-12-09): 기준 prep 사진 부분 + norm 559 초(풀기 103 · 고르기 · 쓰기 35 · ① 그려 배율 103 · 다시 읽어 맞춰 쓰기 311) → 46 ~ 49 초, 메모리 최대 5.3 GB.
@@ -58,10 +59,17 @@ class Reader:
             if s.i < r: return None                                                          # 영상 끝
         return None
 
-def dec(w, video, ts, groups, rowof, SEEK, BACK, RAWB, resq, gq, nd):
+class FullReader:
+    """엔진이 남긴 keyframes/full/<kid>.jpg (영상 프레임 번호 → 파일) — Reader 와 같은 get(줄). 스레드 여럿이 읽어도 됨 (jpg 디코딩은 GIL 을 놓음)"""
+    def __init__(s, d):
+        ix = json.load(open(os.path.join(d, "index.json"))); s.m = {r: os.path.join(d, f"{k + 1}.jpg") for k, r in enumerate(ix["rows"]) if r is not None}; s.nseek = 0; s.cap = None
+    def get(s, r): return cv2.imread(s.m[r], cv2.IMREAD_COLOR) if r in s.m else None
+
+def dec(w, video, ts, groups, rowof, SEEK, BACK, RAWB, resq, gq, nd, full=None):
     """풀기 프로세스: 묶음마다 후보를 풀어 선명도(480×360 회색 Laplacian 분산 — prep 과 같음)가 가장 큰 한 장을 들고 있음 + 320×240 을 본 프로세스로(배율용).
-    들고 있기: RAWB 바이트까지는 푼 그대로, 넘으면 무손실 PNG(한 장 약 2 MB, 담고 푸는 데 CPU 약 0.2 초). 배율(g / gm)이 오면 맞춰 q95 로 씀."""
-    cv2.setNumThreads(1); rd = Reader(video, ts, SEEK, BACK); pool = ThreadPoolExecutor(6); buf = {}; fs = []; t0 = time.time(); lk = threading.Lock(); used = [0]
+    들고 있기: RAWB 바이트까지는 푼 그대로, 넘으면 무손실 PNG(한 장 약 2 MB, 담고 푸는 데 CPU 약 0.2 초). 배율(g / gm)이 오면 맞춰 q95 로 씀.
+    full 을 주면 영상 대신 엔진이 남긴 원래 크기 키프레임 jpg 를 읽음 (풀기 없음 — 묶음마다 스레드에서 읽음)"""
+    cv2.setNumThreads(1); rd = FullReader(full) if full else Reader(video, ts, SEEK, BACK); pool = ThreadPoolExecutor(6); buf = {}; fs = []; t0 = time.time(); lk = threading.Lock(); used = [0]
     if os.name == "nt": import ctypes; ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 2)   # 풀기 줄이 GPU 를 쉬지 않게 먼저 (THREAD_PRIORITY_HIGHEST) — 안 하면 풀기가 10 ~ 15 % 느려짐
     def pick(fr):                                                                              # 풀기 줄(GPU)은 풀기만 하고, 고르기 · 담기는 스레드에서
         sc = [(float(cv2.Laplacian(cv2.cvtColor(cv2.resize(f, (480, 360), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY), cv2.CV_32F).var()), j, f) for j, f in fr]
@@ -70,11 +78,17 @@ def dec(w, video, ts, groups, rowof, SEEK, BACK, RAWB, resq, gq, nd):
         resq.put(("pick", j, s, cv2.resize(q, (320, 240), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy()))
         with lk: raw = used[0] + f.nbytes <= RAWB; used[0] += f.nbytes if raw else 0
         buf[j] = f if raw else cv2.imencode(".png", f, PNG)[1]
-    for g in groups:
+    def load_pick(g):
         fr = [(j, f) for j in g for f in [rd.get(rowof[j])] if f is not None]
-        if fr: fs.append(pool.submit(pick, fr))
+        if fr: pick(fr)
+    if full:
+        fs = [pool.submit(load_pick, g) for g in groups]                                          # jpg 읽기 + 고르기를 통째로 스레드에서
+    else:
+        for g in groups:
+            fr = [(j, f) for j in g for f in [rd.get(rowof[j])] if f is not None]
+            if fr: fs.append(pool.submit(pick, fr))
     [f.result() for f in fs]; resq.put(("done", w, dict(seeks=rd.nseek, s=round(time.time() - t0, 1), raw=sum(b.ndim == 3 for b in buf.values()), keep_mb=round(sum(b.nbytes for b in buf.values()) / 1e6))))
-    k = gq.get(); rd.cap.release(); pool.shutdown(); pool = ThreadPoolExecutor(os.cpu_count()); t1 = time.time()   # 이때는 ① 그리기도 끝나 CPU 가 다 빔
+    k = gq.get(); rd.cap and rd.cap.release(); pool.shutdown(); pool = ThreadPoolExecutor(os.cpu_count()); t1 = time.time()   # 이때는 ① 그리기도 끝나 CPU 가 다 빔
     def put(j):
         b = buf.pop(j); cv2.imwrite(os.path.join(nd, f"kf_{j:04d}.jpg"), cv2.LUT(b if b.ndim == 3 else cv2.imdecode(b, cv2.IMREAD_COLOR), lut(k[j])), [cv2.IMWRITE_JPEG_QUALITY, 95])
     list(pool.map(put, sorted(buf))); resq.put(("written", w, round(time.time() - t1, 1)))
@@ -99,7 +113,8 @@ def r_gain(j, txt, sm):
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith("--")]; job, out, d = a[:3]
     opt = lambda k, v: type(v)(next((x.split("=", 1)[1] for x in sys.argv if x.startswith(f"--{k}=")), v))
-    EV, DEC, NR, SEEK, BACK, RAWGB = opt("every", 3), opt("dec", 1), opt("render", 3), opt("seek", 60), opt("back", 5), opt("raw-gb", 3.0)
+    EV, DEC, NR, SEEK, BACK, RAWGB, FULL = opt("every", 3), opt("dec", 1), opt("render", 3), opt("seek", 60), opt("back", 5), opt("raw-gb", 3.0), opt("full", "")
+    if FULL and not os.path.exists(os.path.join(FULL, "index.json")): raise SystemExit(f"--full 폴더에 index.json 이 없음: {FULL}")
     T0 = time.time(); TM = {}; nd = os.path.join(d, "views_n"); os.makedirs(nd, exist_ok=True); ctx = mp.get_context("spawn")
     rp = ctx.Pool(NR, initializer=r_init, initargs=(job, out))                               # ① 장면은 카메라 읽는 동안 미리
     import vtc, views
@@ -111,7 +126,7 @@ def main():
     rowof = {j: int(rows[j]) + views.VSHIFT for g in groups for j in g}; ts = vtc.frame_times(cam["video"]); TM["cameras"] = time.time() - T0
     span = np.array([rowof[g[-1]] for g in groups], float); cut = np.searchsorted(span, np.linspace(span[0], span[-1], DEC + 1)[1:-1]); parts = np.split(np.arange(len(groups)), cut)   # 영상 길이로 고르게 나눔
     resq = ctx.Queue(); gqs = [ctx.Queue() for _ in parts]
-    ps = [ctx.Process(target=dec, args=(w, cam["video"], ts, [groups[i] for i in p], rowof, SEEK, BACK, RAWGB * 1e9 / len(parts), resq, gqs[w], nd)) for w, p in enumerate(parts)]; [p.start() for p in ps]
+    ps = [ctx.Process(target=dec, args=(w, cam["video"], ts, [groups[i] for i in p], rowof, SEEK, BACK, RAWGB * 1e9 / len(parts), resq, gqs[w], nd, FULL or None)) for w, p in enumerate(parts)]; [p.start() for p in ps]
     import psutil, queue; me = psutil.Process(); peak = [0]
     def get():                                                                                 # 풀기 프로세스가 죽으면 기다리지 않고 멈춤 + 메모리(본 + 자식 프로세스 합) 최대값
         while True:

@@ -1,5 +1,6 @@
 """T4(가구만 texrecon) 한 번에 · 빠르게: 메쉬 만들기와 사진 고르기를 동시에 → texrecon(WSL, 리눅스 디스크에 씀) → 결과 옮기기 → GLB.
-python t4_run.py <작업> <vt 출력(바탕 ①)> <작업 폴더> <새 vt 출력> [--glb=<결과.glb>] [--views=<이미 만든 views_n 폴더>] [--every=3] [--plane-dist=0.06]
+python t4_run.py <작업> <vt 출력(바탕 ①)> <작업 폴더> <새 vt 출력> [--glb=<결과.glb>] [--views=<이미 만든 views_n 폴더>] [--full=<input_map/keyframes/full>] [--every=3] [--plane-dist=0.06]
+  --full: 엔진이 남긴 원래 크기 키프레임 — 영상을 다시 풀지 않음 (fast_views.py --full)
 texrecon_run.py 의 T4 와 같은 결과를 내되 낭비를 뺌:
 - texrecon 에는 칠할 면(가구 = 원래 메쉬 중 판에 안 덮이고 벽 · 천장 · 바닥 평면 PD 옆이 아닌 면)만 + 가림 판단용 판(원래의 큰 삼각형 — 사진 한 장에 다 안 들어와 칠해지지 않음, 가리기만 함)
   (예전: 면 107 만 개를 다 칠하고 64 만 개 중 20 만 개만 썼다.)
@@ -38,10 +39,11 @@ def wsl(path):
     p = os.path.abspath(path).replace("\\", "/"); return "/mnt/" + p[0].lower() + p[2:]
 
 def run_texrecon(views, d, name):
-    """WSL 에서 texrecon — 결과는 리눅스 디스크(~/t4_work/<name>)에 쓰고 Windows 쪽에서 \\\\wsl.localhost 로 읽음. 터미널 없이(setsid, 진행 표시가 /dev/tty 를 막음)"""
+    """WSL 에서 texrecon — 결과는 램 디스크(/dev/shm/t4_work/<name>, 없으면 ~/t4_work)에 쓰고 Windows 쪽에서 \\\\wsl.localhost 로 읽음 (Windows 폴더에 쓰면 저장만 103 s).
+    터미널 없이(setsid, 진행 표시가 /dev/tty 를 막음)"""
     sh = os.path.join(d, "run_t4.sh")
     with open(sh, "w", newline="\n") as fp:
-        fp.write(f"set -e\nW=~/t4_work/{name}; rm -rf $W; mkdir -p $W; cd $W\n"
+        fp.write(f"set -e\nW=/dev/shm/t4_work/{name}; [ -d /dev/shm ] && [ $(df -Pm /dev/shm | awk 'NR==2 {{print $4}}') -gt 2000 ] || W=~/t4_work/{name}; rm -rf $W; mkdir -p $W; cd $W\n"
                  f"setsid -w ~/mvs-texturing/build/apps/texrecon/texrecon {wsl(views)} {wsl(os.path.join(d, 'mesh_t4.ply'))} $W/tx --outlier_removal=gauss_clamping --write_timings --no_intermediate_results < /dev/null > run.log 2>&1\n"
                  "echo $W; grep -a 'not been seen' run.log | tail -1\n")
     r = subprocess.run(["wsl.exe", "-d", "Ubuntu-24.04", "--", "bash", wsl(sh)], capture_output=True, env=dict(os.environ, MSYS_NO_PATHCONV="1"))
@@ -79,11 +81,11 @@ def load_t4(job, out, d, txd, new):
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]; job, out, d, new = a[:4]; opt = lambda k, dft: next((x[len(k) + 3:] for x in sys.argv if x.startswith(f"--{k}=")), dft)
-    PD = float(opt("plane-dist", 0.06)); EV = opt("every", "3"); VIEWS = opt("views", None); GLB = opt("glb", None); name = os.path.basename(os.path.normpath(d))
+    PD = float(opt("plane-dist", 0.06)); EV = opt("every", "3"); VIEWS = opt("views", None); GLB = opt("glb", None); FULL = opt("full", None); name = os.path.basename(os.path.normpath(d))
     os.makedirs(d, exist_ok=True); T = {}; t0 = time.time()
     pv = None
     if not VIEWS:                                                                               # 사진 고르기 · 노출 맞추기를 따로 시작(메쉬와 동시에)
-        pv = subprocess.Popen([PY, "-u", os.path.join(HERE, "fast_views.py"), job, out, d, f"--every={EV}"], stdout=open(os.path.join(d, "views.log"), "w", encoding="utf-8"), stderr=subprocess.STDOUT); VIEWS = os.path.join(d, "views_n")
+        pv = subprocess.Popen([PY, "-u", os.path.join(HERE, "fast_views.py"), job, out, d, f"--every={EV}"] + ([f"--full={FULL}"] if FULL else []), stdout=open(os.path.join(d, "views.log"), "w", encoding="utf-8"), stderr=subprocess.STDOUT); VIEWS = os.path.join(d, "views_n")
     m = build_mesh(job, out, d, PD); T["mesh"] = round(time.time() - t0, 1); print("메쉬", m, T["mesh"], "s", flush=True)
     if pv: pv.wait(); T["views"] = round(time.time() - t0, 1); print("사진 끝", T["views"], "s", flush=True)
     if pv and pv.returncode: raise SystemExit("사진 고르기 실패 — " + os.path.join(d, "views.log"))
