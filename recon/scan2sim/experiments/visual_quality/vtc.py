@@ -71,7 +71,7 @@ class Scene:
             C.append(c if c is not None else np.full((len(v), 3), .7, np.float32))
             UV.append(uv if uv is not None else np.zeros((len(v), 2), np.float32)); TX.append(np.full(len(f), tx, np.int32))
         self.V, self.F, self.C, self.UV, self.TX = np.vstack(V), np.vstack(F).astype(np.uint32), np.vstack(C), np.vstack(UV), np.concatenate(TX)
-        self.tex = [t.astype(np.float32) / 255 for t in textures]      # sRGB, 위가 v=1 (USD 관례) — 그림 행 0 이 v=1
+        self.tex = [np.ascontiguousarray(t) for t in textures]      # sRGB uint8 (float 로 바꿔 두면 texrecon 8192² 텍스쳐 여러 장이 메모리를 4 배 먹음 — 읽을 때 바꿈), 위가 v=1 (USD 관례) — 그림 행 0 이 v=1
         self.sc = o3d.t.geometry.RaycastingScene(); self.sc.add_triangles(o3d.core.Tensor(self.V), o3d.core.Tensor(self.F))
     def cast(self, o, d):
         rays = np.concatenate([np.broadcast_to(np.asarray(o, np.float32), d.shape), d], -1).astype(np.float32)
@@ -88,7 +88,8 @@ class Scene:
                 m = tx == k; T = self.tex[k]; H, W = T.shape[:2]
                 x = (uv[m, 0] * W - .5).astype(np.float32); y = ((1 - uv[m, 1]) * H - .5).astype(np.float32)
                 x = np.clip(x, 0, W - 1.001); y = np.clip(y, 0, H - 1.001); xi, yi = x.astype(int), y.astype(int); ax, ay = (x - xi)[:, None], (y - yi)[:, None]
-                col[m] = (T[yi, xi] * (1 - ax) + T[yi, xi + 1] * ax) * (1 - ay) + (T[yi + 1, xi] * (1 - ax) + T[yi + 1, xi + 1] * ax) * ay
+                g = lambda a, b: T[a, b].astype(np.float32) / (255 if T.dtype == np.uint8 else 1)
+                col[m] = (g(yi, xi) * (1 - ax) + g(yi, xi + 1) * ax) * (1 - ay) + (g(yi + 1, xi) * (1 - ax) + g(yi + 1, xi + 1) * ax) * ay
         img[hit] = col
         return img, hit
     def view(self, T, K, size=None):
