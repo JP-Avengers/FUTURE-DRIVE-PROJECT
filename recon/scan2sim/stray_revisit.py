@@ -85,6 +85,7 @@ from . import png_cache, stray, stray_fix
 
 EVERY_S, SKIP_S, MAX_SPEED = 0.1, 1.0, 1.5                       # 프레임 간격 · 처음 건너뛸 초 · 이보다 빠른 장 뺌 (stray.py 와 같은 값)
 WORKERS = min(16, os.cpu_count() or 1)                           # 깊이 · 신뢰도를 읽고 점을 내는 스레드 (장마다 따로, 결과는 idx 차례 — 실행마다 같음)
+PROCS = int(os.environ.get("S2S_POINTS_PROCS", min(8, os.cpu_count() or 1)))   # _points 를 프로세스 풀로 (GIL 밖) — 0 이면 스레드만
 CACHE_KEYS = ("every_s", "name", "src", "cap", "idx", "fr", "jumps", "n_jumps")   # measure 가 돌려주는 res["cache"] (같은 촬영을 다시 잴 때 넘김)
 MAX_DEPTH, MIN_CONF = 4.0, 2                                      # 깊이: 신뢰도 2 · 4 m 안
 WALL_NZ, FLOOR_NZ, FLOOR_BAND = 0.15, 0.9, (0.6, 2.2)            # 벽 · 바닥 법선, 바닥 = 카메라보다 이만큼 아래 (stray.depth_rule 의 띠)
@@ -132,45 +133,44 @@ def _frames(cap, every_s=EVERY_S):
     return np.array([i for i in range(a, len(t), k) if cap["speed"][i] <= MAX_SPEED], dtype=int)
 
 
-def _points(src, cap, idx, workers=WORKERS):
-    """프레임마다 카메라 좌표의 벽 · 바닥 점 → 목록 [(줄 번호, 점 (n,3), 법선 (n,3), 넓이, 바닥이면 True)]. 바닥 · 벽 가르기는 원래 자세의 방향으로.
-    장마다 스레드 풀(workers)에서 따로 읽고(png_cache — 뒤 단계가 같은 장을 다시 읽지 않게) 계산, 결과는 idx 차례 (map) — 한 스레드로 돌린 것과 같음.
-    (스레드는 GIL 때문에 2 개 넘어도 크게 빨라지지 않음 — 프로세스 풀이면 4 개에서 2.3 배, experiments/engine_speed)"""
-    has_conf = os.path.isdir(os.path.join(src, "confidence"))
-    K, T, fid = cap["K"], cap["T"], cap["fid"]
-
-    def one(i):
-        name = f"{int(fid[i]):06d}.png"
-        z = png_cache.read(os.path.join(src, "depth", name))       # 읽기 전용 배열 — 고치지 않음 (np.where · astype 이 새 배열)
-        if z is None or z.ndim != 2:
+def _one_point(args):
+    """한 장 (프로세스 풀 · 스레드 풀 공용 — 모듈 함수라 pickle 됨). → (줄 번호, 점, 법선, 넓이, 바닥) 또는 None"""
+    i, src, name, K, Ti, has_conf = args
+    z = png_cache.read(os.path.join(src, "depth", name))           # 읽기 전용 배열 — 고치지 않음 (np.where · astype 이 새 배열). 풀의 자식은 캐시에 안 담음
+    if z is None or z.ndim != 2:
+        return None
+    c = png_cache.read(os.path.join(src, "confidence", name)) if has_conf else None
+    ok = (z > 0) & (z <= 1000 * (MAX_DEPTH if c is not None else 3.0))
+    if c is not None:
+        if c.shape != z.shape:
             return None
-        c = png_cache.read(os.path.join(src, "confidence", name)) if has_conf else None
-        ok = (z > 0) & (z <= 1000 * (MAX_DEPTH if c is not None else 3.0))
-        if c is not None:
-            if c.shape != z.shape:
-                return None
-            ok &= c >= MIN_CONF
-        zz = np.where(ok, z, 0).astype(np.float32) / 1000.0
+        ok &= c >= MIN_CONF
+    zz = np.where(ok, z, 0).astype(np.float32) / 1000.0
+    with stray_fix.blas_threads(1):                                 # 풀 × BLAS 스레드가 서로 기다리지 않게 (결과는 같음)
         Pc, nc, a = stray_fix.frame_points(zz, K, np.eye(4), max(1, int(round(z.shape[1] / 128))), MAX_DEPTH, nb=2)
-        R, tr = T[i][:3, :3], T[i][:3, 3]
+        R, tr = Ti[:3, :3], Ti[:3, 3]
         nz = nc @ R[2]
         below = tr[2] - (Pc @ R[2] + tr[2])
-        fl = (nz > FLOOR_NZ) & (below > FLOOR_BAND[0]) & (below < FLOOR_BAND[1])
-        keep = fl | (np.abs(nz) < WALL_NZ)
-        if keep.sum() < 50:
-            return None
-        q = np.floor(Pc[keep] / THIN_M).astype(np.int64)
-        _, first = np.unique((q[:, 0] * 100003 + q[:, 1]) * 100003 + q[:, 2], return_index=True)
-        k = np.nonzero(keep)[0][np.sort(first)]
-        return int(i), Pc[k].astype(np.float32), nc[k].astype(np.float32), a[k].astype(np.float32), fl[k]
+    fl = (nz > FLOOR_NZ) & (below > FLOOR_BAND[0]) & (below < FLOOR_BAND[1])
+    keep = fl | (np.abs(nz) < WALL_NZ)
+    if keep.sum() < 50:
+        return None
+    q = np.floor(Pc[keep] / THIN_M).astype(np.int64)
+    _, first = np.unique((q[:, 0] * 100003 + q[:, 1]) * 100003 + q[:, 2], return_index=True)
+    k = np.nonzero(keep)[0][np.sort(first)]
+    return int(i), Pc[k].astype(np.float32), nc[k].astype(np.float32), a[k].astype(np.float32), fl[k]
 
-    with stray_fix.blas_threads(1):                             # 풀 스레드 × BLAS 스레드가 서로 기다리지 않게 (결과는 같음)
-        if workers <= 1 or len(idx) < 2:
-            out = [one(i) for i in idx]
-        else:
-            with ThreadPoolExecutor(workers) as ex:
-                out = list(ex.map(one, idx))
-    return [o for o in out if o is not None]
+
+def _points(src, cap, idx, workers=WORKERS, procs=None):
+    """프레임마다 카메라 좌표의 벽 · 바닥 점 → 목록 [(줄 번호, 점 (n,3), 법선 (n,3), 넓이, 바닥이면 True)]. 바닥 · 벽 가르기는 원래 자세의 방향으로.
+    장마다 따로 읽고 계산, 결과는 idx 차례 (map) — 한 스레드로 돌린 것과 같음.
+    프로세스 풀(procs, 기본 PROCS — S2S_POINTS_PROCS)이 기본: 스레드는 GIL 에 묶여 8 개여도 1 개의 1.5 배였고 프로세스 4 개면 4 배 (experiments/engine_speed).
+    프로세스 풀을 못 띄우면(얼린 환경 · pickle) 스레드 풀(workers)로. 프로세스가 읽은 깊이는 이 프로세스의 png_cache 에 안 남음 — 뒤의 quality 가 다시 읽음 (3 s 쯤)"""
+    has_conf = os.path.isdir(os.path.join(src, "confidence"))
+    K, T, fid = cap["K"], cap["T"], cap["fid"]
+    jobs = [(int(i), src, f"{int(fid[i]):06d}.png", K, T[i], has_conf) for i in idx]
+    out = stray_fix.pool_map(_one_point, jobs, workers, PROCS if procs is None else procs)
+    return out
 
 
 def _world(fr, T):

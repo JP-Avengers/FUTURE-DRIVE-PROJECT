@@ -7,6 +7,14 @@ import os
 import threading
 
 CACHE_MB = int(os.environ.get("S2S_PNG_CACHE_MB", "1536"))
+
+
+def _is_child():
+    import multiprocessing
+    return multiprocessing.parent_process() is not None
+
+
+CHILD = _is_child()                                             # 프로세스 풀의 자식이면 캐시에 담지 않음 (자식마다 캐시가 쌓이지 않게) — 값은 같음
 _lock = threading.Lock()
 _d = collections.OrderedDict()                                  # key → (stamp, array | None)
 _bytes = 0
@@ -25,6 +33,9 @@ def read(path):
     global _bytes, hits, misses
     if not path:
         return None
+    if CHILD:
+        import cv2
+        return cv2.imread(path, cv2.IMREAD_UNCHANGED) if os.path.exists(path) else None
     key = os.path.normcase(os.path.abspath(path))
     stamp = _stamp(path)
     with _lock:

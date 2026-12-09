@@ -55,8 +55,12 @@ def s_input(ctx):
             sm = json.load(open(mj, encoding="utf-8"))
         else:
             try:
+                t_in = time.time()
                 ctx["capture"] = stray.find_capture(ctx["input"], os.path.join(mp, "_unzip"))
+                t_un = time.time()
                 sm = stray.convert(ctx["capture"], mp)
+                with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:   # 어디에 걸리는지 (experiments/engine_speed) — zip 풀기 · 키프레임 꺼내기
+                    print(f"[input] zip 풀기 {t_un - t_in:.1f}s · 키프레임 꺼내기 {time.time() - t_un:.1f}s ({sm.get('keyframes')}장 · 디코딩 {sm.get('video_decode')})", file=fh, flush=True)
             except stray.CaptureError as e:
                 return Result(FAIL, str(e))
         path = os.path.join(build, "mesh_raw.ply")

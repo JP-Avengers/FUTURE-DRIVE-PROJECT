@@ -124,7 +124,7 @@ import os
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 
@@ -132,6 +132,7 @@ METHOD, VERSION = "floor_cells", 1                              # 높이 보정
 XY_METHOD, XY_VERSION = "wall_cells", 1                         # 수평 보정
 CHAIN_METHOD, CHAIN_VERSION = "chain", 1                        # 여러 단계를 묶은 info (pose_fix.json)
 NATIVE_W = 256                                                  # 아이폰 깊이 원래 가로 크기 — 키운 깊이 그림은 이 근처가 되게 건너뜀
+PROCS = int(os.environ.get("S2S_FIX_PROCS", min(8, os.cpu_count() or 1)))   # 장마다 하는 일(읽기 · 점 · 칸)을 프로세스 풀로 (GIL 밖) — 0 이면 스레드만
 WORKERS = min(16, os.cpu_count() or 1)                          # 깊이를 읽고 칸으로 나누는 스레드 (cv2 · numpy 가 GIL 을 놓음). 2 였을 때 읽기 대기가 21 s
                                                                 # (experiments/engine_speed). 결과는 스레드 수와 무관 — map 이 차례를 지키고 합치는 것은 그 뒤 한 스레드
 DEFAULTS = dict(step=None, max_depth=3.0, cell=0.20, nz_min=0.9, band=(0.3, 2.6), min_views=2,
@@ -217,9 +218,56 @@ def blas_threads(n=1):
                 set_(_blas_depth[1])
 
 
+_pools = {}
+
+
+def _pool(procs):
+    """프로세스 풀(spawn: 스레드가 떠 있는 엔진에서 fork 는 위험 · 어디서나 같음) — procs 마다 하나, 처음 쓸 때 띄우고 프로세스가 끝날 때 닫음 (atexit)"""
+    ex = _pools.get(procs)
+    if ex is None:
+        import atexit
+        import multiprocessing
+        ex = _pools[procs] = ProcessPoolExecutor(procs, mp_context=multiprocessing.get_context("spawn"))
+        if len(_pools) == 1:
+            atexit.register(shutdown_pool)
+    return ex
+
+
+def shutdown_pool():
+    """띄워 둔 프로세스 풀을 닫음 (엔진 끝 · 풀이 깨졌을 때)"""
+    for ex in list(_pools.values()):
+        try:
+            ex.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+    _pools.clear()
+
+
+def pool_map(fn, jobs, workers=WORKERS, procs=None, min_jobs=64):
+    """jobs 를 모듈 함수 fn 에 하나씩 → 결과 목록 (차례 유지 · None 은 뺌). 프로세스 풀(spawn, procs — 기본 PROCS)이 기본: 스레드는 GIL 에 묶여
+    8 개여도 1 개의 1.5 배였고 프로세스 8 개면 4 ~ 5 배 (stray_revisit._points 7,144 장: 42.7 → 9.1 s, 결과 같음). 못 띄우면(얼린 환경 · pickle) 스레드 풀.
+    fn 안에서 blas_threads(1) 을 쓸 것 (풀 × BLAS 스레드가 서로 기다리지 않게). 자식의 png_cache 는 담지 않음 (png_cache.CHILD)"""
+    procs = PROCS if procs is None else procs
+    if procs > 1 and len(jobs) >= min_jobs:
+        try:
+            ex = _pool(procs)                                      # 한 번 띄운 풀을 계속 씀 (spawn 은 띄우는 데 2 ~ 3 s — 되돌아온 자리 · 높이 · 수평이 차례로 쓰므로)
+            out = list(ex.map(fn, jobs, chunksize=max(1, len(jobs) // (procs * 8))))
+            return [o for o in out if o is not None]
+        except Exception as e:
+            print(f"[pose_fix] 프로세스 풀 실패 ({type(e).__name__}: {e}) → 스레드 {workers}")
+            shutdown_pool()
+    with blas_threads(1):
+        if workers <= 1 or len(jobs) < 2:
+            out = [fn(j) for j in jobs]
+        else:
+            with ThreadPoolExecutor(workers) as ex:
+                out = list(ex.map(fn, jobs))
+    return [o for o in out if o is not None]
+
+
 def _per_frame(depth, n, one, workers):
     """키프레임마다 one(k) → 목록 (None 은 뺌). depth 가 함수면 한 스레드 (받은 함수는 스레드에 안전한지 모름), 아니면 workers 스레드 —
-    map 은 순서를 지킴 (결과가 실행마다 같음). 안에서는 BLAS 스레드 1 (blas_threads)"""
+    map 은 순서를 지킴 (결과가 실행마다 같음). 안에서는 BLAS 스레드 1 (blas_threads). 경로 목록이면 observe · vertical_points 는 pool_map 을 씀"""
     with blas_threads(1):
         if callable(depth) or workers <= 1:
             out = [one(k) for k in range(n)]
@@ -286,17 +334,25 @@ def observe(depth, K, poses, step=None, max_depth=3.0, cell=0.2, nz_min=0.9, ban
     Kf = np.asarray(K, dtype=float)
     per = Kf.ndim == 2
 
-    def one(k):
-        z = depth(k) if callable(depth) else read_depth(depth[k])
-        if z is None:
-            return None
-        s = int(step) if step else max(1, int(round(z.shape[1] / NATIVE_W)))
-        Pw, nw, ar = frame_points(z, Kf[k] if per else Kf, poses[k], s, max_depth)
-        c = frame_cells(Pw, nw, ar, poses[k][:3, 3], cell, nz_min, band)
-        return None if c is None else np.c_[np.full(len(c), k), c]
-
-    out = _per_frame(depth, len(poses), one, workers)
+    if callable(depth):
+        out = _per_frame(depth, len(poses), lambda k: _observe_one((k, depth(k), Kf[k] if per else Kf, poses[k], step, max_depth, cell, nz_min, band)), workers)
+    else:
+        jobs = [(k, depth[k], Kf[k] if per else Kf, poses[k], step, max_depth, cell, nz_min, band) for k in range(len(poses)) if depth[k]]
+        out = pool_map(_observe_one, jobs, workers)
     return np.concatenate(out) if out else np.zeros((0, 7))
+
+
+def _observe_one(a):
+    """observe 의 한 장 (모듈 함수 — 프로세스 풀에 넘김). a[1] = 깊이 경로 또는 깊이(m) 배열"""
+    k, zp, Kk, pose, step, max_depth, cell, nz_min, band = a
+    z = zp if isinstance(zp, np.ndarray) else read_depth(zp)
+    if z is None:
+        return None
+    s = int(step) if step else max(1, int(round(z.shape[1] / NATIVE_W)))
+    with blas_threads(1):
+        Pw, nw, ar = frame_points(z, Kk, pose, s, max_depth)
+    c = frame_cells(Pw, nw, ar, pose[:3, 3], cell, nz_min, band)
+    return None if c is None else np.c_[np.full(len(c), k), c]
 
 
 # ── 높이: 풀이 ───────────────────────────────────────────────────────────
@@ -696,17 +752,24 @@ def vertical_points(depth, K, poses, step=None, nb=2, max_depth=3.0, vert_nz=0.1
     Kf = np.asarray(K, dtype=float)
     per = Kf.ndim == 2
 
-    def one(k):
-        z = depth(k) if callable(depth) else read_depth(depth[k])
-        if z is None:
-            return None
-        r = max(1, int(round(z.shape[1] / NATIVE_W)))
-        s = int(step) if step else 2 * r
-        P, n, a = frame_points(z, Kf[k] if per else Kf, poses[k], s, max_depth, nb=nb, rel_tol=0.03 * nb * s / r)
-        v = np.abs(n[:, 2]) < vert_nz
-        return k, P[v].astype(np.float32), n[v, :2].astype(np.float32), a[v].astype(np.float32)
+    if callable(depth):
+        return _per_frame(depth, len(poses), lambda k: _vertical_one((k, depth(k), Kf[k] if per else Kf, poses[k], step, nb, max_depth, vert_nz)), workers)
+    jobs = [(k, depth[k], Kf[k] if per else Kf, poses[k], step, nb, max_depth, vert_nz) for k in range(len(poses)) if depth[k]]
+    return pool_map(_vertical_one, jobs, workers)
 
-    return _per_frame(depth, len(poses), one, workers)
+
+def _vertical_one(a):
+    """vertical_points 의 한 장 (모듈 함수 — 프로세스 풀에 넘김)"""
+    k, zp, Kk, pose, step, nb, max_depth, vert_nz = a
+    z = zp if isinstance(zp, np.ndarray) else read_depth(zp)
+    if z is None:
+        return None
+    r = max(1, int(round(z.shape[1] / NATIVE_W)))
+    s = int(step) if step else 2 * r
+    with blas_threads(1):
+        P, n, a_ = frame_points(z, Kk, pose, s, max_depth, nb=nb, rel_tol=0.03 * nb * s / r)
+    v = np.abs(n[:, 2]) < vert_nz
+    return k, P[v].astype(np.float32), n[v, :2].astype(np.float32), a_[v].astype(np.float32)
 
 
 def manhattan(frames, n_frames, bin_deg=0.5, win_deg=6.0, frame_win_deg=10.0):

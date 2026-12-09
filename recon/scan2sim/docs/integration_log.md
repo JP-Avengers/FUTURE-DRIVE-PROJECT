@@ -1133,3 +1133,5 @@ index f64017f..643763d 100644
 - 새 모듈 `png_cache.py` (깊이 png 메모리 캐시, 상한 `S2S_PNG_CACHE_MB` 기본 1536).
 
 D 에게: 서버가 끝난 작업을 정리할 때 `input_map/keyframes/full/` 도 `_unzip` 과 같이 지울 것 (얼굴이 든 사진 · 0.75 GB). 서버 램은 64 GB 라 캐시 상한은 그대로 둬도 됨.
+- (12/10 밤 더함) `recon/pipeline/glb_to_usd.py` 충돌 메쉬의 덩이 찾기를 `mesh_utils.tri_clusters`(scipy)로 — open3d 와 같은 분할, USD 바이트 동일, 594 만 삼각형에서 19 → 2 s. `collision.decimate: fast`(pyfqmr) 옵션 더함 — 기본은 전처럼 open3d (형상이 반 mm 달라져 사용자 결정 전까지 끔). `stray_revisit._points` 는 프로세스 풀(`S2S_POINTS_PROCS`, 기본 코어 수 ≤ 8, spawn) — 결과 같음. 자세한 수치 `experiments/engine_speed/README.md` 4-1.
+- (12/10 새벽 더함, E) 두 번째 판 — `stray_fix.pool_map` 프로세스 풀(자세 보정 · 되돌아온 자리, 결과 동일), `glb_to_usd` 충돌 간소화 기본 pyfqmr(`collision.decimate: open3d` 로 예전처럼), `stray_meta.json` 에 `decode_chunks` · `decode_edge_same` 더함, 입력 로그에 `[input] zip 풀기 · 키프레임 꺼내기` 초. 촬영본 9 개 옛 엔진 대비 1.5 ~ 2.9 배 (`experiments/engine_speed/README.md` 4-3). `recon/requirements.txt` 에 pyfqmr==0.5.0 (없으면 open3d 로 돌아감 — D: 서버에 `pip install pyfqmr`).

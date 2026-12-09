@@ -25,7 +25,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import config
-from mesh_utils import Footprint, Ground, _interp_xy
+from mesh_utils import Footprint, Ground, _interp_xy, tri_clusters
 from usd_utils import verify_scene, write_scene
 
 Y_UP_TO_Z_UP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)   # (x, y, z) → (x, −z, y)
@@ -470,6 +470,31 @@ def patch_only(cfg, here, out):
         raise SystemExit(1)
 
 
+def decimate(mesh, target, how="fast"):
+    """충돌 메쉬를 target 삼각형으로 줄임. how="fast"(기본): pyfqmr (Fast-Quadric-Mesh-Simplification, MIT) — open3d 와 같은 사분 오차 방식의 다른 구현.
+    복도 594만 삼각형(3 cm 로 모은 뒤 257만 → 15만): open3d 81 s → 5 s. 원본 표면과의 거리 평균 0.30 → 0.35 cm · 95 % 0.97 → 1.21 cm · **최대 38 → 23 cm**
+    (experiments/engine_speed 4-1, E 12/10 — 사용자: 최대가 좋아지니 쓰자). 목표에 못 미치면(비다양체가 많은 메쉬) 남은 만큼 open3d 로 마저 줄임.
+    how="open3d": 예전 그대로 simplify_quadric_decimation (collision.decimate: open3d). pyfqmr 이 없으면 open3d 로"""
+    if how == "fast":
+        try:
+            import pyfqmr
+        except ImportError:
+            print("      ⚠ pyfqmr 이 없어 open3d 로 줄임 (pip install pyfqmr)")
+        else:
+            s = pyfqmr.Simplify()
+            s.setMesh(np.asarray(mesh.vertices), np.asarray(mesh.triangles))
+            s.simplify_mesh(target_count=int(target), aggressiveness=7, preserve_border=True, max_iterations=200, verbose=False)
+            v, f, _ = s.getMesh()
+            out = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.asarray(v, float)), o3d.utility.Vector3iVector(np.asarray(f, np.int32)))
+            out.remove_degenerate_triangles()
+            out.remove_unreferenced_vertices()
+            if len(out.triangles) > 1.1 * target:                  # 목표에 못 미침 → 남은 만큼 예전 방법으로 (여기서는 작아서 빠름)
+                out.remove_non_manifold_edges()
+                out = out.simplify_quadric_decimation(target_number_of_triangles=int(target))
+            return out
+    return mesh.simplify_quadric_decimation(target_number_of_triangles=int(target))
+
+
 def free_space(mesh, c):
     """바닥 빈 곳 격자: 바닥 범위 안에서, 로봇 높이(0.05 ~ robot_h_m) 물체로부터 clearance_m 떨어진 칸. → (Footprint, free bool)"""
     v = np.asarray(mesh.vertices)
@@ -650,9 +675,8 @@ def main():
     col = o3d.geometry.TriangleMesh(flat.vertices, flat.triangles)
     col.remove_duplicated_vertices()
     col.remove_degenerate_triangles()
-    tri_c, n_c, _ = col.cluster_connected_triangles()
-    n_c = np.asarray(n_c)
-    col.remove_triangles_by_mask(n_c[np.asarray(tri_c)] < cc.get("min_cluster_tris", 200))
+    tri_c, n_c = tri_clusters(col.triangles)                    # = cluster_connected_triangles (같은 덩이, scipy 로 10 배 빠름)
+    col.remove_triangles_by_mask(n_c[tri_c] < cc.get("min_cluster_tris", 200))
     col.compute_triangle_normals()
     vv, tt = np.asarray(col.vertices), np.asarray(col.triangles)
     cen = vv[tt].mean(1)
@@ -669,8 +693,8 @@ def main():
         col.remove_triangles_by_mask(scan_floor)
     col.remove_unreferenced_vertices()
     if cc.get("min_cluster_tris_after"):                        # 바닥을 뺀 뒤 남은 부스러기
-        tri_c, n_c, _ = col.cluster_connected_triangles()
-        col.remove_triangles_by_mask(np.asarray(n_c)[np.asarray(tri_c)] < cc["min_cluster_tris_after"])
+        tri_c, n_c = tri_clusters(col.triangles)
+        col.remove_triangles_by_mask(n_c[tri_c] < cc["min_cluster_tris_after"])
         col.remove_unreferenced_vertices()
     if cc.get("tris") and len(col.triangles) > cc["tris"]:
         # 목표의 5배를 넘는 큰 메쉬(폰 LiDAR 로 방 하나 = 140만)는 먼저 3 cm 칸으로 정점을 모아 줄인 뒤 마무리 — 방 촬영본에서 이 단계가 41초였음.
@@ -682,10 +706,11 @@ def main():
             col.remove_duplicated_triangles()
             # 정점을 모으면 한 변에 세 면 넘게 붙는 자리(비다양체 변)가 생기고, quadric 은 그 둘레를 못 접어 목표 전에 멈춤:
             # 복도 왕복 촬영본은 모은 뒤 257만 · 비다양체 변 72,847개 → 목표 10만 · 15만 모두 192,336 에서 멈췄음 (B 11.26). 그 변의 면을 먼저 지움
-            col.remove_non_manifold_edges()
+            if cc.get("decimate", "fast") == "open3d":          # fast(pyfqmr) 는 비다양체 변이 있어도 목표까지 접음 → 이 단계(복도 594만: 15 s)를 건너뜀
+                col.remove_non_manifold_edges()
             col.remove_unreferenced_vertices()
         if len(col.triangles) > cc["tris"]:
-            col = col.simplify_quadric_decimation(target_number_of_triangles=cc["tris"])
+            col = decimate(col, cc["tris"], cc.get("decimate", "fast"))
     if ground is not None:                                      # 편 것을 다시 바닥 높이로
         cv = np.asarray(col.vertices).copy()
         cv[:, 2] += ground.height(cv[:, :2])

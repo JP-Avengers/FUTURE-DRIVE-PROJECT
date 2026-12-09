@@ -20,3 +20,4 @@ segno==1.6.6
 # 노트북에서 결과 확인용 (o3d.visualization.draw_plotly)
 ipykernel==7.3.0
 plotly==7.1.0
+pyfqmr==0.5.0                 # 충돌 메쉬 빠른 간소화 (recon/pipeline/glb_to_usd.py decimate, E 12/10) — 없으면 open3d 로

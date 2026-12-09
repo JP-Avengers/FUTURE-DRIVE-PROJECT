@@ -88,6 +88,27 @@ class Ground:
         return cls(d["grid"] if d["grid"].size else None, d["lo"], float(d["cell"]))
 
 
+def tri_clusters(tris):
+    """변을 나눠 가진 삼각형끼리 한 덩이 — open3d `cluster_connected_triangles` 와 같은 덩이(번호만 다를 수 있음 · 크기는 같음)를 scipy 로.
+    594만 삼각형 복도: open3d 46 s → 4 s (glb_to_usd 의 충돌 메쉬, E 12/10). → (삼각형별 덩이 번호 (n,), 덩이 크기 (k,))"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    t = np.asarray(tris, np.int64)
+    n = len(t)
+    if n == 0:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e.sort(axis=1)
+    key = e[:, 0] * (int(t.max()) + 1) + e[:, 1]
+    order = np.argsort(key, kind="stable")
+    ks, tri = key[order], np.tile(np.arange(n), 3)[order]
+    same = ks[1:] == ks[:-1]                                      # 같은 변을 가진 삼각형이 잇달아 놓임 → 이웃끼리 이음 (셋 이상 붙은 변도 사슬로 이어짐)
+    a, b = tri[:-1][same], tri[1:][same]
+    g = coo_matrix((np.ones(len(a), bool), (a, b)), shape=(n, n))
+    k, lab = connected_components(g, directed=False)
+    return lab.astype(np.int64), np.bincount(lab, minlength=k).astype(np.int64)
+
+
 def _interp_xy(pts, vals):
     """흩어진 점 높이 → 함수(xy). 점들의 볼록 껍질 안은 선형(삼각분할 평면 조각), 밖은 가장 가까운 점."""
     lin, near = LinearNDInterpolator(pts, vals), NearestNDInterpolator(pts, vals)

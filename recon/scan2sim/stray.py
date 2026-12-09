@@ -99,7 +99,7 @@ FLOOR_ALONG_PARTS, FLOOR_ALONG_NEAR_M, FLOOR_ALONG_MIN_PX, FLOOR_DRIFT_M = 10, 0
 WORKERS = os.cpu_count() or 4                                   # 키프레임마다 하는 일(깊이 고르기 · 줄이기 · jpg/png 인코딩)을 디코딩과 겹쳐 돌릴 스레드 수
 DECODE_QUEUE = 3 * WORKERS                                      # 디코딩 스레드가 앞서 꺼내 둘 수 있는 장 수 (1920×1440 한 장 8.3 MB → 24장 ≈ 200 MB)
 FULL_QUALITY = 95                                               # 원래 크기 키프레임(keyframes/full) jpg 품질 — 텍스처용, 영상을 다시 풀지 않게 (S2S_KEEP_FULL=0 이면 안 씀)
-UNZIP_THREADS = 8                                               # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일 (engine_speed/README.md)
+UNZIP_THREADS = int(os.environ.get("S2S_UNZIP_THREADS", "8"))                                               # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일 (engine_speed/README.md)
 
 
 STALE =("stray_meta.json", "trajectory_camera_optical.txt", "pose_fix.json", "floor_fix.json", "stray_quality.json", "stray_revisit.json")   # convert 가 시작할 때 지우는 예전 결과
@@ -684,7 +684,7 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
         rows.append((t[i], *T[:3, 3], *_quat(T[:3, :3]), kid))
         full_rows.append(None if r["full_row"] is None else int(r["full_row"]))
 
-    q, stop, dec = queue.Queue(DECODE_QUEUE), threading.Event(), dict(i=0, err=None)
+    q, stop, dec, dec_lock = queue.Queue(DECODE_QUEUE), threading.Event(), dict(i=0, err=None, edge={}), threading.Lock()
     shift = os.environ.get("S2S_COLOR_SHIFT", "-1") != "0"       # 줄 i 의 색 = 영상 프레임 i-1 (위 work 의 설명)
 
     def put(x):
@@ -695,17 +695,26 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
             except queue.Full:
                 pass
 
-    def decode_loop():
-        """영상은 차례로만 읽음 (건너뛰어 읽으면 빈 장이 나옴) — 고른 장만 꺼내 줄에 넣음. 디코딩(ffmpeg · 하드웨어)은 GIL 을 놓아 풀과 겹침"""
-        i, held = 0, None                                         # held = 바로 앞 프레임 (다음 줄이 키프레임이면 그 줄의 색 — 사진은 한 프레임 늦음)
+    def decode_range(cap_, a, b, tag):
+        """영상 프레임 [a, b) 를 차례로 읽어(건너뛰어 읽으면 빈 장이 나옴) 고른 장만 줄에 넣음. 디코딩(ffmpeg · 하드웨어)은 GIL 을 놓아 풀과 겹침.
+        a > 0 이면 a-1 로 찾아가 시작 (앞 프레임이 색이 되므로). 구간의 마지막 프레임(b-1)은 늘 꺼내 edge 에 둠 — 다음 구간의 시작 프레임과 같은지 main 이 비교 (나눠 읽기 확인)"""
+        i, held, n = max(0, a - 1), None, 0                        # 앞 프레임부터 (색 · 경계 확인용)
         try:
-            while not stop.is_set() and i < len(od) and cap.grab():
-                now, nxt = i in keep_set, shift and (i + 1) in keep_set
+            if i > 0:
+                cap_.set(cv2.CAP_PROP_POS_FRAMES, i)
+                at = int(cap_.get(cv2.CAP_PROP_POS_FRAMES))
+                if at != i:
+                    raise CaptureError(f"영상을 {i} 프레임으로 찾아가지 못함 ({at})")
+            while not stop.is_set() and i < b and cap_.grab():
+                now, nxt = i >= a and i in keep_set, shift and (i + 1) in keep_set and i + 1 < b
+                last = i == b - 1 or (i == a - 1)
                 f = None
-                if nxt or (now and held is None):
-                    ok, f = cap.retrieve()
+                if nxt or last or (now and held is None):
+                    ok, f = cap_.retrieve()
                     if not ok:
                         f = None
+                if last and f is not None:
+                    dec["edge"][(tag, i)] = f
                 if now:
                     if shift and held is not None:
                         put((i, held, i - 1))
@@ -713,32 +722,58 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
                         put((i, f, i))                            # 첫 줄처럼 앞 프레임이 없으면(또는 S2S_COLOR_SHIFT=0) 자기 프레임
                 held = f if nxt else None
                 i += 1
+                n += 1
         except BaseException as e:                                # 디코딩 오류는 main 이 다시 냄
             dec["err"] = e
         finally:
-            dec["i"] = i
+            with dec_lock:
+                dec["i"] += n
             put(None)
 
-    ex, pending = ThreadPoolExecutor(WORKERS), collections.deque()
-    th = threading.Thread(target=decode_loop, name="stray-decode", daemon=True)
+    # 영상을 앞뒤 구간으로 나눠 디코더 여럿이 동시에 (S2S_DECODE_CHUNKS) — **기본 1**: 아이폰 영상은 프레임이 빠진 자리가 있어(가변 프레임 간격) 번호로 찾아가면
+    # 몇 장 어긋남 (인문대 2 층: 뒤 구간이 19 장 밀려 키프레임 1,101 장의 색이 다른 장이 됨, 12/10 밤). 연구실처럼 어긋나지 않는 영상도 54 s → 54 s 로 이득이 없었음
+    # (디코딩이 더는 바닥이 아님). 켜면 경계 프레임을 견줘(decode_edge_same) 어긋나면 주의를 남김
+    chunks = int(os.environ.get("S2S_DECODE_CHUNKS", "1")) if len(od) >= 3000 else 1
+    chunks = max(1, min(chunks, 4))
+    bounds = [int(round(len(od) * k / chunks)) for k in range(chunks + 1)]
+    caps = [cap] + [_open_video(os.path.join(src, "rgb.mp4"))[0] for _ in range(chunks - 1)]
+    ex, done, inflight = ThreadPoolExecutor(WORKERS), {}, collections.deque()   # inflight = 아직 안 끝난 장 (수를 묶어 메모리를 묶음 — 디코딩이 인코딩보다 빨라 원본 장이 쌓임: 2,000 장 × 8 MB)
+    ths = [threading.Thread(target=decode_range, args=(caps[k], bounds[k], bounds[k + 1], k), name=f"stray-decode-{k}", daemon=True) for k in range(chunks)]
+    order, nxt_k, left = sorted(keep_set), 0, chunks
     try:
-        th.start()
-        while True:
+        for th in ths:
+            th.start()
+        while left:
             item = q.get()
             if item is None:
-                break
-            pending.append(ex.submit(work, *item))
-            while len(pending) > 2 * WORKERS:                     # 기다리는 장 수를 묶어 메모리를 묶음 (줄 24장 + 풀 16장 ≈ 330 MB)
-                finish(pending.popleft())
-        while pending:
-            finish(pending.popleft())
+                left -= 1
+                continue
+            done[item[0]] = fut = ex.submit(work, *item)
+            inflight.append(fut)
+            while len(inflight) > 2 * WORKERS:                    # 기다리는 장 수를 묶음 (줄 24장 + 풀 16장 ≈ 330 MB) — 끝난 장은 인코딩된 바이트만 남음
+                inflight.popleft().result()
+            while nxt_k < len(order) and order[nxt_k] in done:  # 키프레임 번호 차례로만 마무리 — 번호 · 통계가 차례로 돌 때와 같음
+                finish(done.pop(order[nxt_k]))
+                nxt_k += 1
+        while nxt_k < len(order) and order[nxt_k] in done:
+            finish(done.pop(order[nxt_k]))
+            nxt_k += 1
         if dec["err"] is not None:
             raise dec["err"]
     finally:
         stop.set()                                                # 오류로 나갈 때 — 디코딩 스레드를 세우고 남은 일은 취소
         ex.shutdown(wait=True, cancel_futures=True)
-        th.join()
-        cap.release()
+        for th in ths:
+            th.join()
+        for c_ in caps:
+            c_.release()
+    edge_ok = None
+    if chunks > 1:                                                # 구간 경계: 앞 구간이 마지막으로 꺼낸 장 = 뒤 구간이 찾아가 처음 꺼낸 장이어야 함
+        pairs = [(dec["edge"].get((k, bounds[k + 1] - 1)), dec["edge"].get((k + 1, bounds[k + 1] - 1))) for k in range(chunks - 1)]
+        edge_ok = all(x is not None and y is not None and x.shape == y.shape and np.array_equal(x, y) for x, y in pairs)
+        if not edge_ok:
+            warns.append(f"영상을 {chunks} 구간으로 나눠 읽은 경계 프레임이 차례로 읽은 것과 다름 — 색이 조금 다를 수 있음 (S2S_DECODE_CHUNKS=1 로 끄면 예전처럼)")
+            log(f"[stray] 주의: {warns[-1]}")
     i = dec["i"]
     if keep_full:
         # kid 순서 → 그 full jpg 가 영상의 몇 번째 프레임인지 (키프레임 줄 - 1 · 첫 줄은 자기 줄 · 없으면 null). shift = 왜 -1 인지의 표시
@@ -770,7 +805,7 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
                 select=dict(move_m=move_m, turn_deg=turn_deg, max_speed_mps=max_speed, max_depth_m=max_depth_m, skip_s=skip_s,
                             max_keyframes=cap_n, widen=round(widen, 3), move_m_used=round(move_m * widen, 4), turn_deg_used=round(turn_deg * widen, 2)),
                 full_frames=dict(dir="keyframes/full", quality=FULL_QUALITY, size=[W0, H0], index="keyframes/full/index.json") if keep_full else None,   # 원래 크기 키프레임 (텍스처용) — index.json 의 rows[kid-1] = 영상 장 번호
-                video_decode=decode, color_shift=-1 if shift else 0,   # "hw" (하드웨어) · "cpu" — 결과는 같음 · 키프레임 색 = 영상 프레임 i + color_shift
+                video_decode=decode, color_shift=-1 if shift else 0, decode_chunks=chunks, decode_edge_same=edge_ok,   # "hw" · "cpu" — 결과는 같음 · 키프레임 색 = 영상 프레임 i + color_shift · 나눠 읽기 구간 수 · 경계 확인
                 checks=dict(warnings=warns, info=info))                # validate 결과 — 주의는 보고서에 띄울 수 있게
     _write_text(os.path.join(out, "stray_meta.json"), json.dumps(meta, ensure_ascii=False, indent=1))   # 맨 끝 — 이 파일이 있으면 변환을 마친 것
     rs = (f"신뢰도 {rule['min_confidence']} 이상 · {max_depth_m:g} m 안" if rule["name"] == "min" else
