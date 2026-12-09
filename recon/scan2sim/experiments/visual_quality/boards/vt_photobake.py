@@ -1,5 +1,6 @@
 """영상 프레임 몇 장으로 판에 사진 굽기 — 천장(평면을 바닥 범위까지 늘림) · 책상 옆판 · 가림판.
-python vt_photobake.py <작업> <vt 출력(바탕)> <새 출력> [--px=0.01] [--nf=6] [--ceil=auto|keep|replace] [--no-ceiling] [--no-panels]
+python vt_photobake.py <작업> <vt 출력(바탕)> <새 출력> [--px=0.01] [--nf=6] [--ceil=auto|keep|replace] [--no-ceiling] [--no-panels] [--join]
+--join: 판끼리 만나는 선까지 띠를 늘이고 사진을 구움(junction_strips.py). 천장을 바꾸는 판이 먼저 있어야 하므로 천장 굽기를 한 출력 위에서 --no-ceiling --no-panels --join 으로 따로 돌림.
 사용자: "판떼기가 너무 인위적 · 단색 · 질감이 없다" → 원인 = 그 판들은 엔진 메쉬 색(수백 장 평균이라 뭉개짐)이나 한 색으로 칠했음.
 "기존에 있는 고해상도 영상의 프레임 몇 장으로 사진을 구우면 안 되나" → 이 단계.
  굽기(판 하나 = 직사각형, 가로 u · 세로 v 축): 판 가운데를 정면에 가깝게 · 가까이 · 선명하게 본 키프레임을 점수로 골라 nf 장. 텍셀(px)마다 그 프레임들에 비춰
@@ -50,7 +51,7 @@ def choose(center, n, k=NF, dmax=5.0):
     return pick
 
 
-SHARP, DEP, RAY, FRONT, SHIFT = {}, {}, {}, {}, {}
+SHARP, DEP, RAY, FRONT, SHIFT, JC = {}, {}, {}, {}, {}, {}
 def footprint(j, zs, nv, nu, bx0, by0, su, sv, dmax=7.5):
     """사진 j 가 천장 면(높이 zs)에서 보는 범위의 격자 상자 (r0, r1, c0, c1) 또는 None — 화면 둘레 광선을 면에 맞히고 카메라 둘레 dmax 안으로 자름"""
     e = np.linspace(0, 1, 16); bu = np.r_[e * 1919, np.full(16, 1919), e[::-1] * 1919, np.zeros(16)]; bv = np.r_[np.zeros(16), e * 1439, np.full(16, 1439), e[::-1] * 1439]
@@ -330,6 +331,10 @@ if "--no-panels" not in sys.argv:
     for p in res.get("partitions", []):
         n = np.array(p["normal"], float); c = np.array(p["center"], float); t = np.cross(up, n); t /= np.linalg.norm(t); hw = p["width"] / 2; zt = c[2] - p["height"] / 2; th = p.get("thick_cm", 3.0) / 200 + 0.002
         for sg in (1, -1): jobs.append(("가림판", np.r_[c[:2], 0] + n * sg * th - t * hw * sg + up * zt, t * sg, up, 2 * hw, p["height"], n * sg, None, "photobake_panel", dict(src="partition")))
+if "--join" in sys.argv:                                                                                 # 모서리 띠(사용자: "늘이기만 하지 말고 늘인 곳에 사진을 구워야")
+    import junction_strips as JS
+    for s_ in JS.find_strips(src, res): jobs.append(("모서리", s_["o"], s_["u"], s_["v"], s_["W"], s_["H"], s_["n"], s_["mask"], "photobake_join", s_["info"]))
+print(f"모서리 띠 {sum(j[0] == '모서리' for j in jobs)}개 · ", end="")
 print(f"굽을 판 {len(jobs)}장 (천장 {sum(j[0] == '천장' for j in jobs)} · 책상 옆판 {sum(j[0] == '책상 옆판' for j in jobs)} · 가림판 {sum(j[0] == '가림판' for j in jobs)})", flush=True)
 
 # ---- 프레임 고르기 · 한꺼번에 꺼내기 ----
@@ -343,6 +348,10 @@ for jb in jobs:
                 ix, iy = int((gx - x0) / 0.02), int((gy - y0) / 0.02)
                 if 0 <= iy < fillm.shape[0] and 0 <= ix < fillm.shape[1] and fillm[max(iy - 75, 0):iy + 75, max(ix - 75, 0):ix + 75].any(): pk |= set(choose(np.array([gx, gy, o[2]]), n, k=4, dmax=6.0))
         plan.append(sorted(pk))
+    elif name == "모서리":                                                                              # 긴 띠: 1.5 m 마다 프레임 3장
+        pk = set()
+        for tt in np.arange(min(0.75, W / 2), W, 1.5): pk |= set(choose(o + u * tt + v * H / 2, n, k=3))
+        plan.append(sorted(pk))
     else: plan.append(choose(o + u * W / 2 + v * H / 2, n))
 need = sorted({int(rows[j]) + views.VSHIFT for p in plan for j in p}); frames = vt.read_frames(cam["video"], need) if need else {}
 for r, img in frames.items(): SHARP[r - views.VSHIFT] = sharp(img)
@@ -354,6 +363,19 @@ if os.path.isdir(out): shutil.rmtree(out)
 shutil.copytree(src, out); stat = []; kill = np.zeros(len(drop), bool)
 for jb, picks in zip(jobs, plan):
     name, o, u, v, W, H, n, mk, kind, info = jb; t1 = time.time()
+    if name == "모서리":
+        P, nu, nv = rect_points(o, u, v, W, H, PX); m = cv2.resize(mk.astype(np.uint8), (nu, nv), interpolation=cv2.INTER_NEAREST) > 0
+        g = solve_gain(P, n, picks, m, False); img_f, seen = bake(P, n, picks, m, g, False, False)
+        emit = m & (cv2.dilate(seen.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)                    # 아무 프레임도 못 본 띠는 만들지 않음(둘레 색으로 채운 빈 띠가 되므로)
+        if emit.sum() < 30: stat.append(dict(name=name, frames=len(picks), skipped=True, **info)); continue
+        img, cov = finish(img_f, seen, m); k = len(glob.glob(os.path.join(out, "sheet_*.npz"))); Vs, Fs, UV = grid_mesh(emit, o, u, v, W, H, n, 5)
+        np.savez(os.path.join(out, f"sheet_{k:03d}.npz"), v=Vs, f=Fs, uv=UV); cv2.imwrite(os.path.join(out, f"sheet_{k:03d}.jpg"), img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92])
+        res["sheets"].append(dict(kind=kind, n=np.round(n, 4).tolist(), d=float(n @ o), area=round(float(emit.sum() * W * H / (nu * nv)), 3), **info))
+        if "C3" not in JC: V_, F_ = G["Visual"][0], G["Visual"][1]; JC["C3"] = V_[F_].mean(1); fn_ = np.cross(V_[F_[:, 1]] - V_[F_[:, 0]], V_[F_[:, 2]] - V_[F_[:, 0]]); JC["FN"] = fn_ / np.maximum(np.linalg.norm(fn_, axis=1, keepdims=True), 1e-12)
+        rel = JC["C3"] - o; au, av, an = rel @ u, rel @ v, rel @ n; cand = np.flatnonzero((au >= 0) & (au < W) & (av >= 0) & (av < H) & (an > -0.05) & (an < 0.03) & (np.abs(JC["FN"] @ n) > 0.7))
+        inner = cv2.erode(emit.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0                          # 띠가 덮는 곳(가장자리 2 cm 안쪽)의, 띠와 같은 방향 · 4 cm 안 원래 면만 지움(구멍이 나지 않게)
+        ci = np.clip((au[cand] / W * nu).astype(int), 0, nu - 1); ri = np.clip(nv - 1 - (av[cand] / H * nv).astype(int), 0, nv - 1); kj = cand[inner[ri, ci]]; kill[kj] = True
+        stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), emit_m=round(float(emit.any(0).mean() * W), 2), faces=int(len(kj)), **info)); continue
     if name != "천장":
         P, nu, nv = rect_points(o, u, v, W, H, PX); g = solve_gain(P, n, picks, None, False); img_f, seen = bake(P, n, picks, None, g, False, False); img, cov = finish(img_f, seen, None)
         if cov < 0.2: stat.append(dict(name=name, frames=len(picks), coverage=round(cov, 2), skipped=True)); continue
@@ -391,4 +413,6 @@ for jb, picks in zip(jobs, plan):
     hit = np.zeros(len(c3), bool); hit[inr] = kill_m[iyy[inr], ixx[inr]]; kill |= hit & (c3[:, 2] > info["z"] - 0.12) & (c3[:, 2] < info["z"] + 0.15)          # 새 판이 덮는 곳의 천장 12 cm 안 울퉁불퉁한 원래 면
     st.update(tris=int(len(Fs)), s=round(time.time() - t1, 1)); stat.append(st)
 np.save(os.path.join(out, "visual_drop.npy"), drop | kill); res["photobake"] = dict(items=stat, faces_removed=int(kill.sum()), s=round(time.time() - t0, 1)); json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
-print(f"구운 판 {sum(not s_.get('skipped') for s_ in stat)}장 · 건너뜀 {sum(bool(s_.get('skipped')) for s_ in stat)} · 천장 울퉁불퉁 면 지움 {int(kill.sum())} · {time.time() - t0:.0f}초"); [print("  ", s_) for s_ in stat if s_["name"] == "천장" or s_.get("skipped")]
+print(f"구운 판 {sum(not s_.get('skipped') for s_ in stat)}장 · 건너뜀 {sum(bool(s_.get('skipped')) for s_ in stat)} · 천장 울퉁불퉁 면 지움 {int(kill.sum())} · {time.time() - t0:.0f}초"); [print("  ", s_) for s_ in stat if s_["name"] == "천장" or (s_.get("skipped") and s_["name"] != "모서리")]
+J_ = [s_ for s_ in stat if s_["name"] == "모서리"]
+if J_: print(f"모서리 띠: 만든 것 {sum(not s_.get('skipped') for s_ in J_)} · 못 봐서 안 만든 것 {sum(bool(s_.get('skipped')) for s_ in J_)} · 길이 {sum(s_.get('emit_m', 0) for s_ in J_):.1f} m · 덮여서 지운 원래 면 {sum(s_.get('faces', 0) for s_ in J_)}")

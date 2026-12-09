@@ -1,5 +1,6 @@
 """방 전체 색 맞추기 — 같은 벽인데 자리마다 톤이 다른 것을 없앰.
-python vt_color.py <작업> <vt 출력(바탕)> <새 출력> [--cell=0.05] [--nfr=500] [--sig=0.15]
+python vt_color.py <작업> <vt 출력(바탕)> <새 출력> [--cell=0.05] [--nfr=500] [--sig=0.15] [--poses=<사진용 자세.npy>] [--every=N --kfoff=M] [--eval]
+--poses: pose_color.py 가 푼 '사진을 읽을 때만' 쓰는 자세(깊이 검사는 원래 자세). --every/--kfoff: 키프레임 번호 % N == M 만 씀(자세를 풀 때 안 쓴 프레임으로 재기). --eval: 흩어짐만 재고 끝.
 사용자: "같은 한 벽에도 톤이 아예 다른데 어떻게 통일하는 방법 없어? 색상 조정이 안 되나?"
 원인: ① 폰이 영상 프레임마다 노출 · 화이트밸런스를 스스로 바꿈 ② 벽 · 바닥 판(vt.py)은 사진에서 잔무늬만 가져오고 넓은 톤은 엔진 메쉬 색(노출이 제각각인
   프레임들로 만든 것)을 12 cm 로 따랐다 → 그 얼룩이 그대로 판에 남음. 천장 굽기의 밝기 풀기는 천장 안에서만이었다.
@@ -8,7 +9,7 @@ python vt_color.py <작업> <vt 출력(바탕)> <새 출력> [--cell=0.05] [--nf
  2) 영상 프레임 nfr 장(키프레임에서 고르게)에 표본을 비춤: 화면 안 · 6 m 안 · 정면도 0.3 넘게 · 그 프레임의 LiDAR 깊이와 맞는(가리지 않은) 것만. 색은 선형 빛으로.
  3) 프레임마다 RGB 배율 g_j 와 표본마다 진짜 색 a_i 를 함께 풂: log 색 = log a_i + g_j (튀는 값은 무게를 줄이며 10번, 배율 평균 = 1 — 방 전체 밝기는 프레임 평균).
  4) 바꾸는 것은 '넓은 톤'만: 판은 (맞춘 사진 색 / 지금 색) 을 15 cm 로 흐린 비율을 곱함(잔무늬 · 날카로운 경계는 지금 텍스처 그대로),
-    정점 색 메쉬는 5 cm 칸마다 같은 비율을 12 cm 둘레로 모아 곱함. 밝기 비율은 0.5 ~ 2, 색(채널 사이) 비율은 60 cm 로 흐려 ±10 % 안(정점 ±6 %). 사진이 못 본 곳은 둘레 비율(없으면 방 전체 가운데값).
+    정점 색 메쉬는 5 cm 칸마다 같은 비율을 12 cm 둘레로 모아 곱함. 밝기 비율은 방 전체 값의 ×1.35 안(--lim), 색(채널 사이) 비율은 60 cm 로 흐려 ±10 % 안(정점 ±6 %). 사진이 못 본 곳은 둘레 비율(없으면 방 전체 가운데값).
  결과: 판 sheet_*.jpg 다시 씀 · 엔진 메쉬 정점 색 = visual_colors.npy(sRGB, 보기 · 내보내기가 읽음) · extra_*.npz · backdrop.npz 의 색.
  엔진 메쉬 모양 · 지운 면 · 판 모양은 그대로. FloorFill · FloorPatch(바닥 밑 메움)는 안 건드림."""
 import sys, os, json, glob, shutil, time
@@ -20,7 +21,7 @@ os.environ.pop("S2S_FRAME_SHIFT", None)
 a = [x for x in sys.argv[1:] if not x.startswith("--")]; job, src, out = a[:3]; opt = lambda k, d: next((x[len(k) + 3:] for x in sys.argv if x.startswith(f"--{k}=")), d)
 CELL, NFR, SIG = float(opt("cell", 0.05)), int(opt("nfr", 500)), float(opt("sig", 0.15)); t0 = time.time()
 SW, SH = 480, 360
-cam = vtc.cameras(job); rows = np.asarray(cam["row"]).astype(int); T = cam["T"]; KW = cam["K"]; FX, FY, CX, CY = np.array(KW[2:]) * (SW / KW[0])
+cam = vtc.cameras(job); TC = np.load(opt('poses', '')) if opt('poses', '') else None; rows = np.asarray(cam["row"]).astype(int); T = cam["T"]; KW = cam["K"]; FX, FY, CX, CY = np.array(KW[2:]) * (SW / KW[0])
 G = vtc.read_prims(vtc.usd_path(job)); res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8")); drop = np.load(os.path.join(src, "visual_drop.npy"))
 lin = lambda x: vtc.srgb2lin(np.clip(x, 0, 1)).astype(np.float32)
 srgb = lambda x: np.clip(vtc.lin2srgb(np.clip(x, 0, None)), 0, 1).astype(np.float32)
@@ -84,13 +85,15 @@ for name, V, F, C in MESHES:
     used = np.unique(F); key = np.floor(V[used] / VOX).astype(np.int64); _, first = np.unique(key, axis=0, return_index=True); pick = used[first]
     vn = vn[pick] / np.maximum(np.linalg.norm(vn[pick], axis=1, keepdims=True), 1e-12); vslices.append((pick, add(V[pick], vn, lin(C[pick]))))
 P = np.vstack(P_); NRM = np.vstack(N_); CUR = np.vstack(C_); NS = len(P)
+if opt("checker", ""):                                                                                    # 검사용: 1 m 바둑판의 한쪽 칸 표본만(pose_color --checker 의 반대쪽)
+    kc = np.floor(P[:, :2]).astype(int).sum(1) % 2 == (0 if opt("checker", "") == "even" else 1); P, NRM, CUR = P[kc], NRM[kc], CUR[kc]; NS = len(P)
 print(f"표본 {NS:,}개 (판 {len(SHEETS)}장 칸 {n_sheet:,} · 정점 {NS - n_sheet:,}){' · uv 를 못 읽은 판 ' + str(skipped) if skipped else ''} ({time.time() - t0:.0f}초)", flush=True)
 
 
 # ---- 2) 프레임에 비추기 ----
 BS = 1.0; bk = np.floor(P / BS).astype(np.int64); bkey, binv = np.unique(bk, axis=0, return_inverse=True); binv = binv.ravel(); order = np.argsort(binv, kind="stable")
 bstart = np.searchsorted(binv[order], np.arange(len(bkey) + 1)); bctr = (bkey + 0.5) * BS
-N = len(cam["ids"]); step = max(1, int(np.ceil(N / NFR))); KF = list(range(step // 2, N, step))
+N = len(cam["ids"]); step = int(opt('every', 0)) or max(1, int(np.ceil(N / NFR))); KF = list(range(int(opt('kfoff', step // 2)), N, step))
 OBS_S, OBS_F, OBS_L, OBS_W = [], [], [], []; used_f = []
 def project(j, img):
     c = T[j][:3, 3]; R = T[j][:3, :3]; fw = R[:, 2]; dv = bctr - c; dist = np.linalg.norm(dv, axis=1)
@@ -103,6 +106,9 @@ def project(j, img):
     if ok.sum() < 200: return None
     D = vtc.read_depth(cam["depth"][j]); sd = D.shape[1] / SW; dd = D[np.clip((v * sd).astype(int), 0, D.shape[0] - 1), np.clip((u * sd).astype(int), 0, D.shape[1] - 1)]
     ok &= (dd > 0.2) & (np.abs(dd - z) < 0.04 + 0.015 * z)                                               # LiDAR 가 그 자리를 같은 거리로 잰 것만(가림 · 물체 테두리 빼기)
+    if TC is not None:                                                                                    # 사진은 사진용 자세로 읽음(깊이 검사는 위에서 원래 자세로)
+        Xc = (P[idx] - TC[j][:3, 3]) @ TC[j][:3, :3]; zc = np.maximum(Xc[:, 2], 1e-3); u = FX * Xc[:, 0] / zc + CX; v = FY * Xc[:, 1] / zc + CY
+        ok &= (Xc[:, 2] > 0.3) & (u > 0.03 * SW) & (u < 0.97 * SW) & (v > 0.03 * SH) & (v < 0.97 * SH)
     io = np.flatnonzero(ok)
     if len(io) < 200: return None
     col = np.zeros((len(io), 3), np.float32)
@@ -137,12 +143,15 @@ for it in range(10):
     gw = w0 * rw * multi; g = wmean(fi, lo - a_l[si], gw, NF_); nobs = np.bincount(fi, gw, NF_); g -= (g * nobs[:, None]).sum(0) / max(nobs.sum(), 1e-12)
 a_l = wmean(si, lo - g[fi], w0 * rw, NS); s_after = spread(g); wsum = np.bincount(si, w0 * rw, NS)
 TGT = np.exp(a_l).astype(np.float32); seen = wsum > 0
+if "--eval" in sys.argv:
+    print(f"흩어짐(같은 자리를 본 프레임끼리, 배율 맞춘 뒤) {s_after:.4f} · 배율 전 {s_before:.4f} · 프레임 {NF_} · 2장 넘게 본 표본 {(cnt > 1).sum():,}", flush=True); sys.exit(0)
 gl = np.exp(g.mean(1)); print(f"프레임 배율: 밝기 {np.percentile(gl, 5):.2f} ~ {np.percentile(gl, 95):.2f} (5 ~ 95 %) · 같은 자리 색 흩어짐 {s_before:.3f} → {s_after:.3f} ({time.time() - t0:.0f}초)", flush=True)
 
 
 # ---- 4) 넓은 톤만 바꾸기 ----
 def nblur(x, m, s): num = cv2.GaussianBlur(x * m[..., None], (0, 0), s); den = cv2.GaussianBlur(m, (0, 0), s); return num, den
 okv = seen & (CUR.mean(1) > 0.004); gratio = np.exp(np.median(np.log(TGT[okv] + 1e-3) - np.log(CUR[okv] + 1e-3), 0))
+LG, LIM = float(np.log(gratio).mean()), np.log(float(opt("lim", 1.35)))          # 자리마다 밝기 비율은 방 전체 값에서 ×1.35 안(광택 있는 검은 문이 사진의 반사 때문에 얼룩지게 밝아졌다)
 print(f"방 전체 비율(가운데값, R G B) {np.round(gratio, 3).tolist()}", flush=True)
 if os.path.isdir(out): shutil.rmtree(out)
 shutil.copytree(src, out); stat = []
@@ -155,7 +164,7 @@ for k, (th, tw), gs, (Gh, Gw), (jj, ii), sl in SHEETS:
         if done.all(): break
         n2, d2 = nblur(lr, done.astype(np.float32), s2); new = ~done & (d2 > 0.02); lr[new] = (n2 / np.maximum(d2, 1e-6)[..., None])[new]; done |= new
     lr[~done] = np.log(gratio); Y = lr.mean(2, keepdims=True); cn, cd = nblur(lr - Y, np.ones((Gh, Gw), np.float32), 4 * sc)      # 밝기는 15 cm, 색(화이트밸런스)은 60 cm 로 넓게 · ±10 % 안에서만
-    lr = np.clip(Y, np.log(0.5), np.log(2.0)) + np.clip(cn / np.maximum(cd, 1e-6)[..., None], -0.1, 0.1)                          # (R · G · B 를 따로 15 cm 로 맞췄더니 사진이 적은 천장 끝이 분홍 · 초록으로 물들었다)
+    lr = np.clip(Y, LG - LIM, LG + LIM) + np.clip(cn / np.maximum(cd, 1e-6)[..., None], -0.1, 0.1)                          # (R · G · B 를 따로 15 cm 로 맞췄더니 사진이 적은 천장 끝이 분홍 · 초록으로 물들었다)
     big = cv2.resize(lr, (Gw * gs, Gh * gs), interpolation=cv2.INTER_LINEAR)[:th, :tw]
     pth = os.path.join(out, f"sheet_{k:03d}"); tex = cv2.imread(pth + ".jpg")[:, :, ::-1].astype(np.float32) / 255
     newt = srgb(lin(tex) * np.exp(big)); cv2.imwrite(pth + ".jpg", (newt[:, :, ::-1] * 255 + 0.5).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -173,7 +182,7 @@ if have.any() and not have.all():
     hv = np.flatnonzero(have); dd, nn = cKDTree(ctr[hv]).query(ctr[~have], k=1, distance_upper_bound=0.5); okn = np.isfinite(dd)
     tmp = np.full((int((~have).sum()), 3), np.log(gratio)); tmp[okn] = lrv[hv[nn[okn]]]; lrv[~have] = tmp
 if not have.any(): lrv = np.tile(np.log(gratio), (nv_, 1))
-Yv = lrv.mean(1, keepdims=True); lrv = np.clip(Yv, np.log(0.5), np.log(2.0)) + np.clip(lrv - Yv, -0.06, 0.06); vtree = cKDTree(ctr)        # 정점도 색 비율은 ±6 % 만
+Yv = lrv.mean(1, keepdims=True); lrv = np.clip(Yv, LG - LIM, LG + LIM) + np.clip(lrv - Yv, -0.06, 0.06); vtree = cKDTree(ctr)        # 정점도 색 비율은 ±6 % 만
 def vratio(X):
     kk = np.floor(X / VX).astype(np.int64); dd, nn = vtree.query((kk + 0.5) * VX, k=1, distance_upper_bound=0.5); r_ = np.tile(np.log(gratio), (len(X), 1)); okq = np.isfinite(dd); r_[okq] = lrv[nn[okq]]; return np.exp(r_)
 C_new = srgb(lin(C0) * vratio(Vp)); np.save(os.path.join(out, "visual_colors.npy"), C_new.astype(np.float32))
