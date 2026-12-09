@@ -9,6 +9,12 @@
   #bar button { margin-right: 6px; padding: 4px 10px; font-size: 14px; cursor: pointer; }
   #bar button.on { background: #ffd966; }
   #msg { margin-left: 10px; color: #ffd966; }
+  #pbar { position: fixed; left: 0; bottom: 0; padding: 8px 12px; background: rgba(0, 0, 0, .6); font-size: 14px; z-index: 2; display: none; }
+  #pbar button { margin-right: 6px; padding: 4px 10px; font-size: 14px; cursor: pointer; }
+  #thumb { position: fixed; right: 10px; bottom: 10px; width: 34vw; border: 3px solid #ffd966; z-index: 2; display: none; background: #000; }
+  #thumb div { position: absolute; left: 0; top: 0; padding: 2px 8px; background: rgba(0, 0, 0, .7); color: #ffd966; font-size: 13px; }
+  #thumb img { display: block; width: 100%; }
+  #over { position: fixed; top: 0; height: 100vh; left: 50%; transform: translateX(-50%); z-index: 1; display: none; pointer-events: none; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./three/build/three.module.min.js", "three/addons/": "./three/examples/jsm/" } }
@@ -16,6 +22,9 @@
 </head>
 <body>
 <div id="bar"><span id="buttons"></span><span>왼쪽 끌기 = 돌리기 · 오른쪽 끌기 = 옮기기 · 휠 = 가까이/멀리 · 더블클릭 = 그 자리를 가운데로 · W A S D = 앞 · 왼쪽 · 뒤 · 오른쪽으로 걷기 (Q · E = 아래 · 위, Shift = 빠르게)</span><span id="msg">읽는 중…</span></div>
+<div id="pbar">실제 사진과 견주기: <button id="pprev">◀</button><button id="pnext">▶</button><span id="pnum"></span> <button id="pnear">여기서 가까운 사진 (N)</button><span>· 사진 겹쳐 보기 = P 를 누르는 동안 · 숫자 1 2 3 = 결과 바꾸기 · 화면을 끌면 사진 자리에서 벗어남</span></div>
+<div id="thumb"><img id="timg"><div>실제 사진 (P 를 누르면 3D 위에 겹침)</div></div>
+<img id="over">
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -72,7 +81,37 @@ function walk(dt) {
   const speed = 1.5 * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 3 : 1); mv.normalize().multiplyScalar(speed * dt);   // 초당 1.5 m
   camera.position.add(mv); controls.target.add(mv);
 }
-(function tick() { requestAnimationFrame(tick); const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now; walk(dt); controls.update(); renderer.render(scene, camera); })();
+// 실제 사진과 견주기: &photos=<이름>.json (photos_for_view3d.py 가 만듦) — 사진을 찍은 자리 · 방향 · 화각으로 카메라를 옮기고 사진을 같이 보여 줌
+let photos = [], pi = -1, atPhoto = false;
+const pbar = document.getElementById("pbar"), thumb = document.getElementById("thumb"), timg = document.getElementById("timg"), over = document.getElementById("over"), pnum = document.getElementById("pnum");
+function goPhoto(i) {
+  if (!photos.length) return; pi = (i + photos.length) % photos.length; const p = photos[pi];
+  const pos = new THREE.Vector3(...p.pos), fwd = new THREE.Vector3(...p.fwd), up = new THREE.Vector3(...p.up);
+  controls.enabled = false; atPhoto = true; camera.fov = p.vfov; camera.updateProjectionMatrix(); camera.position.copy(pos); camera.up.copy(up); camera.lookAt(pos.clone().add(fwd));
+  timg.src = over.src = p.file; thumb.style.display = "block"; pnum.textContent = ` ${pi + 1} / ${photos.length} (키프레임 ${p.id}) `;
+}
+function leavePhoto() {
+  if (!atPhoto) return; atPhoto = false; const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  camera.up.set(0, 1, 0); camera.fov = 60; camera.updateProjectionMatrix(); controls.target.copy(camera.position).add(fwd); controls.enabled = true; controls.update();
+  thumb.style.display = "none"; over.style.display = "none";
+}
+function nearest() {      // 지금 보는 자리 · 방향에 가장 가까운 사진: 거리(m) + 방향 차이(라디안)
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); let best = -1, bs = 1e9;
+  photos.forEach((p, i) => { const d = camera.position.distanceTo(new THREE.Vector3(...p.pos)), a = fwd.angleTo(new THREE.Vector3(...p.fwd)), s = d + 1.5 * a; if (s < bs) { bs = s; best = i; } });
+  if (best >= 0) goPhoto(best);
+}
+const pj = new URLSearchParams(location.search).get("photos");
+if (pj) fetch(pj).then(r => r.json()).then(j => { photos = j.photos || []; if (photos.length) { pbar.style.display = "block"; pnum.textContent = ` 사진 ${photos.length} 장 `; } });
+document.getElementById("pprev").onclick = () => goPhoto(pi - 1); document.getElementById("pnext").onclick = () => goPhoto(pi + 1); document.getElementById("pnear").onclick = nearest;
+for (const ev of ["pointerdown", "wheel"]) renderer.domElement.addEventListener(ev, leavePhoto);
+addEventListener("keydown", e => {
+  if (e.code === "KeyP" && atPhoto) { over.style.display = "block"; thumb.style.display = "none"; }
+  if (e.code === "KeyN" && photos.length) nearest();
+  if (/^Digit[1-9]$/.test(e.code)) { const it = items[+e.code.slice(5) - 1]; if (it && groups[it.name]) show(it.name); }
+  if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"].includes(e.code)) leavePhoto();
+});
+addEventListener("keyup", e => { if (e.code === "KeyP" && atPhoto) { over.style.display = "none"; thumb.style.display = "block"; } });
+(function tick() { requestAnimationFrame(tick); const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now; if (!atPhoto) { walk(dt); controls.update(); } renderer.render(scene, camera); })();
 </script>
 </body>
 </html>
