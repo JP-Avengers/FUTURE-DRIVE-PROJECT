@@ -9,6 +9,8 @@
 //  기준값의 출처: recon/scan2sim/stray.py (MIN_ROWS · MIN_S · COUNT_TOL · MISS_FRAC · MISS_RUN) · stray_revisit.py · docs/capture_guide.md
 //
 
+import ARKit
+import AVFoundation
 import CoreData
 import Foundation
 import UIKit
@@ -265,5 +267,77 @@ enum Scan2SimImport {
             }
         }
         return added
+    }
+}
+
+// MARK: - 녹화 중 노출 · 화이트밸런스 고정
+
+/// scan2sim: 폰은 프레임마다 자동 노출 · 자동 화이트밸런스를 바꿔 같은 자리가 프레임마다 다른 밝기 · 색으로 찍힘
+/// (한 방에서 프레임 사이 밝기가 0.62~1.45배로 흔들림) — 이 영상으로 입힌 텍스처가 얼룩짐.
+/// 녹화를 시작하는 순간(그때까지 미리보기에서 자동 노출이 이미 맞춰져 있음)의 값으로 고정하고, 녹화가 끝나면 자동으로 되돌림.
+/// iOS 16 이상 (ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera). 저장하는 파일은 바뀌지 않음.
+enum Scan2SimExposureLock {
+    static let enabledKey = "scan2sim.lockExposure"
+    /// 설정을 한 번도 안 건드렸으면 켜짐
+    static var wanted: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    private static var lockedDevice: AVCaptureDevice?       // main 에서만 만짐 — 고정을 건 카메라 (풀 때 그대로 씀)
+
+    /// 노출 · 화이트밸런스를 지금 값으로 고정. 실패해도 녹화는 그대로 되게 기록만 남김
+    static func lock() {
+        guard lockedDevice == nil else { return }
+        guard #available(iOS 16.0, *) else {
+            Scan2SimLog.write("밝기 · 색 고정: iOS 16 미만이라 건너뜀")
+            return
+        }
+        guard let device = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera else {
+            Scan2SimLog.write("밝기 · 색 고정: ARKit 카메라를 얻지 못해 건너뜀")
+            return
+        }
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            Scan2SimLog.write("밝기 · 색 고정 실패: \(error.localizedDescription)")
+            return
+        }
+        defer { device.unlockForConfiguration() }
+        var exposure = false, balance = false
+        if device.isExposureModeSupported(.locked) {
+            device.exposureMode = .locked
+            exposure = true
+        }
+        if device.isWhiteBalanceModeSupported(.locked) {
+            device.whiteBalanceMode = .locked
+            balance = true
+        }
+        if !exposure && !balance {
+            Scan2SimLog.write("밝기 · 색 고정: 이 카메라는 고정을 지원하지 않음")
+            return
+        }
+        lockedDevice = device
+        let seconds = CMTimeGetSeconds(device.exposureDuration)
+        let shutter = seconds > 0 ? "1/\(Int((1 / seconds).rounded()))" : "?"
+        let g = device.deviceWhiteBalanceGains
+        Scan2SimLog.write("밝기 · 색 고정: 노출 \(exposure) · 화이트밸런스 \(balance) · 노출 시간 \(shutter) s · ISO \(String(format: "%.0f", device.iso)) · 화이트밸런스 게인 R \(String(format: "%.2f", g.redGain)) G \(String(format: "%.2f", g.greenGain)) B \(String(format: "%.2f", g.blueGain))")
+    }
+
+    /// 고정을 풀고 자동으로 되돌림. 건 적이 없으면 아무것도 안 함
+    static func unlock() {
+        guard let device = lockedDevice else { return }
+        lockedDevice = nil
+        do {
+            try device.lockForConfiguration()
+        } catch {
+            Scan2SimLog.write("밝기 · 색 자동으로 되돌리기 실패: \(error.localizedDescription)")
+            return
+        }
+        defer { device.unlockForConfiguration() }
+        if device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposureMode = .continuousAutoExposure
+        }
+        if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            device.whiteBalanceMode = .continuousAutoWhiteBalance
+        }
+        Scan2SimLog.write("밝기 · 색 자동으로 되돌림")
     }
 }

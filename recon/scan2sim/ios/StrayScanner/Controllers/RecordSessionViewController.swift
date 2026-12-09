@@ -212,6 +212,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         updateLabelTimer?.invalidate()
         datasetEncoder = nil
         coverage?.stop()
+        Scan2SimExposureLock.unlock()                           // scan2sim: 화면을 떠나면 자동 노출 · 화이트밸런스로 되돌림 (이미 풀었으면 아무 일 없음)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -387,6 +388,13 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     }
 
     private func startRecording() {
+        // scan2sim: 녹화를 시작하는 순간 노출 · 화이트밸런스를 고정 — 화면을 연 뒤 미리보기에서 자동 노출이 이미 맞춰진 값으로,
+        // 사용자가 비추고 있는 곳에 맞게 잡힘. 처음 1초는 서버 엔진이 버리므로 그 사이 값이 흔들려도 상관없음. 실패해도 녹화는 계속
+        if Scan2SimExposureLock.wanted {
+            Scan2SimExposureLock.lock()
+        } else {
+            Scan2SimLog.write("밝기 · 색 고정: 설정이 꺼져 있음")
+        }
         self.startedRecording = Date()
         updateTime()
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -406,6 +414,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             return
         }
         startedRecording = nil
+        Scan2SimExposureLock.unlock()                           // scan2sim: 녹화가 끝나면 자동 노출 · 화이트밸런스로 되돌림
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         speedLabel.isHidden = true

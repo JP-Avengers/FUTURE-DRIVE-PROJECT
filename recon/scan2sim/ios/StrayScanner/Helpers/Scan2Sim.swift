@@ -274,6 +274,7 @@ struct Scan2SimSettingsView: View {
     @State private var checkResult = ""
     @State private var showingWeb = false
     @AppStorage(Scan2SimCoverage.enabledKey) private var coverage = false
+    @AppStorage(Scan2SimExposureLock.enabledKey) private var lockExposure = true
     @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
 
     var body: some View {
@@ -284,6 +285,9 @@ struct Scan2SimSettingsView: View {
                                      ? "켜면 아직 덜 찍힌 곳이 파랗게 보입니다. 녹화하면서 파란 곳이 사라지게 찍으세요. 저장되는 파일은 바뀌지 않습니다."
                                      : "이 기기에는 라이다가 없어 파란 표시가 나오지 않습니다.")) {
                     Toggle("덜 찍힌 곳 파랗게 표시", isOn: $coverage)
+                }
+                Section(footer: Text("켜면 녹화하는 동안 카메라의 밝기(노출)와 색(화이트밸런스)이 자동으로 바뀌지 않고, 녹화를 시작한 순간의 값으로 고정됩니다. 3D 지도의 색이 얼룩지는 것을 줄입니다. 밝은 곳에서 어두운 곳으로 가면 영상이 어둡게 찍힐 수 있습니다. iOS 16 이상이며 저장되는 파일은 바뀌지 않습니다.")) {
+                    Toggle("녹화 중 밝기 · 색 고정", isOn: $lockExposure)
                 }
                 Scan2SimServerFields(server: $server, code: $code)
                 Section {
