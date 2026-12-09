@@ -52,6 +52,14 @@ def choose(center, n, k=NF, dmax=5.0):
 
 
 SHARP, DEP, RAY, FRONT, SHIFT, JC = {}, {}, {}, {}, {}, {}
+def load_yolo(job, groups=("person",), grow=2):
+    """yolo_masks.py 가 만든 키프레임별 마스크(192 × 256) → {키프레임 번호: 마스크}. 테두리를 grow 칸(≈ 15 화소) 넓힘(깊이 · 색 사진의 몇 cm 어긋남 · 머리카락)"""
+    p = os.path.join(job, "yolo_masks.npz")
+    if not os.path.exists(p): print("  --yolo: yolo_masks.npz 없음 — 빼지 않음", flush=True); return {}
+    d = np.load(p); m = np.zeros((len(d["j"]), 192, 256), bool); k = np.ones((2 * grow + 1, 2 * grow + 1), np.uint8)
+    for g in groups: m |= np.unpackbits(d[g], axis=-1)[..., :256].astype(bool)
+    return {int(j): cv2.dilate(mi.astype(np.uint8), k) > 0 for j, mi in zip(d["j"], m) if mi.any()}
+YM = load_yolo(job) if "--yolo" in sys.argv else {}                                                    # --yolo: YOLO 가 사람이라 본 화소는 굽지 않음(사람 색 · 테두리 번짐)
 def footprint(j, zs, nv, nu, bx0, by0, su, sv, dmax=7.5):
     """사진 j 가 천장 면(높이 zs)에서 보는 범위의 격자 상자 (r0, r1, c0, c1) 또는 None — 화면 둘레 광선을 면에 맞히고 카메라 둘레 dmax 안으로 자름"""
     e = np.linspace(0, 1, 16); bu = np.r_[e * 1919, np.full(16, 1919), e[::-1] * 1919, np.zeros(16)]; bv = np.r_[np.zeros(16), e * 1439, np.full(16, 1439), e[::-1] * 1439]
@@ -144,6 +152,7 @@ def sample(Q, n, j, img, mflat, widen):
     if ok.sum() < 50: return None
     D = depth(j, widen); sd = D.shape[1] / 1920.0; du, dv = np.clip((u * sd).astype(int), 0, D.shape[1] - 1), np.clip((v * sd).astype(int), 0, D.shape[0] - 1)
     dd = D[dv, du]; mg = np.maximum(0.04, 0.035 * z) if widen else 0.04; ok &= ~((dd > 0.2) & (dd < z - mg))       # 앞이 막힘
+    if j in YM: ym = YM[j]; ok &= ~ym[np.clip((v * 192 / 1440).astype(int), 0, 191), np.clip((u * 256 / 1920).astype(int), 0, 255)]
     if widen and FRONT and j not in FRONT and os.environ.get("S2S_PB_STRICT", "1") == "1": return None   # 천장: 깊이 모델로 확인 못 한 사진은 안 씀(남은 프로젝터 얼룩)
     if widen and j in FRONT:                                                                           # 천장: 깊이 모델이 '천장 면보다 앞'이라 본 화소(프로젝터 · 벽)는 가림
         fm = FRONT[j]; ok &= ~fm[np.clip((v * fm.shape[0] / 1440).astype(int), 0, fm.shape[0] - 1), np.clip((u * fm.shape[1] / 1920).astype(int), 0, fm.shape[1] - 1)]

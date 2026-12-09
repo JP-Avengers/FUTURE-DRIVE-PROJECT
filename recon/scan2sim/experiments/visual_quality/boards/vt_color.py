@@ -25,6 +25,14 @@ cam = vtc.cameras(job); TC = np.load(opt('poses', '')) if opt('poses', '') else 
 G = vtc.read_prims(vtc.usd_path(job)); res = json.load(open(os.path.join(src, "result.json"), encoding="utf-8")); drop = np.load(os.path.join(src, "visual_drop.npy"))
 lin = lambda x: vtc.srgb2lin(np.clip(x, 0, 1)).astype(np.float32)
 srgb = lambda x: np.clip(vtc.lin2srgb(np.clip(x, 0, None)), 0, 1).astype(np.float32)
+def load_yolo(job, groups=("person",), grow=2):
+    """yolo_masks.py 가 만든 키프레임별 마스크(192 × 256) → {키프레임 번호: 마스크}. 테두리를 grow 칸(≈ 15 화소) 넓힘(깊이 · 색 사진의 몇 cm 어긋남 · 머리카락)"""
+    p = os.path.join(job, "yolo_masks.npz")
+    if not os.path.exists(p): print("  --yolo: yolo_masks.npz 없음 — 빼지 않음", flush=True); return {}
+    d = np.load(p); m = np.zeros((len(d["j"]), 192, 256), bool); k = np.ones((2 * grow + 1, 2 * grow + 1), np.uint8)
+    for g in groups: m |= np.unpackbits(d[g], axis=-1)[..., :256].astype(bool)
+    return {int(j): cv2.dilate(mi.astype(np.uint8), k) > 0 for j, mi in zip(d["j"], m) if mi.any()}
+YM = load_yolo(job) if "--yolo" in sys.argv else {}                                                    # --yolo: YOLO 가 사람이라 본 화소는 색 표본에서 뺌
 
 
 # ---- 1) 표본 ----
@@ -105,6 +113,7 @@ def project(j, img):
     d = P[idx] - c; L = np.linalg.norm(d, axis=1); cosv = np.abs((d * NRM[idx]).sum(1)) / np.maximum(L, 1e-6); ok &= (L < 6.0) & (cosv > 0.3)
     if ok.sum() < 200: return None
     D = vtc.read_depth(cam["depth"][j]); sd = D.shape[1] / SW; dd = D[np.clip((v * sd).astype(int), 0, D.shape[0] - 1), np.clip((u * sd).astype(int), 0, D.shape[1] - 1)]
+    if j in YM: ok &= ~YM[j][np.clip((v * 192 / SH).astype(int), 0, 191), np.clip((u * 256 / SW).astype(int), 0, 255)]
     ok &= (dd > 0.2) & (np.abs(dd - z) < 0.04 + 0.015 * z)                                               # LiDAR 가 그 자리를 같은 거리로 잰 것만(가림 · 물체 테두리 빼기)
     if TC is not None:                                                                                    # 사진은 사진용 자세로 읽음(깊이 검사는 위에서 원래 자세로)
         Xc = (P[idx] - TC[j][:3, 3]) @ TC[j][:3, :3]; zc = np.maximum(Xc[:, 2], 1e-3); u = FX * Xc[:, 0] / zc + CX; v = FY * Xc[:, 1] / zc + CY
