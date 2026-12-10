@@ -73,7 +73,7 @@ scan2sim 은 아이폰(Stray Scanner)으로 찍은 실내 촬영본 zip 을 올�
 
 ## E.x.5 결과가 같다는 확인
 
-판마다 옛 엔진 출력과 새 엔진 출력을 파일 단위로 견줬다(`eng2/cmp_out.py`, 해시) [R2 §4-4 "확인"].
+판마다 옛 엔진 출력과 새 엔진 출력을 파일 단위로 견줬다(`cmp_out.py`(이 폴더), 해시) [R2 §4-4 "확인"].
 
 - 키프레임 rgb · depth · full · calib(연구실 1,155 장 등 9 개 전부) 해시 동일, 자세(`pose_fix.json`) · `mesh_raw.ply` · `visual.ply` · Nav2 `map.pgm` · `preview.glb` · 보정 전후 결함 목록 · `stray_quality.json` 동일, USD 메쉬의 prim · 정점 · 면 동일.
 - 끄는 길도 확인: 미리 만들기 끔(`S2S_SPECULATE=0`), 보정을 건너뛰는 촬영본(강의실), 영상이 자세보다 30 장 짧은 가짜 촬영본(색이 없는 장 → 차례로 되돌아가는 길).
