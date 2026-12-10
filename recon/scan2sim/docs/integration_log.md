@@ -1141,3 +1141,4 @@ D 에게: 서버가 끝난 작업을 정리할 때 `input_map/keyframes/full/` �
   - `pipeline/glb_to_usd.py`: 충돌 메쉬 줄이기를 따로 띄운 프로세스에서 (`collision_reduce` · `collision_start`), PLY 는 open3d 로 읽음.
   - D 에게: 서버가 `build/usd/` 를 직접 읽어 preview.glb 를 만드는 길(CONTRACT 4-2)은 보정 전 빌드를 볼 수 있음 — 묶음 단계까지 간 작업은 엔진이 쓴 `preview.glb` 가 있어 해당 없음. 끝난 작업 정리에서 `build/` 를 지우면 `build/corrected/` 도 같이 지워짐.
   - 측정 (이 PC): 촬영본 9 개 옛 엔진 대비 1.8 ~ 3.2 배 (두 번째 판보다 평균 12 % 더 줄음). 서버 수치는 D 쪽 ThinkPad 측정 요청 (12/10 낮).
+- (12/10 저녁 더함, E) 미리 만든 보정 빌드가 끝나면 그 Nav2 지도도 미리 만들어(`build/corrected/nav2/`) 보정 단계는 판만 더하고 지도를 `bundle/nav2/` 로 옮김 — 판은 지도에 영향 없어 지도 파일 동일. `glb_to_usd` 의 visual.ply 쓰기를 USD 쓰기와 겹침. 보정이 도는 촬영본 5 개 + 강의실 결과 동일(해시), 보정 단계 25 ~ 32 s → 16 ~ 26 s, 옛 엔진 대비 2.0 ~ 2.8 배 (README 4-4 표). 서버에서 더 볼 것: 프로세스 풀 상한 8(`stray_fix.PROCS` · `stray_revisit.PROCS`)은 이 PC 코어 수 — 서버 코어가 더 많으면 올릴 것 (결과 같음). NVDEC · GPU TSDF 는 결과가 달라지므로 서버 수치 보고 결정.
