@@ -111,9 +111,10 @@ def _calib(path):
     return w, h, k[0], k[4], k[2], k[5]
 
 
-def read_map(map_root):
+def read_map(map_root, color_promised=False):
     """맵 폴더 → dict(times, poses (N×4×4, 카메라 광학 → 세계), ids, color, depth (그림 경로), intrinsic (w, h, fx, fy, cx, cy), rows).
-    그림(rgb · depth)이 없는 줄은 뺌 (io_rgbd 와 같음). 그림은 읽지 않음"""
+    그림(rgb · depth)이 없는 줄은 뺌 (io_rgbd 와 같음). 그림은 읽지 않음.
+    color_promised = 색(rgb) 은 아직 쓰는 중이라 있는지 보지 않음 (stray.Converter 가 번호를 매긴 줄은 색이 뒤따라 옴 — build(color_ready=…))"""
     import open3d as o3d
     tp = os.path.join(map_root, "trajectory_camera_optical.txt")
     kf = os.path.join(map_root, "keyframes")
@@ -131,7 +132,7 @@ def read_map(map_root):
         except (ValueError, IndexError):
             raise MeshError(f"trajectory_camera_optical.txt {ln}번째 줄을 읽지 못함 — `시각 tx ty tz qx qy qz qw id` 9칸이어야 함")
         c, d = os.path.join(kf, "rgb", f"{i}.jpg"), os.path.join(kf, "depth", f"{i}.png")
-        if not (os.path.exists(c) and os.path.exists(d)):
+        if not ((color_promised or os.path.exists(c)) and os.path.exists(d)):
             continue
         T = np.eye(4)                                           # io_rgbd.tum_to_matrix 와 같은 계산 (같은 Open3D 함수 — 메쉬가 바이트까지 같게)
         T[:3, :3] = o3d.geometry.get_rotation_matrix_from_quaternion([v[7], v[4], v[5], v[6]])
@@ -368,7 +369,7 @@ def _fix_poses(fr, poses, fix, fix_opts, pose_fix, log):
 
 
 def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, image_step=1, pose_fix=None, log=print,
-          fix=AUTO, fix_opts=None, capture=None, extras=None):
+          fix=AUTO, fix_opts=None, capture=None, extras=None, color_ready=None):
     """맵 폴더 → <build_dir>/mesh_raw.ply · tsdf_meta.json · pose_fix.json (+ 되면 <map_root>/pose_fix.json). → meta dict (tsdf_meta.json 과 같음).
     만들 수 없으면 MeshError.
     fix = 합치기 전 자세 보정: "auto" (기본 — 되돌아온 자리 높이 어긋남을 재서 "floor+xy" · "xy" 중 고름, choose_fix · 머리말 "자세 보정") ·
@@ -378,7 +379,9 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
     auto 면 고른 보정에 있는 단계의 설정만 씀). 예전 꼴 dict(tilt=True) 는 높이 설정으로 받음.
     pose_fix(times, poses) → (poses, info): 다른 보정 함수 (주면 fix 보다 먼저 씀 — auto 도 재지 않음). 자세는 N×4×4, 카메라 광학 → 세계.
     image_step = 그림을 이 화소마다 하나씩만 읽음 (2 = 절반 크기 — 빠르지만 메쉬가 조금 달라짐, docs/C_TRACK.md)
-    extras = dict 을 주면 파일에 안 쓰는 중간 결과를 담아 줌 (choose_fix 의 "revisit") — 엔진이 뒤 단계에서 다시 계산하지 않게"""
+    extras = dict 을 주면 파일에 안 쓰는 중간 결과를 담아 줌 (choose_fix 의 "revisit") — 엔진이 뒤 단계에서 다시 계산하지 않게
+    color_ready(kid) = 키프레임 kid 의 색(rgb jpg)이 쓰일 때까지 기다리는 함수 (stray.Converter.wait_color) — 변환이 색을 뒤에서 쓰는 동안 자세 보정을 먼저 하고,
+      합칠 때 장마다 기다림 (experiments/engine_speed 5 장). 자세 · 깊이 · 번호는 이미 정해져 있어 결과는 같음. 색이 안 오면 그 함수가 내는 오류(ColorMissing)가 그대로 남"""
     import cv2
     import open3d as o3d
     if voxel <= 0 or depth_trunc <= 0 or sdf_trunc_voxels <= 0 or int(image_step) < 1:
@@ -387,7 +390,7 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
     tm = {}
     map_root, build_dir = os.path.abspath(map_root), os.path.abspath(build_dir)
     os.makedirs(build_dir, exist_ok=True)
-    fr = read_map(map_root)
+    fr = read_map(map_root, color_promised=color_ready is not None)
     poses, n = fr["poses"], len(fr["ids"])
     tm["read_map_s"] = round(time.time() - t0, 2)
 
@@ -433,6 +436,8 @@ def build(map_root, build_dir, voxel=0.02, depth_trunc=5.0, sdf_trunc_voxels=4, 
     log(f"[mesh] 키프레임 {n}장 (자세 {fr['rows']}줄) | 칸 {voxel * 100:g} cm | 깊이 {depth_trunc} m 까지" + (f" | 그림 1/{step} 크기" if step > 1 else ""))
 
     def load(k):                                                # 스레드에서 읽음 — 장마다 해상도 확인 (tsdf.py 는 첫 장만)
+        if color_ready is not None:
+            color_ready(fr["ids"][k])                           # 변환이 이 장의 색을 아직 쓰는 중이면 기다림
         c = cv2.imread(fr["color"][k], cv2.IMREAD_COLOR)
         d = png_cache.read(fr["depth"][k])                      # 자세 보정이 같은 장을 이미 읽어 둠 (png_cache — 읽기 전용이라 복사해서 넘김)
         d = None if d is None else d.copy()

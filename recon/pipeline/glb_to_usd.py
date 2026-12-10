@@ -33,9 +33,18 @@ Y_UP_TO_Z_UP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]
 
 def load_parts(path, up="y", scale=1.0):
     """GLB → [(이름, o3d 메쉬 (정점 · 삼각형 · 정점 색), uv (N,2) 또는 None, PIL 텍스처 또는 None)] (Z-up, m)."""
-    sc = trimesh.load(path, force="scene", process=False)
     A = (Y_UP_TO_Z_UP if up == "y" else np.eye(4)) @ np.diag([scale, scale, scale, 1.0])
     parts = []
+    if path.lower().endswith(".ply"):                            # 형상 메쉬(ply, 정점 색) — open3d 가 trimesh 보다 4~5 배 빨리 읽음 (복도 638만 삼각형: 7.6 → 1.5 s). 값은 같음 (float32 → float64 · 색 /255)
+        m = o3d.io.read_triangle_mesh(path)
+        if len(m.triangles) == 0:
+            raise SystemExit(f"{path}: 삼각형 메쉬가 없음")
+        v = np.asarray(m.vertices)
+        if not np.allclose(A, np.eye(4)):
+            m.vertices = o3d.utility.Vector3dVector(trimesh.transform_points(v, A))
+        m.compute_vertex_normals()
+        return [("mesh", m, None, None)]
+    sc = trimesh.load(path, force="scene", process=False)
     for node in sc.graph.nodes_geometry:
         T, gname = sc.graph[node]
         g = sc.geometry[gname]
@@ -494,6 +503,90 @@ def decimate(mesh, target, how="fast"):
             return out
     return mesh.simplify_quadric_decimation(target_number_of_triangles=int(target))
 
+def collision_reduce(v, t, cc):
+    """평평하게 편 메쉬(정점 v · 삼각형 t) → 충돌 물체 메쉬 (스캔 바닥 · 낮은 조각 뺌 · 줄임). → (정점, 삼각형, 뺀 바닥 삼각형 수, 바닥 아래로 뺀 수).
+    glb_to_usd 의 [4/5] 가운데 가장 오래 걸리는 부분 (복도 638만: 정점 모으기 9 s · 줄이기 8 s · 덩이 나누기 5 s …) — _collision_child 가 따로 띄운 프로세스에서 돌림"""
+    col = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(v), o3d.utility.Vector3iVector(t))
+    col.remove_duplicated_vertices()
+    col.remove_degenerate_triangles()
+    tri_c, n_c = tri_clusters(col.triangles)                    # = cluster_connected_triangles (같은 덩이, scipy 로 10 배 빠름)
+    col.remove_triangles_by_mask(n_c[tri_c] < cc.get("min_cluster_tris", 200))
+    col.compute_triangle_normals()
+    vv, tt = np.asarray(col.vertices), np.asarray(col.triangles)
+    cen = vv[tt].mean(1)
+    scan_floor = (np.asarray(col.triangle_normals)[:, 2] > 0.9) & (np.abs(cen[:, 2]) < cc.get("floor_band_m", 0.03))
+    if cc.get("low_h_m"):                                       # 바닥에 붙은 낮은 것(울퉁불퉁한 스캔 바닥 · 턱)도 뺌 — 바닥 한 장과 겹치면 로봇이 걸림
+        scan_floor |= cen[:, 2] < cc["low_h_m"]
+    below = np.zeros(len(cen), bool)
+    if cc.get("below_floor_m") is not None:                     # 평평한 충돌 바닥보다 이만큼 넘게 아래로 꺼진 조각도 뺌 — 바닥 아래라 로봇에 닿지 않는데,
+        # Nav2 지도(sim/nav2/make_map.py)는 0.5 m 칸마다 위를 보는 면의 가장 낮은 높이를 바닥으로 잡아, 그 칸에서 z=0 충돌 바닥이 "12 cm 넘는 장애물"이 됨
+        # (통합 기록 R24, B 12/1: IT2호관 3층 · 복지관 3층 보정 전 지도의 약 2% = 5 m² 가 이런 가짜 장애물). low_h_m 을 쓰는 설정은 이미 다 지움
+        below = (cen[:, 2] < -cc["below_floor_m"]) & ~scan_floor
+        scan_floor |= below
+    if cc.get("flat_floor", True):                              # 스캔 바닥은 빼고 평평한 한 장
+        col.remove_triangles_by_mask(scan_floor)
+    col.remove_unreferenced_vertices()
+    if cc.get("min_cluster_tris_after"):                        # 바닥을 뺀 뒤 남은 부스러기
+        tri_c, n_c = tri_clusters(col.triangles)
+        col.remove_triangles_by_mask(n_c[tri_c] < cc["min_cluster_tris_after"])
+        col.remove_unreferenced_vertices()
+    if cc.get("tris") and len(col.triangles) > cc["tris"]:
+        # 목표의 5배를 넘는 큰 메쉬(폰 LiDAR 로 방 하나 = 140만)는 먼저 3 cm 칸으로 정점을 모아 줄인 뒤 마무리 — 방 촬영본에서 이 단계가 41초였음.
+        # 5배 안쪽(지금까지 확인한 GLB 들)은 전과 같은 결과
+        pre = cc.get("pre_cluster_m", 0.03)
+        if pre and len(col.triangles) > 5 * cc["tris"]:
+            col = col.simplify_vertex_clustering(pre, contraction=o3d.geometry.SimplificationContraction.Average)
+            col.remove_degenerate_triangles()
+            col.remove_duplicated_triangles()
+            # 정점을 모으면 한 변에 세 면 넘게 붙는 자리(비다양체 변)가 생기고, quadric 은 그 둘레를 못 접어 목표 전에 멈춤:
+            # 복도 왕복 촬영본은 모은 뒤 257만 · 비다양체 변 72,847개 → 목표 10만 · 15만 모두 192,336 에서 멈췄음 (B 11.26). 그 변의 면을 먼저 지움
+            if cc.get("decimate", "fast") == "open3d":          # fast(pyfqmr) 는 비다양체 변이 있어도 목표까지 접음 → 이 단계(복도 594만: 15 s)를 건너뜀
+                col.remove_non_manifold_edges()
+            col.remove_unreferenced_vertices()
+        if len(col.triangles) > cc["tris"]:
+            col = decimate(col, cc["tris"], cc.get("decimate", "fast"))
+    return np.asarray(col.vertices).copy(), np.asarray(col.triangles).copy(), int(scan_floor.sum()), int(below.sum())
+
+
+def _collision_child(conn):
+    """충돌 프로세스 (collision_start 가 spawn): 미리 떠서 import 를 끝내 두고, (v, t, cc) 를 받으면 collision_reduce 결과를 돌려줌"""
+    try:
+        v, t, cc = conn.recv()
+        conn.send(("ok", collision_reduce(v, t, cc)))
+    except BaseException as e:
+        conn.send(("err", f"{type(e).__name__}: {e}"))
+    finally:
+        conn.close()
+
+
+def collision_start():
+    """충돌 프로세스를 미리 띄움 (불러오기 · 수평 맞추기 동안 import 가 끝나게) → (process, conn). S2S_COLLISION_PROC=0 이면 None (이 프로세스에서 차례로)"""
+    if os.environ.get("S2S_COLLISION_PROC", "1") == "0":
+        return None
+    import multiprocessing
+    mp = multiprocessing.get_context("spawn")
+    a, b = mp.Pipe()
+    p = mp.Process(target=_collision_child, args=(b,), name="glb-collision", daemon=True)
+    p.start()
+    return p, a
+
+
+def collision_result(worker, v, t, cc):
+    """worker 에 일을 보내고 → 받는 함수 (나중에 부르면 그때까지 기다림). worker 가 None 이면 바로 계산해서 돌려주는 함수"""
+    if worker is None:
+        res = collision_reduce(v, t, cc)
+        return lambda: res
+    p, conn = worker
+    conn.send((v, t, cc))
+
+    def get():
+        st, res = conn.recv()
+        p.join()
+        if st != "ok":
+            raise SystemExit(f"충돌 메쉬 줄이기 실패: {res}")
+        return res
+    return get
+
 
 def free_space(mesh, c):
     """바닥 빈 곳 격자: 바닥 범위 안에서, 로봇 높이(0.05 ~ robot_h_m) 물체로부터 clearance_m 떨어진 칸. → (Footprint, free bool)"""
@@ -569,6 +662,7 @@ def main():
         return patch_only(cfg, os.path.dirname(os.path.abspath(args.config)), out)
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
+    col_worker = collision_start()                              # 충돌 프로세스를 먼저 띄워 import(open3d 2~3 s)를 불러오기와 겹침
     inp = cfg["input"]
     path = os.path.join(os.path.expanduser(inp.get("root", ".")), inp["mesh"])
     report = dict(name=cfg["name"], input=dict(format="glb", mesh=inp["mesh"]))
@@ -672,54 +766,12 @@ def main():
         flat.compute_vertex_normals()
         report["ground"] = ground.stats
         print(f"      바닥 높이 지도 ({'기준 맵' if cc.get('ground_file') else '스캔'}): 칸 {ground.stats['cell_m']} m · 높이 {ground.stats['z_range_m']} m")
-    col = o3d.geometry.TriangleMesh(flat.vertices, flat.triangles)
-    col.remove_duplicated_vertices()
-    col.remove_degenerate_triangles()
-    tri_c, n_c = tri_clusters(col.triangles)                    # = cluster_connected_triangles (같은 덩이, scipy 로 10 배 빠름)
-    col.remove_triangles_by_mask(n_c[tri_c] < cc.get("min_cluster_tris", 200))
-    col.compute_triangle_normals()
-    vv, tt = np.asarray(col.vertices), np.asarray(col.triangles)
-    cen = vv[tt].mean(1)
-    scan_floor = (np.asarray(col.triangle_normals)[:, 2] > 0.9) & (np.abs(cen[:, 2]) < cc.get("floor_band_m", 0.03))
-    if cc.get("low_h_m"):                                       # 바닥에 붙은 낮은 것(울퉁불퉁한 스캔 바닥 · 턱)도 뺌 — 바닥 한 장과 겹치면 로봇이 걸림
-        scan_floor |= cen[:, 2] < cc["low_h_m"]
-    below = np.zeros(len(cen), bool)
-    if cc.get("below_floor_m") is not None:                     # 평평한 충돌 바닥보다 이만큼 넘게 아래로 꺼진 조각도 뺌 — 바닥 아래라 로봇에 닿지 않는데,
-        # Nav2 지도(sim/nav2/make_map.py)는 0.5 m 칸마다 위를 보는 면의 가장 낮은 높이를 바닥으로 잡아, 그 칸에서 z=0 충돌 바닥이 "12 cm 넘는 장애물"이 됨
-        # (통합 기록 R24, B 12/1: IT2호관 3층 · 복지관 3층 보정 전 지도의 약 2% = 5 m² 가 이런 가짜 장애물). low_h_m 을 쓰는 설정은 이미 다 지움
-        below = (cen[:, 2] < -cc["below_floor_m"]) & ~scan_floor
-        scan_floor |= below
-    if cc.get("flat_floor", True):                              # 스캔 바닥은 빼고 평평한 한 장
-        col.remove_triangles_by_mask(scan_floor)
-    col.remove_unreferenced_vertices()
-    if cc.get("min_cluster_tris_after"):                        # 바닥을 뺀 뒤 남은 부스러기
-        tri_c, n_c = tri_clusters(col.triangles)
-        col.remove_triangles_by_mask(n_c[tri_c] < cc["min_cluster_tris_after"])
-        col.remove_unreferenced_vertices()
-    if cc.get("tris") and len(col.triangles) > cc["tris"]:
-        # 목표의 5배를 넘는 큰 메쉬(폰 LiDAR 로 방 하나 = 140만)는 먼저 3 cm 칸으로 정점을 모아 줄인 뒤 마무리 — 방 촬영본에서 이 단계가 41초였음.
-        # 5배 안쪽(지금까지 확인한 GLB 들)은 전과 같은 결과
-        pre = cc.get("pre_cluster_m", 0.03)
-        if pre and len(col.triangles) > 5 * cc["tris"]:
-            col = col.simplify_vertex_clustering(pre, contraction=o3d.geometry.SimplificationContraction.Average)
-            col.remove_degenerate_triangles()
-            col.remove_duplicated_triangles()
-            # 정점을 모으면 한 변에 세 면 넘게 붙는 자리(비다양체 변)가 생기고, quadric 은 그 둘레를 못 접어 목표 전에 멈춤:
-            # 복도 왕복 촬영본은 모은 뒤 257만 · 비다양체 변 72,847개 → 목표 10만 · 15만 모두 192,336 에서 멈췄음 (B 11.26). 그 변의 면을 먼저 지움
-            if cc.get("decimate", "fast") == "open3d":          # fast(pyfqmr) 는 비다양체 변이 있어도 목표까지 접음 → 이 단계(복도 594만: 15 s)를 건너뜀
-                col.remove_non_manifold_edges()
-            col.remove_unreferenced_vertices()
-        if len(col.triangles) > cc["tris"]:
-            col = decimate(col, cc["tris"], cc.get("decimate", "fast"))
-    if ground is not None:                                      # 편 것을 다시 바닥 높이로
-        cv = np.asarray(col.vertices).copy()
-        cv[:, 2] += ground.height(cv[:, :2])
-        col.vertices = o3d.utility.Vector3dVector(cv)
+    # 충돌 물체 메쉬 (가장 오래 걸림) 는 미리 띄운 프로세스가 줄이는 동안 — 이 프로세스는 바닥 · 경로 · 보이는 부분(visual.ply)을 씀 (experiments/engine_speed 5 장)
+    get_col = collision_result(col_worker, np.asarray(flat.vertices), np.asarray(flat.triangles), dict(cc))
     colliders = {}
     fs_cfg = cfg.get("drive_path", {})
     fp, free = free_space(flat, fs_cfg)
     floor_fp = Footprint(np.vstack([np.asarray(whole.vertices)[:, :2], base_xy]), cc.get("floor_cell_m", 0.1), margin=cc.get("floor_margin_m", 0.3))
-    colliders["Collision"] = col + floor_fp.plane(0.0, ground=ground) if cc.get("flat_floor", True) else col
     # 보이는 바닥 정점 xy · 색: 받침 바닥 색 · 구멍 판 색. 저장해 두어 보정 단계가 판만 더할 때(--patch-only) 같은 값을 씀 (통합 기록 R16)
     pts, cols = save_floor_samples(os.path.join(out, "floor_samples.npz"), *floor_samples(visuals, materials, cc.get("floor_band_m", 0.03), ground))
     if cc.get("floor_fill", True):                              # 보이는 바닥 받침: 스캔 바닥 아래 한 장 (스캔 가장자리 · 벽 밑 틈 · 바닥 구멍이 하얗게 비치지 않게)
@@ -738,12 +790,24 @@ def main():
         print(f"      보이는 바닥 구멍 판: 칸 {n:,} (바닥 {fpc.get('depth_m', 0.005) * 100:.1f} cm 아래 · 색 = 둘레 스캔 바닥 정점 {len(pts):,}개에서)")
     if cc.get("boundary_height_m", 2.0) > 0:
         colliders["Boundary"] = floor_fp.walls(cc.get("boundary_height_m", 2.0), ground=ground, below=0.5 if ground is not None else 0.0)
-    report["collision"] = dict(object_tris=len(col.triangles), scan_floor_tris_removed=int(scan_floor.sum()) if cc.get("flat_floor", True) else 0, below_floor_tris_removed=int(below.sum()) if cc.get("flat_floor", True) else 0,
+    xy = skeleton_path(fp, free, fs_cfg)                        # 경로 · visual.ply · transform.json 을 먼저 (충돌 프로세스와 겹침)
+    o3d.io.write_triangle_mesh(os.path.join(out, "visual.ply"), whole)
+    T = M @ (Y_UP_TO_Z_UP if inp.get("up", "y") == "y" else np.eye(4)) @ np.diag([float(inp.get("scale", 1.0))] * 3 + [1.0])
+    json.dump(dict(T_input_to_scene=T.tolist(), note=("GLB 원본 좌표 (glTF Y-up)" if inp.get("up", "y") == "y" else "입력 메쉬 좌표 (Z-up 그대로)") + " → 씬 (Z-up, 바닥 z 0, m)"),
+              open(os.path.join(out, "transform.json"), "w", encoding="utf-8"), indent=1)
+    cv_, ct_, n_floor, n_below = get_col()
+    col = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(cv_), o3d.utility.Vector3iVector(ct_))
+    if ground is not None:                                      # 편 것을 다시 바닥 높이로
+        cv = np.asarray(col.vertices).copy()
+        cv[:, 2] += ground.height(cv[:, :2])
+        col.vertices = o3d.utility.Vector3dVector(cv)
+    colliders["Collision"] = col + floor_fp.plane(0.0, ground=ground) if cc.get("flat_floor", True) else col
+    colliders = {k: colliders[k] for k in ("Collision", "Boundary") if k in colliders}   # prim 차례는 전과 같게 (Collision 먼저)
+    report["collision"] = dict(object_tris=len(col.triangles), scan_floor_tris_removed=n_floor if cc.get("flat_floor", True) else 0, below_floor_tris_removed=n_below if cc.get("flat_floor", True) else 0,
                                floor_area_m2=round(floor_fp.area(), 1), boundary_height_m=cc.get("boundary_height_m", 2.0))
     print(f"[4/5] 충돌: 물체 삼각형 {len(col.triangles):,} (스캔 바닥 {report['collision']['scan_floor_tris_removed']:,} 빼고)"
           f" + 평평한 바닥 {report['collision']['floor_area_m2']} m² · 경계벽 {report['collision']['boundary_height_m']} m")
 
-    xy = skeleton_path(fp, free, fs_cfg)
     h = fs_cfg.get("camera_height_m", 0.3)
     poses = path_poses(xy, h)
     if ground is not None and len(xy):
@@ -758,10 +822,6 @@ def main():
                                 clearance_m=fs_cfg.get("clearance_m", 0.3))
     print(f"      가상 주행 경로: {len(xy)}점 (물체에서 {fs_cfg.get('clearance_m', 0.4)} m 떨어진 빈 바닥 {report['drive_path']['free_area_m2']} m²)")
 
-    o3d.io.write_triangle_mesh(os.path.join(out, "visual.ply"), whole)
-    T = M @ (Y_UP_TO_Z_UP if inp.get("up", "y") == "y" else np.eye(4)) @ np.diag([float(inp.get("scale", 1.0))] * 3 + [1.0])
-    json.dump(dict(T_input_to_scene=T.tolist(), note=("GLB 원본 좌표 (glTF Y-up)" if inp.get("up", "y") == "y" else "입력 메쉬 좌표 (Z-up 그대로)") + " → 씬 (Z-up, 바닥 z 0, m)"),
-              open(os.path.join(out, "transform.json"), "w", encoding="utf-8"), indent=1)
     info = dict(source="glb", name=cfg["name"], built=time.strftime("%Y-%m-%d"))
     scene_path, mesh_path = write_scene(usd_dir, cfg["name"], visuals, colliders, info=info,
                                         double_sided=tuple(cfg.get("usd", {}).get("double_sided", ["Visual"])) + tuple(visuals), materials=materials)

@@ -51,6 +51,7 @@ def s_input(ctx):
         mp = ctx.path("input_map", ".keep")[:-len(".keep")].rstrip("/\\")
         mj = os.path.join(mp, "stray_meta.json")
         fresh = not (ctx.get("resume") and os.path.exists(mj))  # 이번 실행에서 맵 폴더를 새로 만들었는가
+        cv = None
         if not fresh:
             sm = json.load(open(mj, encoding="utf-8"))
         else:
@@ -58,9 +59,15 @@ def s_input(ctx):
                 t_in = time.time()
                 ctx["capture"] = stray.find_capture(ctx["input"], os.path.join(mp, "_unzip"))
                 t_un = time.time()
-                sm = stray.convert(ctx["capture"], mp)
-                with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:   # 어디에 걸리는지 (experiments/engine_speed) — zip 풀기 · 키프레임 꺼내기
-                    print(f"[input] zip 풀기 {t_un - t_in:.1f}s · 키프레임 꺼내기 {time.time() - t_un:.1f}s ({sm.get('keyframes')}장 · 디코딩 {sm.get('video_decode')})", file=fh, flush=True)
+                # 변환을 둘로 나눠 겹침 (experiments/engine_speed 5 장): 깊이 · 자세로 키프레임 번호 · 깊이 · 자세 파일을 먼저 쓰고(몇 초), 영상 색은 뒤 스레드가 쓰는 동안
+                # 아래 메쉬 단계가 되돌아온 자리 · 자세 보정(깊이만 씀)을 하고 합칠 때 장마다 색을 기다림. 번호 · 자세 · 깊이가 같으니 메쉬는 차례로 돌 때와 같음
+                cv = stray.Converter(ctx["capture"], mp)
+                cv.depth()
+                t_dp = time.time()
+                if os.environ.get("S2S_PIPELINE", "1") == "0":   # 겹치지 않고 차례로 (색 → 메쉬) — 코어가 적어 겹쳐도 이득이 없을 때 (experiments/engine_speed 5 장)
+                    sm, cv = cv.finish(), None
+                else:
+                    cv.start_color()
             except stray.CaptureError as e:
                 return Result(FAIL, str(e))
         path = os.path.join(build, "mesh_raw.ply")
@@ -68,14 +75,33 @@ def s_input(ctx):
         stale = fresh or not os.path.exists(path) or os.path.getmtime(path) < os.path.getmtime(mj)
         if stale:
             from . import stray_mesh                            # B 의 형상 메쉬 (통합 기록 R10): 깊이 규칙 · 자세 보정이 이 안에 있음. 파일 이름 · 좌표는 pipeline/tsdf.py 때와 같음
-            try:
-                with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:
-                    # capture = 높이 보정 자동 고르기(fix "auto")가 원래 자세를 잴 촬영 원본 (통합 기록 R20). 폴더 입력은 input_map/_unzip 이 없어 넘겨야 잼
-                    extras = {}                                 # 자세 보정 고르기가 잰 되돌아온 자리(프레임 · 점) — 진단이 다시 계산하지 않게 (experiments/engine_speed)
-                    stray_mesh.build(mp, build, log=lambda s: print(s, file=fh, flush=True), capture=ctx.get("capture") or ctx["input"], extras=extras)
+            with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:
+                logf = lambda s: print(s, file=fh, flush=True)
+                # capture = 높이 보정 자동 고르기(fix "auto")가 원래 자세를 잴 촬영 원본 (통합 기록 R20). 폴더 입력은 input_map/_unzip 이 없어 넘겨야 잼
+                extras = {}                                     # 자세 보정 고르기가 잰 되돌아온 자리(프레임 · 점) — 진단이 다시 계산하지 않게 (experiments/engine_speed)
+                try:
+                    try:
+                        stray_mesh.build(mp, build, log=logf, capture=ctx.get("capture") or ctx["input"], extras=extras, color_ready=cv.wait_color if cv else None)
+                        if cv is not None:
+                            sm = cv.finish(strict=True)         # 색이 다 나왔는지 · stray_meta.json
+                    except stray.ColorMissing as e:             # 드묾 (영상이 자세 줄보다 짧음 등): 번호를 다시 매겨야 해서 변환 · 메쉬를 차례로 다시 — 결과는 예전 방식과 같음
+                        cv.abort()
+                        cv = None
+                        logf(f"[input] 색이 없는 키프레임이 있어 변환 · 메쉬를 차례로 다시 돌림 — {e}")
+                        sm = stray.convert(ctx["capture"], mp)
+                        extras = {}
+                        stray_mesh.build(mp, build, log=logf, capture=ctx["capture"], extras=extras)
                     ctx["_revisit_input"] = extras.get("revisit")
-            except stray.CaptureError as e:                     # stray_mesh.MeshError 도 여기로 — 쓸 장 없음 · 해상도 불일치 · 메쉬 빔
-                return Result(FAIL, "촬영본에서 형상을 만들지 못함", metrics=dict(stray=sm), messages=[str(e)])
+                except stray.CaptureError as e:                 # stray_mesh.MeshError 도 여기로 — 쓸 장 없음 · 해상도 불일치 · 메쉬 빔
+                    if cv is not None and cv.error is not None:   # 색 꺼내기(영상 디코딩 · 인코딩)가 깨진 것 — 메쉬 단계가 기다리다 받음 → 변환 실패로 알림
+                        cv.abort()
+                        return Result(FAIL, str(cv.error))
+                    if cv is not None:
+                        cv.abort()
+                    return Result(FAIL, "촬영본에서 형상을 만들지 못함", metrics=dict(stray=sm), messages=[str(e)])
+                if fresh:                                       # 어디에 걸리는지 (experiments/engine_speed) — zip 풀기 · 깊이 · (색 + 메쉬 겹침)
+                    logf(f"[input] zip 풀기 {t_un - t_in:.1f}s · 깊이 · 자세 {t_dp - t_un:.1f}s · 색 꺼내기 + 메쉬 ({'겹침' if cv else '차례로'}) {time.time() - t_dp:.1f}s "
+                         f"({sm.get('keyframes')}장 · 디코딩 {sm.get('video_decode')})")
             ctx["mesh_rebuilt"] = True                          # --resume 이어도 변환(USD · visual.ply · transform.json)을 다시 — 예전 메쉬 것이 남지 않게 (통합 기록 R15)
         ctx["source"], ctx["map_root"], ctx["kind"], k, up = "stray", mp, "glb", "glb", "z"
     if k == "glb":
@@ -135,9 +161,78 @@ def s_input(ctx):
     return r
 
 
+def _cfg_out(cfg_path):
+    """빌드 설정의 out (없으면 설정 파일의 폴더) — 보정 설정은 build/corrected 에 만듦 (s_correct)"""
+    import yaml
+    try:
+        o = (yaml.safe_load(open(cfg_path, encoding="utf-8")) or {}).get("out")
+    except Exception:
+        o = None
+    return os.path.expanduser(o) if o else os.path.dirname(cfg_path)
+
+
+FIX_COLLISION_LINES = ["collision:", "  low_h_m: 0.05", "  min_cluster_tris_after: 100", ""]   # 두 겹 바닥 보정 (GLB · 아이폰 원본) — s_correct · _speculate 가 같은 줄을 씀
+
+
+def _speculate(ctx):
+    """두 겹 바닥 보정 빌드를 진단과 **겹쳐 미리** 만듦 (experiments/engine_speed 5 장 — 분기 예측처럼: 촬영본 9 개 중 6 개가 이 보정을 받았고, 설정은 늘 같은 줄).
+    변환 직후 build/corrected 에 glb_to_usd 를 따로 띄워 두고, 보정 단계가 두 겹 바닥을 고치기로 하면 그 결과를 그대로 씀 (변환 25~40 s 를 기다리지 않음).
+    안 쓰게 되면 (보정 없음 · 판만) 지움 — 남는 코어로 한 일이라 시간은 안 늘고, 디스크 쓰기만 헛일. 기본이 이미 5 cm 넘게 지우는 설정(stuck)이면 띄우지 않음"""
+    if ctx.get("corrected") or ctx.get("diagnose_only") or ctx["kind"] != "glb" or os.environ.get("S2S_SPECULATE", "1") == "0":
+        return
+    base_low = _base_low_h(ctx["config"])
+    if base_low is not None and base_low >= 0.05:
+        return
+    build = os.path.dirname(ctx["config"])
+    out2, cfg2, log2 = os.path.join(build, "corrected"), os.path.join(build, "auto_config_corrected.yaml"), os.path.join(build, "corrected.log")
+    shutil.rmtree(out2, ignore_errors=True)
+    lines = ["# scan2sim 보정: 두 겹 바닥을 고친 설정 — 진단과 겹쳐 미리 만듦 (보정 단계가 쓰기로 하면 그대로 씀)", f"base: {os.path.basename(ctx['config'])}",
+             f"out: {out2.replace(os.sep, '/')}"] + FIX_COLLISION_LINES
+    open(cfg2, "w", encoding="utf-8", newline=chr(10)).write(chr(10).join(lines))
+    fh = open(log2, "w", encoding="utf-8")
+    fh.write(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} glb_to_usd (미리 만드는 보정 빌드) --config {cfg2}\n")
+    fh.flush()
+    proc = subprocess.Popen([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2], stdout=fh, stderr=subprocess.STDOUT,
+                            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"))
+    ctx["_spec"] = dict(proc=proc, fh=fh, cfg=cfg2, out=out2, log=log2, lines=FIX_COLLISION_LINES, t0=time.time())
+
+
+def _spec_take(ctx, want_lines):
+    """미리 만든 보정 빌드를 씀 → (out, rc, 기다린 초) · 없거나 설정이 다르면 None. 안 쓰면 _spec_drop"""
+    sp = ctx.pop("_spec", None)
+    if sp is None:
+        return None
+    if list(sp["lines"]) != list(want_lines):
+        _spec_drop(ctx, sp)
+        return None
+    t = time.time()
+    rc = sp["proc"].wait()
+    sp["fh"].close()
+    with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:   # 따로 쓴 로그를 본 로그에 이어 붙임
+        fh.write(open(sp["log"], encoding="utf-8", errors="replace").read())
+    return sp["out"], rc, round(time.time() - t, 1)
+
+
+def _spec_drop(ctx, sp=None):
+    """미리 만든 보정 빌드를 안 씀 — 돌고 있으면 세우고 폴더를 지움"""
+    sp = sp or ctx.pop("_spec", None)
+    if sp is None:
+        return
+    if sp["proc"].poll() is None:
+        sp["proc"].kill()
+        sp["proc"].wait()
+    sp["fh"].close()
+    shutil.rmtree(sp["out"], ignore_errors=True)
+    for p in (sp["log"], sp["cfg"]):
+        try:
+            os.remove(p)
+        except OSError:                                         # 없거나 (Windows) 죽인 프로세스가 아직 쥐고 있음 — 남겨 둠
+            pass
+
+
 def s_convert(ctx):
     """기존 파이프라인으로 메쉬 · 충돌 · USD 를 만든다 (GLB: glb_to_usd.py · 맵 폴더: check_input.py + build_usd.py)."""
-    py, log, out = sys.executable, ctx.path("log.txt"), os.path.dirname(ctx["config"])
+    py, log, out = sys.executable, ctx.path("log.txt"), _cfg_out(ctx["config"])
     if ctx.get("resume") and not ctx.get("mesh_rebuilt") and os.path.exists(os.path.join(out, "report.json")):
         rc = 0                                                  # --resume: 이미 만든 빌드를 그대로 씀 (진단 · 묶음만 다시)
     elif ctx["kind"] == "map_folder":
@@ -147,7 +242,10 @@ def s_convert(ctx):
         rc = _call([py, os.path.join(PIPE, "run.py"), "--config", ctx["config"], "--from", "tsdf", "--no-preview"], log)
     else:
         rc = _call([py, os.path.join(PIPE, "glb_to_usd.py"), "--config", ctx["config"]], log)
-    return _built(ctx, out, rc)
+    r = _built(ctx, out, rc)
+    if r.status != FAIL and not ctx.get("corrected"):
+        _speculate(ctx)                                         # 두 겹 바닥 보정 빌드를 진단과 겹쳐 미리 (아이폰 원본 · GLB)
+    return r
 
 
 def _built(ctx, out, rc):
@@ -165,6 +263,42 @@ def _built(ctx, out, rc):
     return r
 
 
+def _visual_scene(vp):
+    """build/visual.ply → (경로, mtime, RaycastingScene) — 진단 · 보정 · stray_quality 가 같이 쓰는 광선 구조 (큰 메쉬는 수 초)"""
+    import open3d as o3d
+    mt = os.path.getmtime(vp)
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(o3d.io.read_triangle_mesh(vp)))
+    return vp, mt, sc
+
+
+def _start_background(ctx):
+    """진단이 쓸 것 가운데 Nav2 지도가 필요 없는 것을 뒤 스레드에서 미리 — Nav2(subprocess, 주 스레드가 놀고 있음)와 진단 앞부분에 겹침 (experiments/engine_speed 5 장):
+    visual.ply 광선 구조 → (아이폰 원본) 복원 정확도(stray_quality) → 되돌아온 자리(stray_revisit, 입력 단계의 점을 그대로). 결과는 차례로 할 때와 같음 (같은 함수 · 같은 입력).
+    ctx["_bg"] = {scene, quality, revisit}: Future — 진단이 쓰는 자리에서 .result(). 보정 뒤 진단은 quality · revisit 을 ctx 에서 쓰므로 다시 띄우지 않음"""
+    from concurrent.futures import ThreadPoolExecutor
+    vp = os.path.join(ctx["build"], "visual.ply")
+    if "_bg" in ctx or not os.path.exists(vp):
+        return
+    ex = ThreadPoolExecutor(1, thread_name_prefix="s2s-bg")
+    bg = dict(scene=ex.submit(_visual_scene, vp))
+    if ctx.get("source") == "stray" and not ctx.get("corrected"):
+        if "stray_quality" not in ctx:
+            from . import stray_quality
+
+            def quality():
+                sc = bg["scene"].result()
+                return stray_quality.measure(ctx["out"], capture=ctx["input"], visual_scene=sc)
+            bg["quality"] = ex.submit(quality)
+        if "stray_revisit" not in ctx:
+            from . import stray_revisit
+            prev = ctx.get("_revisit_input") or {}
+            kw = dict(cached=prev["cache"], every_s=prev.get("every_s", 0.1)) if prev.get("cache") else {}
+            bg["revisit"] = ex.submit(stray_revisit.measure, ctx["out"], capture=ctx["input"], **kw)
+    ex.shutdown(wait=False)
+    ctx["_bg"] = bg
+
+
 def s_nav2(ctx):
     """충돌 메쉬로 Nav2 지도를 만든다 (D 의 sim/nav2/make_map.py 그대로)."""
     out = ctx.path("bundle", "nav2", ".keep")[:-len(".keep")]
@@ -172,6 +306,7 @@ def s_nav2(ctx):
     if not os.path.exists(mm):
         # 지도가 없으면 진단 · 보정 · 묶음이 모두 못 돎(빈 바닥을 지도에서 찾음) — 건너뛰지 않고 여기서 멈춤 (통합 기록 R12: 전에는 다음 단계가 KeyError 로 죽었음)
         return Result(FAIL, "Nav2 지도를 만드는 도구가 없음", messages=["저장소의 sim/nav2/make_map.py 가 있어야 함 — recon/ 만 복사했다면 sim/ 도 함께 둘 것"])
+    _start_background(ctx)                                      # 지도를 만드는 동안 진단의 지도 없이 되는 부분을 미리
     if _call([sys.executable, mm, ctx["usd_mesh"], out, "--route", ""], ctx.path("log.txt")) or not os.path.exists(os.path.join(out, "map.pgm")):
         return Result(FAIL, "Nav2 지도 생성 실패", messages=["자세한 내용: log.txt"])
     import yaml
@@ -313,6 +448,12 @@ def s_diagnose(ctx):
     import open3d as o3d
     if "nav2_free" not in ctx:                                  # --force 로 지도 없이 넘어온 경우
         return Result(FAIL, "Nav2 지도가 없어 진단할 수 없음", messages=["진단은 지도의 빈 바닥에서 표본을 뽑음 — 앞의 nav2 단계가 실패한 이유를 볼 것"])
+    bg, tms, t_ = ctx.pop("_bg", None) or {}, {}, time.time()   # nav2 동안 뒤에서 미리 만든 것 (_start_background) · 어디에 걸리는지 (log.txt 의 [diagnose])
+
+    def mark(name):
+        nonlocal t_
+        tms[name] = round(time.time() - t_, 1)
+        t_ = time.time()
     xy, _ = _free_xy(ctx, ROBOT_RADIUS_M, step=4)
     if len(xy) < 50:
         return Result(FAIL, "진단할 빈 바닥이 거의 없음")
@@ -320,6 +461,7 @@ def s_diagnose(ctx):
     ground = Ground.load(gp) if os.path.exists(gp) else Ground()
     zf = ground.height(xy)
     lay, where = measure(ctx["usd_mesh"], "Collision", xy, zf + 1.0)
+    mark("충돌 층")
     m = dict(samples=lay["samples"], floor_single_pct=lay["single_pct"], floor_double=lay["double_within_3cm"], floor_double_pct=lay["double_pct"], floor_under=lay["under_3_to_30cm"])
     r = Result(PASS, "", metrics=m)
     if lay["double_within_3cm"]:
@@ -336,9 +478,15 @@ def s_diagnose(ctx):
     vp = os.path.join(ctx["build"], "visual.ply")               # 보이는 바닥 ↔ 충돌 바닥
     ok = hi = two = h2 = None
     if os.path.exists(vp):
-        vis = o3d.io.read_triangle_mesh(vp)
-        sc = o3d.t.geometry.RaycastingScene()
-        sc.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(vis))
+        sc = None
+        if bg.get("scene") is not None:                         # nav2 동안 뒤에서 만든 구조 — 같은 파일이면 그대로
+            try:
+                p_, mt_, sc_ = bg["scene"].result()
+                sc = sc_ if p_ == vp and mt_ == os.path.getmtime(vp) else None
+            except Exception:
+                sc = None
+        if sc is None:
+            _, _, sc = _visual_scene(vp)
         pp, pid = os.path.join(ctx["build"], "floor_patch.ply"), -1
         # 판이 없는(보정 전) 장면은 보정 단계의 구멍 찾기(_patch_mask)가 다시 씀 — 큰 메쉬(방 하나 240만 삼각형)는 이 구조를 만드는 데만 수 초~수십 초
         # 이 구조에는 visual.ply 말고 넣지 말 것 — stray_quality.measure(visual_scene=…) 가 visual.ply 하나로 만든 구조라고 가정함 (통합 기록 R14)
@@ -390,9 +538,11 @@ def s_diagnose(ctx):
         if runs:
             r.warn(f"보이는 바닥이 3~12 cm 솟은 자리가 0.6 m 넘게 이어진 곳 {len(runs)}군데 (가장 긴 것 {runs[0][0]} m, 위치 ({runs[0][1]}, {runs[0][2]})) — 문턱 · 턱일 수 있음. "
                    "충돌 바닥에는 이 솟음이 없어 시뮬에서는 그냥 지나감. 실제 턱이면 시뮬 결과가 실제보다 좋게 나옴")
+    mark("보이는 바닥")
     from .checks import obstacle_match                         # 보이는 물체 ↔ 충돌 물체 (라이다가 보는 것과 Nav2 지도가 같은가)
     om = obstacle_match(ctx["usd_mesh"], ground, ctx["nav2"], ctx["nav2_free"])
     m["obstacle_match"] = om
+    mark("장애물 대조")
     # 다닐 수 있는 모양인가: 빈 바닥이 한 덩어리인지 · (아이폰 원본) 촬영자가 걸어간 길이 지도에서 빈 자리인지.
     # 왕복 촬영에서 자세가 틀어지면 같은 복도가 다른 높이 · 위치로 겹쳐 찍혀, 걸어간 자리가 장애물이 되고 빈 바닥이 끊김 (인문대 2층 촬영 11.25: 걸어간 길의 43% 가 장애물)
     from .checks import drivable
@@ -439,10 +589,12 @@ def s_diagnose(ctx):
         r.messages.append("천장이 있음 — 씬 루트에 그림자 설정을 넣음 (안 넣으면 Isaac Sim 화면 밝기 0)")
     elif p["shadow_fix"]:
         r.messages.append(f"천장이 일부만 찍힘 (빈 바닥 위 {cov:.0f}%) — 그 아래가 어두워지지 않게 씬 루트에 그림자 설정을 넣음")
+    mark("다닐 수 있는 모양")
     if ctx.get("source") == "stray":                            # 아이폰 원본: 안 쓴 프레임 깊이 ↔ 맵 (B 의 stray_quality, 통합 기록 R3)
         from . import stray_quality
         try:
-            q = ctx.get("stray_quality") or stray_quality.measure(ctx["out"], capture=ctx["input"], visual_scene=ctx.get("_vis_scene"))
+            q = ctx.get("stray_quality") or (bg["quality"].result() if bg.get("quality") is not None else   # nav2 · 진단 앞부분과 겹쳐 뒤에서 잰 것 (같은 함수 · 같은 입력)
+                                             stray_quality.measure(ctx["out"], capture=ctx["input"], visual_scene=ctx.get("_vis_scene")))
             ctx["stray_quality"] = q
             m["stray_quality"] = {k: q.get(k) for k in ("frames", "median_cm", "p90_cm", "within_2cm_pct", "hit_pct", "verdict")}
             r.messages.append(q["summary"])
@@ -459,7 +611,7 @@ def s_diagnose(ctx):
             # 그때의 프레임 간격(every_s — 긴 촬영은 0.1 s 보다 넓음)을 따르므로 긴 촬영의 진단 수치는 전보다 성긴 프레임으로 잰 값 (짧은 촬영은 같음)
             prev = ctx.get("_revisit_input") or {}
             kw = dict(cached=prev["cache"], every_s=prev.get("every_s", 0.1)) if prev.get("cache") else {}
-            rv = ctx.get("stray_revisit") or stray_revisit.measure(ctx["out"], capture=ctx["input"], **kw)
+            rv = ctx.get("stray_revisit") or (bg["revisit"].result() if bg.get("revisit") is not None else stray_revisit.measure(ctx["out"], capture=ctx["input"], **kw))
             rv.pop("cache", None)                                   # 프레임 · 점(수백 MB)은 여기까지 — 들고 있으면 뒤 계산이 느려짐 (JSON 에도 안 들어가게)
             ctx["_revisit_input"] = None
             ctx["stray_revisit"] = rv
@@ -471,7 +623,11 @@ def s_diagnose(ctx):
                 r.warn("되돌아온 자리가 크게 어긋나 있음 — 같은 곳이 두 번 겹쳐 찍혔을 수 있음. 다시 찍기를 권함 (긴 복도는 한 방향으로만)")
         except (SystemExit, Exception) as e:
             r.messages.append(f"되돌아온 자리 어긋남을 재지 못함: {e}")
+        mark("복원 정확도 · 되돌아온 자리")
     m["defects"] = _defects(ctx, ground, xy, where, lay, ok, hi, two, h2, blocked_xy)
+    mark("결함 목록")
+    with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:
+        print(f"[diagnose{' 보정 뒤' if ctx.get('corrected') else ''}] " + " · ".join(f"{k} {v}s" for k, v in tms.items()) + (" (뒤에서 미리: " + ", ".join(k for k in bg) + ")" if bg else ""), file=fh, flush=True)
     if m["defects"].get("no_visible_floor") and ctx.get("kind") == "glb" and not ctx.get("corrected") and not ctx.get("diagnose_only"):
         ctx.setdefault("needs", {})["no_visible_floor"] = True  # 보정 단계에서 둘레 바닥 색 판으로 덮음 (통합 기록 R9)
     r.summary = f"빈 바닥 표본 {lay['samples']:,} · 바닥 한 겹 {lay['single_pct']}% · 두 겹 {lay['double_within_3cm']}" + (f" · 보이는 바닥 없음 {m['visible_floor_missing_pct']}%" if "visible_floor_missing_pct" in m else "")
@@ -575,9 +731,11 @@ def s_correct(ctx):
     보이는 바닥 없음 (GLB · 아이폰 원본) → 그 구멍을 둘레 바닥 색의 판(FloorPatch)으로 덮음. 충돌은 그대로 (통합 기록 R9)."""
     needs = ctx.get("needs") or {}
     if not needs:
+        _spec_drop(ctx)                                         # 미리 만들던 보정 빌드는 안 씀
         return Result(SKIP, "진단에 걸린 항목이 없어 보정하지 않음")
     before = next(d for d in ctx["results"] if d["stage"] == "diagnose")["metrics"]
-    cfg2 = os.path.join(os.path.dirname(ctx["config"]), "auto_config_corrected.yaml")
+    build = os.path.dirname(ctx["config"])
+    cfg2 = os.path.join(build, "auto_config_corrected.yaml")
     glb = ctx["kind"] == "glb"
     lines = [f"# scan2sim 보정: 진단에 걸린 항목({', '.join(needs)})을 고친 설정", f"base: {os.path.basename(ctx['config'])}"]
     how, patch, stuck = [], None, False
@@ -588,8 +746,9 @@ def s_correct(ctx):
         stuck = True
         how.append(f"두 겹 바닥은 이 보정으로 고치지 못함 — 기본 설정이 이미 충돌에서 바닥 위 {base_low * 100:.0f} cm 아래를 지우고 있어, 남은 겹침은 그보다 높은 자리임 "
                    "(문턱을 5 cm 로 낮추면 낮은 조각이 더 남으므로 낮추지 않음)")
-    elif needs.get("double_floor") and glb:
-        lines += ["collision:", "  low_h_m: 0.05", "  min_cluster_tris_after: 100", ""]
+    rebuild = bool(needs.get("double_floor") and glb and not stuck)   # 충돌 메쉬를 다시 만듦 → build/corrected (변환 직후 미리 만들어 둔 것이 있으면 그것 — _speculate)
+    if rebuild:
+        lines += [f"out: {os.path.join(build, 'corrected').replace(os.sep, '/')}"] + FIX_COLLISION_LINES
         how.append("충돌 메쉬에서 바닥 위 5 cm 아래의 것을 지움 (보이는 메쉬는 그대로)")
     elif needs.get("double_floor"):                             # 맵 폴더 · 아이폰 원본: 바닥 한 장은 이미 깔려 있고, 걸리는 것은 그 위에 남은 낮은 조각 (틀의 기본 5 cm · 3 cm 를 넘긴 것)
         lines += ["single_floor:", "  collision_low_h_m: 0.10", "  collision_flat_h_m: 0.06", ""]
@@ -607,13 +766,28 @@ def s_correct(ctx):
     if patch is not None or stuck:
         _mark_not_fixed(ctx, None if patch is None else patch["regions"], stuck)
     if len(lines) == 2:
+        _spec_drop(ctx)
         if stuck:                                               # 두 겹 바닥이 그대로 남음 — 보정 뒤에도 남은 것과 같게 실패로 (물리 엔진이 멈출 수 있음)
             return Result(FAIL, "충돌 바닥 두 겹이 남음 — 이 설정에서는 보정으로 고칠 수 없음", metrics=dict(floor_patch=patch), messages=how)
         return Result(SKIP, "고칠 수 있는 자리가 없어 보정하지 않음", metrics=dict(floor_patch=patch), messages=how)
+    spec = _spec_take(ctx, FIX_COLLISION_LINES) if rebuild else _spec_drop(ctx)   # 미리 만든 보정 빌드 (out, rc, 기다린 초) — 같은 설정일 때만
     open(cfg2, "w", encoding="utf-8", newline=chr(10)).write(chr(10).join(lines))
     ctx["config"], ctx["corrected"], ctx["resume"] = cfg2, True, False   # 보정은 반드시 다시 만듦 (--resume 이어도)
-    steps = (("convert", s_convert), ("nav2", s_nav2))
-    if {k for k in needs if not (stuck and k == "double_floor")} == {"no_visible_floor"} and glb:
+    steps, spec_used = (("convert", s_convert), ("nav2", s_nav2)), False
+    if spec is not None and spec[1] == 0:                       # 변환 직후 진단과 겹쳐 미리 만든 보정 빌드가 있음 → 변환을 기다리지 않음 (experiments/engine_speed 5 장)
+        r = _built(ctx, spec[0], 0)
+        rc = 0
+        if r.status != FAIL and needs.get("no_visible_floor") and patch and patch["cells"]:
+            rc = _call([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2, "--patch-only"], ctx.path("log.txt"))   # 판은 그 위에 더함
+            r = _built(ctx, spec[0], rc) if rc == 0 else Result(FAIL, f"판 더하기 종료 코드 {rc}")
+        if r.status != FAIL:
+            steps, spec_used = (("nav2", s_nav2),), True
+            how.append(f"두 겹 바닥 보정 빌드는 진단과 겹쳐 미리 만들어 둔 것을 씀 (기다림 {spec[2]} s)")
+        else:
+            how.append(f"미리 만든 보정 빌드를 쓰지 못해 다시 만듦: {r.summary}")
+    elif spec is not None:
+        how.append(f"미리 만든 보정 빌드가 실패해(종료 코드 {spec[1]}) 다시 만듦 — log.txt")
+    if not spec_used and {k for k in needs if not (stuck and k == "double_floor")} == {"no_visible_floor"} and glb:
         # 판만 더함: 판은 보이는 부분이라 충돌 · Nav2 지도 · 바닥 높이가 그대로 — 변환 · 지도를 처음부터 다시 하지 않음 (통합 기록 R16, 복도 왕복 촬영본의 보정 단계 209초 → 10초, 결과 USD 는 prim 순서만 다름).
         # 판을 더할 수 없는 빌드(floor_samples.npz 가 없는 예전 빌드 등)면 종료 코드 2 → 전과 같이 처음부터
         rc = _call([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2, "--patch-only"], ctx.path("log.txt"))
@@ -656,7 +830,7 @@ def s_correct(ctx):
     if new_free and new_free["defects"]:
         S.append(f"새로 빈 바닥 {new_free['area_m2']} m² 에서 새로 진단 {sum(new_free['defects'].values())}곳")
     out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if not (stuck and k == "double_floor") and (k != "no_visible_floor" or (patch and patch["cells"]))], before=before, after=after, floor_patch=patch, patch_only=not steps,
-                                                    new_free=new_free),
+                                                    new_free=new_free, speculated=spec_used, build=os.path.relpath(ctx["build"], ctx["out"]).replace(os.sep, "/")),
                  messages=how + r.messages)
     ctx["floor_patch"] = patch
     return out
@@ -665,6 +839,14 @@ def s_correct(ctx):
 def s_bundle(ctx):
     """Isaac Sim 에 올릴 묶음: 씬 루트 제안(천장이 있으면 그림자 설정) · 시작 자세 · 시험 경로 · 목록."""
     b = os.path.dirname(ctx["nav2"]["dir"].rstrip("/\\"))
+    from concurrent.futures import ThreadPoolExecutor
+    ex = ThreadPoolExecutor(1, thread_name_prefix="s2s-preview")
+    try:                                                        # 화면용 GLB: 엔진이 줄여서 써 두고 서버는 주기만 함 (D 11.24). 못 만들어도 묶음은 그대로.
+        from . import preview                                   # USD 복사 · 씬 루트 쓰기와 겹쳐 뒤 스레드에서 (experiments/engine_speed 5 장)
+        pv = ex.submit(preview.write, ctx["usd_mesh"], ctx.path("preview.glb"))
+    except Exception as e:
+        pv = ex.submit(lambda: (_ for _ in ()).throw(e))
+    ex.shutdown(wait=False)
     xy, d = _free_xy(ctx, ROBOT_RADIUS_M)
     k = int(np.argmax(d))                                       # 가장 넓은 자리에서 출발
     start = xy[k]
@@ -767,15 +949,14 @@ over "World"
 }}
 '''
     open(os.path.join(b, "scene_root.usda"), "w", encoding="utf-8", newline="\n").write(alone)
-    files = sorted(os.path.relpath(os.path.join(dp_, f), b).replace(os.sep, "/") for dp_, _, fs in os.walk(b) for f in fs if f != ".keep")
+    files = sorted(os.path.relpath(os.path.join(dp_, f), b).replace(os.sep, "/") for dp_, _, fs in os.walk(b) for f in fs if f not in (".keep", "bundle.json"))   # 목록 자신은 빼고 (전에는 지난 번 것이 남아 있으면 세어져 9 · 10 개가 오락가락)
     json.dump(dict(name=ctx["name"], input=os.path.basename(os.path.normpath(ctx["input"])), kind=ctx["kind"], files=files), open(os.path.join(b, "bundle.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     ctx["bundle"] = b
     r = Result(PASS, f"묶음 파일 {len(files)}개 · 시작 ({pose['x']}, {pose['y']}) {pose['yaw_deg']}° · 여유 {pose['clearance_m']} m", metrics=dict(start_pose=pose, files=len(files), shadow_overrides=len(vis) if shadow else 0))
     if d[k] < 0.5:
         r.warn(f"가장 넓은 자리의 여유가 {d[k]:.2f} m 뿐임 — 로봇이 다니기 좁음")
-    try:                                                        # 화면용 GLB: 엔진이 줄여서 써 두고 서버는 주기만 함 (D 11.24). 못 만들어도 묶음은 그대로
-        from . import preview
-        r.metrics["preview"] = preview.write(ctx["usd_mesh"], ctx.path("preview.glb"))
+    try:
+        r.metrics["preview"] = pv.result()
     except Exception as e:
         r.metrics["preview"] = dict(error=f"{type(e).__name__}: {e}")
         r.messages.append(f"화면용 파일(preview.glb)을 만들지 못함: {type(e).__name__}: {e}")
@@ -789,6 +970,7 @@ def s_verify(ctx):
 
 def s_report(ctx):
     """단계별 판정을 한 장으로."""
+    _spec_drop(ctx)                                             # 앞 단계가 실패해 보정까지 못 갔으면 미리 만들던 보정 빌드를 세움
     res = ctx.get("results", [])
     worst = FAIL if any(d["status"] == FAIL for d in res) else WARN if any(d["status"] == WARN for d in res) else PASS
     unusable = ctx.get("unusable") or []                        # 단계는 끝까지 돌았지만(묶음 · 화면용 파일은 나옴) 이 맵으로는 주행할 수 없는 경우 — 진단이 남김

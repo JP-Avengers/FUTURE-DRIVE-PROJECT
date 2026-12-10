@@ -157,6 +157,26 @@ trade-off (결과가 바뀌는 것):
 - zip 풀기 4 ~ 13 s (이 PC). 서버는 `server_check.sh` 로.
 - 큰 메쉬의 USD 변환 26 ~ 48 s + 보정 31 ~ 39 s — 이제 TSDF 메쉬 자체(900 만 삼각형)와 USD 쓰기.
 
+### 4-4. 세 번째 판 — 파이프라이닝 (12/10 낮, 사용자: "컴퓨터구조의 파이프라인 기법처럼 겹쳐라 · 결과는 같거나 더 좋아야")
+
+단계가 차례로 도는 것을, 서로 안 읽는 일끼리 **겹치게** 했다. 결과는 바이트까지 같은 것만 (아래 "확인"). 끄는 스위치는 모두 환경 변수.
+
+| # | 겹친 것 | 어떻게 | 끄기 |
+|---|---|---|---|
+| 1 | **색 꺼내기 ‖ 메쉬** (input) | 키프레임 번호는 깊이 · 자세만으로 정해지므로(영상은 색만 줌) 깊이 · calib · 자세를 먼저 쓰고(`Converter.depth`), 영상 디코딩 + jpg 쓰기는 **따로 띄운 프로세스**(`Converter.start_color`)가 하는 동안 `stray_mesh.build` 가 자세 보정 · TSDF 를 돈다. 메쉬가 장의 색을 읽을 때만 그 장이 끝났는지 기다림(`color_ready`). 영상이 자세보다 짧아 색이 없는 장이 나오면(`ColorMissing`) 예전처럼 차례로 다시 | `S2S_PIPELINE=0` (차례로) · `S2S_COLOR_PROC=0` (프로세스 대신 스레드) · `S2S_COLOR_THREADS` |
+| 2 | **보정 빌드 미리 만들기** (분기 예측) | 촬영본 9 개 중 6 개가 "두 겹 바닥" 보정을 받고 그 설정은 늘 같은 세 줄. 변환이 끝나자마자 `build/corrected/` 에 보정 빌드를 따로 띄워 두고(`stages._speculate`) nav2 · 진단과 겹침. 보정 단계가 두 겹 바닥을 고치기로 하면 그 결과를 그대로 씀(`correct.speculated`) — 변환 25 ~ 50 s 를 안 기다림. 안 쓰면 지움 | `S2S_SPECULATE=0` |
+| 3 | **진단 수치를 nav2 와 겹침** | nav2(subprocess) 동안 주 프로세스는 놀았음 → 그때 `visual.ply` 광선 구조 · `stray_quality` · `stray_revisit` 을 뒤 스레드로(`stages._start_background`), 진단은 받기만 | (없음 — 스레드) |
+| 4 | **충돌 메쉬 ‖ 보이는 메쉬** (glb_to_usd) | 충돌 메쉬 줄이기(정점 모으기 · 덩이 · pyfqmr, 가장 오래 걸림)를 미리 띄운 프로세스(`collision_start`)가 하는 동안 주 프로세스는 바닥 · 경로 · `visual.ply` · `transform.json` 을 씀. PLY 입력은 trimesh 대신 open3d 로 읽음 (같은 값, 4 ~ 5 배 빠름) | `S2S_COLLISION_PROC=0` |
+| 5 | 묶음 `preview.glb` ‖ USD 복사 | 뒤 스레드 | (없음) |
+
+처음 스레드로 한 1 번은 **느려졌다** (복지관 3 층 input 65.7 → 88.8 s): cv2 가 GIL 을 놓아도 스레드 8 개가 GIL 을 계속 다투어 같은 프로세스의 파이썬 일(맵 읽기 0.5 → 10 s · 자세 보정 3 → 17 s)이 굶음. 프로세스로 바꾸니 GIL 이 따로라 겹침이 됨.
+
+확인 (복지관 3 층, 옛 엔진 `19a965e` 출력과 견줌 — `eng2/cmp_out.py`): 키프레임 rgb · depth · full · calib 1,155 장 해시 동일 · 자세 · `mesh_raw.ply` · `visual.ply` · Nav2 지도 · `preview.glb` · 보정 전후 결함 목록 · `stray_quality.json` 동일 · USD 메쉬의 prim · 정점 · 면 동일. glb_to_usd 4 번은 인문대 4 층 60 fps(638 만)에서 `visual.ply` · USD 내용 · 경로 · 바닥 표본 모두 동일. 미리 만들기를 끈 길(`S2S_SPECULATE=0`) · 보정을 건너뛰는 촬영본(강의실 — `build/corrected/` 가 지워짐) · 영상이 자세보다 30 장 짧은 가짜 촬영본(ColorMissing → 차례로 다시, 키프레임 185 장 전부 전 엔진과 해시 동일)도 확인. `tests/run.sh` TESTS_OK (552 s).
+
+측정은 아래 (전원 연결 · 혼자 돌렸을 때만 믿을 것 — 배터리면 모든 단계가 2 배 느리게 나옴, 12/10 낮에 한 번 당함).
+
+<!-- 4-4 표: 전원 연결 뒤 채움 -->
+
 ## 5. 누가 고치나 (원래 계획)
 
 | 항목 | 파일 | 주인 |
