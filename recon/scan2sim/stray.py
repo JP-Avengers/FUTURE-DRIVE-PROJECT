@@ -100,7 +100,7 @@ WORKERS = os.cpu_count() or 4                                   # 키프레임�
 DECODE_QUEUE = 3 * WORKERS                                      # 디코딩 스레드가 앞서 꺼내 둘 수 있는 장 수 (1920×1440 한 장 8.3 MB → 24장 ≈ 200 MB)
 COLOR_THREADS = int(os.environ.get("S2S_COLOR_THREADS", WORKERS))   # 색 단계(프로세스)의 인코딩 스레드 수 — 메쉬 단계와 겹칠 때 코어를 나누려고 줄일 수 있음
 FULL_QUALITY = 95                                               # 원래 크기 키프레임(keyframes/full) jpg 품질 — 텍스처용, 영상을 다시 풀지 않게 (S2S_KEEP_FULL=0 이면 안 씀)
-UNZIP_THREADS = int(os.environ.get("S2S_UNZIP_THREADS", "8"))                                               # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일 (engine_speed/README.md)
+UNZIP_THREADS = int(os.environ.get("S2S_UNZIP_THREADS", "8" if os.name == "nt" else "1"))                   # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일, 리눅스 서버는 반대로 1 개가 가장 빠름 (0.8 · 8 개 3.1 s — engine_speed/README.md 4-4)
 
 
 STALE =("stray_meta.json", "trajectory_camera_optical.txt", "pose_fix.json", "floor_fix.json", "stray_quality.json", "stray_revisit.json")   # convert 가 시작할 때 지우는 예전 결과
