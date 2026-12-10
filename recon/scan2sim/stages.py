@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
@@ -193,9 +194,31 @@ def _speculate(ctx):
     fh.flush()
     # 낮은 우선순위로 — nav2 · 진단이 먼저 제 속도로 끝나고 이 빌드는 남는 코어로 (같은 우선순위면 셋이 코어를 나눠 보정 빌드 27 → 36 s · nav2 2 → 6 s, 인문대 4 층 30 fps 12/10)
     low = dict(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else dict(preexec_fn=lambda: os.nice(10))
-    proc = subprocess.Popen([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2], stdout=fh, stderr=subprocess.STDOUT,
-                            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"), **low)
-    ctx["_spec"] = dict(proc=proc, fh=fh, cfg=cfg2, out=out2, log=log2, lines=FIX_COLLISION_LINES, t0=time.time())
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    proc = subprocess.Popen([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2], stdout=fh, stderr=subprocess.STDOUT, env=env, **low)
+    sp = dict(proc=proc, fh=fh, cfg=cfg2, out=out2, log=log2, lines=FIX_COLLISION_LINES, t0=time.time(), nav2=None, dropped=False, lock=threading.Lock())
+
+    def chain():                                                # 빌드가 끝나면 그 충돌 메쉬로 Nav2 지도도 미리 — 보정의 판(FloorPatch)은 보이는 부분이라 지도(충돌만 봄)에 영향 없음
+        if proc.wait() != 0:
+            return
+        mm, rp = os.path.join(REPO, "sim", "nav2", "make_map.py"), os.path.join(out2, "report.json")
+        try:
+            mesh = json.load(open(rp, encoding="utf-8"))["usd"]["mesh"]
+        except Exception:
+            return
+        if not os.path.exists(mm) or not os.path.exists(mesh):
+            return
+        nd = os.path.join(out2, "nav2")
+        with sp["lock"]:
+            if sp["dropped"]:
+                return
+            fh.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} make_map (미리 만드는 보정 빌드의 지도) {mesh} {nd}\n")
+            fh.flush()
+            sp["nav2"] = subprocess.Popen([sys.executable, mm, mesh, nd, "--route", ""], stdout=fh, stderr=subprocess.STDOUT, env=env, **low)
+        sp["nav2"].wait()
+    sp["thread"] = threading.Thread(target=chain, name="s2s-spec", daemon=True)
+    sp["thread"].start()
+    ctx["_spec"] = sp
 
 
 def _spec_take(ctx, want_lines):
@@ -207,11 +230,19 @@ def _spec_take(ctx, want_lines):
         _spec_drop(ctx, sp)
         return None
     t = time.time()
-    rc = sp["proc"].wait()
-    sp["fh"].close()
-    with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:   # 따로 쓴 로그를 본 로그에 이어 붙임
-        fh.write(open(sp["log"], encoding="utf-8", errors="replace").read())
-    return sp["out"], rc, round(time.time() - t, 1)
+    rc = sp["proc"].wait()                                      # 빌드만 기다림 — 지도는 _spec_finish 가 (그 사이 판 더하기와 겹침)
+    return sp, rc, round(time.time() - t, 1)
+
+
+def _spec_finish(ctx, sp):
+    """미리 만든 보정 빌드의 지도까지 기다리고 따로 쓴 로그를 본 로그에 이어 붙임 → 지도 폴더 (없거나 실패면 None). 두 번 불러도 됨"""
+    sp["thread"].join()
+    if not sp["fh"].closed:
+        sp["fh"].close()
+        with open(ctx.path("log.txt"), "a", encoding="utf-8") as fh:
+            fh.write(open(sp["log"], encoding="utf-8", errors="replace").read())
+    nd = os.path.join(sp["out"], "nav2")
+    return nd if sp["nav2"] is not None and sp["nav2"].returncode == 0 and os.path.exists(os.path.join(nd, "map.pgm")) else None
 
 
 def _spec_drop(ctx, sp=None):
@@ -219,9 +250,13 @@ def _spec_drop(ctx, sp=None):
     sp = sp or ctx.pop("_spec", None)
     if sp is None:
         return
-    if sp["proc"].poll() is None:
-        sp["proc"].kill()
-        sp["proc"].wait()
+    with sp["lock"]:
+        sp["dropped"] = True
+        for p in (sp["proc"], sp["nav2"]):
+            if p is not None and p.poll() is None:
+                p.kill()
+                p.wait()
+    sp["thread"].join()
     sp["fh"].close()
     shutil.rmtree(sp["out"], ignore_errors=True)
     for p in (sp["log"], sp["cfg"]):
@@ -310,6 +345,20 @@ def s_nav2(ctx):
     _start_background(ctx)                                      # 지도를 만드는 동안 진단의 지도 없이 되는 부분을 미리
     if _call([sys.executable, mm, ctx["usd_mesh"], out, "--route", ""], ctx.path("log.txt")) or not os.path.exists(os.path.join(out, "map.pgm")):
         return Result(FAIL, "Nav2 지도 생성 실패", messages=["자세한 내용: log.txt"])
+    return _load_map(ctx, out)
+
+
+def _keep_before_map(ctx):
+    """보정 전 Nav2 지도를 ctx["_before_map"] 에 남김 (한 번만) — 보정 뒤 결함이 새로 빈 바닥의 것인지 가리는 데 씀 (통합 기록 R23)"""
+    if "_before_map" in ctx:
+        return
+    from scipy import ndimage
+    ctx["_before_map"] = dict(nav2=dict(ctx["nav2"]), free=ctx["nav2_free"].copy(),
+                              wide=ndimage.distance_transform_edt(ctx["nav2_free"]) * ctx["nav2"]["cell"] >= ROBOT_RADIUS_M)
+
+
+def _load_map(ctx, out):
+    """만들어진 Nav2 지도(out/map.pgm · map.yaml)를 ctx 에 올림 — s_nav2 와, 미리 만든 보정 빌드의 지도를 쓰는 s_correct 가 같이 씀"""
     import yaml
     from PIL import Image
     y = yaml.safe_load(open(os.path.join(out, "map.yaml"), encoding="utf-8"))
@@ -774,19 +823,31 @@ def s_correct(ctx):
     spec = _spec_take(ctx, FIX_COLLISION_LINES) if rebuild else _spec_drop(ctx)   # 미리 만든 보정 빌드 (out, rc, 기다린 초) — 같은 설정일 때만
     open(cfg2, "w", encoding="utf-8", newline=chr(10)).write(chr(10).join(lines))
     ctx["config"], ctx["corrected"], ctx["resume"] = cfg2, True, False   # 보정은 반드시 다시 만듦 (--resume 이어도)
-    steps, spec_used = (("convert", s_convert), ("nav2", s_nav2)), False
+    steps, spec_used, patch_only = (("convert", s_convert), ("nav2", s_nav2)), False, False
+    if rebuild:                                                 # 지도를 다시 만듦 → 보정 전 지도를 남겨 보정 뒤 결함이 새 빈 바닥의 것인지 가림 (통합 기록 R23)
+        _keep_before_map(ctx)
     if spec is not None and spec[1] == 0:                       # 변환 직후 진단과 겹쳐 미리 만든 보정 빌드가 있음 → 변환을 기다리지 않음 (experiments/engine_speed 5 장)
-        r = _built(ctx, spec[0], 0)
+        sp, out2 = spec[0], spec[0]["out"]
+        r = _built(ctx, out2, 0)
         rc = 0
         if r.status != FAIL and needs.get("no_visible_floor") and patch and patch["cells"]:
-            rc = _call([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2, "--patch-only"], ctx.path("log.txt"))   # 판은 그 위에 더함
-            r = _built(ctx, spec[0], rc) if rc == 0 else Result(FAIL, f"판 더하기 종료 코드 {rc}")
+            rc = _call([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2, "--patch-only"], ctx.path("log.txt"))   # 판은 그 위에 더함 (그동안 미리 만드는 지도가 돎)
+            r = _built(ctx, out2, rc) if rc == 0 else Result(FAIL, f"판 더하기 종료 코드 {rc}")
+        nd_spec = _spec_finish(ctx, sp)
         if r.status != FAIL:
             steps, spec_used = (("nav2", s_nav2),), True
             how.append(f"두 겹 바닥 보정 빌드는 진단과 겹쳐 미리 만들어 둔 것을 씀 (기다림 {spec[2]} s)")
+            if nd_spec:                                         # 그 빌드의 Nav2 지도도 미리 만들어 둠 → 묶음의 nav2/ 로 옮겨 올림 (판은 지도에 영향 없음)
+                nd = ctx.path("bundle", "nav2", ".keep")[:-len(".keep")]
+                for f in os.listdir(nd_spec):
+                    os.replace(os.path.join(nd_spec, f), os.path.join(nd, f))
+                if _load_map(ctx, nd).status != FAIL:
+                    steps = ()
+                    how[-1] += " · 그 지도도"
         else:
             how.append(f"미리 만든 보정 빌드를 쓰지 못해 다시 만듦: {r.summary}")
     elif spec is not None:
+        _spec_finish(ctx, spec[0])
         how.append(f"미리 만든 보정 빌드가 실패해(종료 코드 {spec[1]}) 다시 만듦 — log.txt")
     if not spec_used and {k for k in needs if not (stuck and k == "double_floor")} == {"no_visible_floor"} and glb:
         # 판만 더함: 판은 보이는 부분이라 충돌 · Nav2 지도 · 바닥 높이가 그대로 — 변환 · 지도를 처음부터 다시 하지 않음 (통합 기록 R16, 복도 왕복 촬영본의 보정 단계 209초 → 10초, 결과 USD 는 prim 순서만 다름).
@@ -796,12 +857,10 @@ def s_correct(ctx):
             r = _built(ctx, os.path.dirname(cfg2), rc)
             if r.status == FAIL:
                 return Result(FAIL, f"보정 뒤 판 더하기 실패: {r.summary}", messages=r.messages)
-            steps = ()
+            steps, patch_only = (), True
             how.append("판만 기존 USD 에 더함 — 변환 · Nav2 지도는 다시 하지 않음 (충돌이 그대로라 지도도 같음)")
-    if steps:                                                   # 지도를 다시 만듦 → 보정 전 지도를 남겨 보정 뒤 결함이 새 빈 바닥의 것인지 가림 (통합 기록 R23)
-        from scipy import ndimage
-        ctx["_before_map"] = dict(nav2=dict(ctx["nav2"]), free=ctx["nav2_free"].copy(),
-                                  wide=ndimage.distance_transform_edt(ctx["nav2_free"]) * ctx["nav2"]["cell"] >= ROBOT_RADIUS_M)
+    if steps:                                                   # 지도를 다시 만듦 (판만 더할 수 없어 처음부터 다시 만드는 때도) → 보정 전 지도를 남김 (R23)
+        _keep_before_map(ctx)
     for nm, fn in steps:
         r = fn(ctx)
         if r.status == FAIL:
@@ -830,7 +889,7 @@ def s_correct(ctx):
         S.append(f"보이는 바닥 없음 {before['defects'].get('no_visible_floor', 0)} → {after['defects'].get('no_visible_floor', 0)}곳 (판 {patch['area_m2']} m²)")
     if new_free and new_free["defects"]:
         S.append(f"새로 빈 바닥 {new_free['area_m2']} m² 에서 새로 진단 {sum(new_free['defects'].values())}곳")
-    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if not (stuck and k == "double_floor") and (k != "no_visible_floor" or (patch and patch["cells"]))], before=before, after=after, floor_patch=patch, patch_only=not steps,
+    out = Result(r.status, " · ".join(S), metrics=dict(fixed=[k for k in needs if not (stuck and k == "double_floor") and (k != "no_visible_floor" or (patch and patch["cells"]))], before=before, after=after, floor_patch=patch, patch_only=patch_only,
                                                     new_free=new_free, speculated=spec_used, build=os.path.relpath(ctx["build"], ctx["out"]).replace(os.sep, "/")),
                  messages=how + r.messages)
     ctx["floor_patch"] = patch

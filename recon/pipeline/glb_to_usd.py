@@ -791,7 +791,9 @@ def main():
     if cc.get("boundary_height_m", 2.0) > 0:
         colliders["Boundary"] = floor_fp.walls(cc.get("boundary_height_m", 2.0), ground=ground, below=0.5 if ground is not None else 0.0)
     xy = skeleton_path(fp, free, fs_cfg)                        # 경로 · visual.ply · transform.json 을 먼저 (충돌 프로세스와 겹침)
-    o3d.io.write_triangle_mesh(os.path.join(out, "visual.ply"), whole)
+    import threading
+    vis_th = threading.Thread(target=o3d.io.write_triangle_mesh, args=(os.path.join(out, "visual.ply"), whole), name="write-visual")
+    vis_th.start()                                              # visual.ply(수백 MB) 쓰기를 충돌 기다림 · USD 쓰기와 겹침 — 디스크 쓰기끼리라 내용은 같음 (experiments/engine_speed 5 장)
     T = M @ (Y_UP_TO_Z_UP if inp.get("up", "y") == "y" else np.eye(4)) @ np.diag([float(inp.get("scale", 1.0))] * 3 + [1.0])
     json.dump(dict(T_input_to_scene=T.tolist(), note=("GLB 원본 좌표 (glTF Y-up)" if inp.get("up", "y") == "y" else "입력 메쉬 좌표 (Z-up 그대로)") + " → 씬 (Z-up, 바닥 z 0, m)"),
               open(os.path.join(out, "transform.json"), "w", encoding="utf-8"), indent=1)
@@ -825,6 +827,7 @@ def main():
     info = dict(source="glb", name=cfg["name"], built=time.strftime("%Y-%m-%d"))
     scene_path, mesh_path = write_scene(usd_dir, cfg["name"], visuals, colliders, info=info,
                                         double_sided=tuple(cfg.get("usd", {}).get("double_sided", ["Visual"])) + tuple(visuals), materials=materials)
+    vis_th.join()
     if bm:
         add_base_prims(mesh_path, os.path.expanduser(bm["usd"]), bm["prims"], bm.get("drop_m", 0.04))
         report["base_map"] = dict(prims=bm["prims"], drop_m=bm.get("drop_m", 0.04))

@@ -230,7 +230,7 @@ out/
   build/                      빌드 결과
     auto_config.yaml            엔진이 만든 빌드 설정
     auto_config_corrected.yaml  보정을 했을 때만 (stages.py:458, :480). 두 겹 바닥 보정(충돌 메쉬를 다시 만듦)이면 `out: <build>/corrected` 줄이 있음 (12/10 E)
-    corrected/                  두 겹 바닥 보정 빌드 (12/10 E, 아래). 변환 직후 진단과 겹쳐 **미리** 만들고(stages._speculate), 보정 단계가 쓰기로 하면 그대로 씀. 안 쓰면 지움. 안에는 build/ 와 같은 빌드 파일 (visual.ply · report.json · usd/ · drive_path.json · floor_samples.npz · glb_tex/ · transform.json · 판을 더했으면 floor_patch.ply)
+    corrected/                  두 겹 바닥 보정 빌드 (12/10 E, 아래). 변환 직후 진단과 겹쳐 **미리** 만들고(stages._speculate), 보정 단계가 쓰기로 하면 그대로 씀. 안 쓰면 지움. 안에는 build/ 와 같은 빌드 파일 (visual.ply · report.json · usd/ · drive_path.json · floor_samples.npz · glb_tex/ · transform.json · 판을 더했으면 floor_patch.ply). 빌드가 끝나면 그 충돌 메쉬로 Nav2 지도도 미리 만들어 `corrected/nav2/` 에 두고, 보정 단계가 쓰면 `bundle/nav2/` 로 옮김 (판은 지도에 영향 없음 — 지도 파일은 보정 단계에서 만든 것과 같음)
     corrected.log               미리 만드는 보정 빌드의 glb_to_usd 로그. 보정 단계가 쓰면 log.txt 에 이어 붙임. 평소엔 지우지만 Windows 에서 죽인 프로세스가 쥐고 있으면 남음
     floor_patch_mask.npz        보정이 보이는 바닥 구멍을 덮을 때만 — 덮을 Nav2 지도 칸 (5-4, stages.py:472-475)
     floor_patch.ply             그 판의 메쉬 (= USD prim FloorPatch). 빌드가 판을 만들었을 때만. 빌드마다 먼저 지움 (pipeline/glb_to_usd.py:642-650)
