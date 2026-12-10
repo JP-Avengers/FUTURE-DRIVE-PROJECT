@@ -601,6 +601,7 @@ class Converter:
         K = np.loadtxt(os.path.join(src, "camera_matrix.csv"), delimiter=",")
         cap, self.decode = _open_video(os.path.join(src, "rgb.mp4"))
         W0, H0 = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))     # 컨테이너가 말하는 장 수 (디코딩 없이 바로 나옴)
         cap.release()                                              # 크기만 봄 — 디코딩은 색 단계(프로세스)가 다시 엶
         if len(od) < 2 or W0 == 0:
             raise CaptureError("촬영 자료를 읽지 못함 (odometry.csv 가 비었거나 rgb.mp4 를 열 수 없음)")
@@ -650,6 +651,14 @@ class Converter:
         if widen > 1:
             warns.append(f"촬영이 길어 키프레임 간격을 {widen:.2f}배 넓힘 ({move_m * widen * 100:.0f} cm · {turn_deg * widen:.1f}°, 상한 {cap_n}장) — 처리 시간을 줄이려는 것")
             log(f"[stray] {warns[-1]}")
+        # 영상에 없는 줄은 번호를 매기기 전에 뺌 — 색을 차례로 꺼내던 때는 grab 이 실패한 줄을 조용히 뺐고(결과 같음), 겹칠 때는 끝에 가서야 알아 메쉬를 다시 돌려야 했음
+        # (인문대 4 층 15 fps: 입력 50 → 106 s, 12/10). Stray 영상은 컨테이너 장 수 = 자세 줄 수인데 디코더(CPU · 하드웨어 모두)는 한 장 덜 냄 (촬영본 9 개 모두) → 그 한 장도 뺌.
+        # 그래도 색이 없는 줄이 나오면(장 수가 다르게 어긋난 영상) ColorMissing → 부른 쪽이 번호를 다시 매기고 메쉬만 다시 (stages.s_input)
+        avail = self.n_frames - 1 if self.n_frames == len(od) else self.n_frames
+        short = [i for i in keep if i >= avail]
+        if short:
+            keep = [i for i in keep if i < avail]
+            log(f"[stray] 영상이 자세 줄보다 짧아 끝의 키프레임 {len(short)}장을 뺌 (영상 {avail}장 · 자세 {len(od)}줄)")
         self.od, self.t, self.pos, self.R, self.step, self.speed, self.keep_set, self.fast, self.cap_n, self.widen = od, t, pos, R, step, speed, set(keep), fast, cap_n, widen
 
         s_dx, s_dy = DW / W0, DH / H0                            # 깊이 그림 크기의 내부 파라미터 (화소 중심 기준) — 기본(키프레임 = 깊이 원래 크기)이면 calib 에 쓰는 값과 같음

@@ -84,11 +84,10 @@ def s_input(ctx):
                         stray_mesh.build(mp, build, log=logf, capture=ctx.get("capture") or ctx["input"], extras=extras, color_ready=cv.wait_color if cv else None)
                         if cv is not None:
                             sm = cv.finish(strict=True)         # 색이 다 나왔는지 · stray_meta.json
-                    except stray.ColorMissing as e:             # 드묾 (영상이 자세 줄보다 짧음 등): 번호를 다시 매겨야 해서 변환 · 메쉬를 차례로 다시 — 결과는 예전 방식과 같음
-                        cv.abort()
+                    except stray.ColorMissing as e:             # 드묾 (영상 장 수가 어긋남): 색 없는 장을 빼고 번호를 다시 매긴 뒤(색 파일은 이미 다 있음) 메쉬만 다시 — 결과는 차례로 돌 때와 같음
+                        logf(f"[input] 색이 없는 키프레임이 있어 번호를 다시 매기고 메쉬를 다시 돌림 — {e}")
+                        sm = cv.finish(strict=False)            # _drop: 그 장의 파일을 지우고 번호 · 자세 다시 씀
                         cv = None
-                        logf(f"[input] 색이 없는 키프레임이 있어 변환 · 메쉬를 차례로 다시 돌림 — {e}")
-                        sm = stray.convert(ctx["capture"], mp)
                         extras = {}
                         stray_mesh.build(mp, build, log=logf, capture=ctx["capture"], extras=extras)
                     ctx["_revisit_input"] = extras.get("revisit")
@@ -192,8 +191,10 @@ def _speculate(ctx):
     fh = open(log2, "w", encoding="utf-8")
     fh.write(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} glb_to_usd (미리 만드는 보정 빌드) --config {cfg2}\n")
     fh.flush()
+    # 낮은 우선순위로 — nav2 · 진단이 먼저 제 속도로 끝나고 이 빌드는 남는 코어로 (같은 우선순위면 셋이 코어를 나눠 보정 빌드 27 → 36 s · nav2 2 → 6 s, 인문대 4 층 30 fps 12/10)
+    low = dict(creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS) if os.name == "nt" else dict(preexec_fn=lambda: os.nice(10))
     proc = subprocess.Popen([sys.executable, os.path.join(PIPE, "glb_to_usd.py"), "--config", cfg2], stdout=fh, stderr=subprocess.STDOUT,
-                            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"))
+                            env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"), **low)
     ctx["_spec"] = dict(proc=proc, fh=fh, cfg=cfg2, out=out2, log=log2, lines=FIX_COLLISION_LINES, t0=time.time())
 
 
