@@ -247,7 +247,7 @@ out/
   defects_before.json         보정 전 결함 목록 (5장). 진단 단계가 돌면 항상
   defects_after.json          보정 뒤 다시 진단한 결함 목록. **보정이 돌았을 때만** (5-4)
   bundle/                     Isaac Sim 용 묶음 (2-4)
-  preview.glb                 화면용 GLB. 엔진이 묶음 단계 끝에 씀 (stages.py:420-425 → preview.py). 없으면 서버가 요청 때 만듦 (4-2)
+  preview.glb                 화면용 GLB. 엔진이 묶음 단계 끝에 씀 (stages.py:420-425 → preview.py). 없으면 서버가 요청 때 만듦 (4-2). 12/11 E: USD 가 생길 때(변환 · 판 더하기 · 미리 만드는 보정 빌드) 뒤 스레드가 build/preview_<n>.glb (corrected/ 안에도) 로 미리 만들고, 묶음 단계가 USD 가 그대로면 이 자리로 옮김 — 내용은 같음. 안 쓴 것은 지움
   report.md                   사람이 읽는 보고서 (s_report, stages.py:478)
   report.json                 {name, verdict, stages} (stages.py:479, 3-4)
   bundle.zip                  서버가 작업이 끝날 때 만듦. 그 전에 요청이 오면 그때 만듦 (4-2). 맨 위가 bundle/ 하나 (11/25 D bef9cda 부터)

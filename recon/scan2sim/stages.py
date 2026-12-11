@@ -214,6 +214,7 @@ def _speculate(ctx):
         with sp["lock"]:
             if sp["dropped"]:
                 return
+            _preview_start(ctx, mesh, out2)                    # 이 빌드를 쓰게 되면 묶음 단계가 쓸 화면용 GLB 도 미리
             fh.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} make_map (미리 만드는 보정 빌드의 지도) {mesh} {nd}\n")
             fh.flush()
             sp["nav2"] = subprocess.Popen([sys.executable, mm, mesh, nd, "--route", ""], stdout=fh, stderr=subprocess.STDOUT, env=env, **low)
@@ -260,12 +261,83 @@ def _spec_drop(ctx, sp=None):
                 p.wait()
     sp["thread"].join()
     sp["fh"].close()
+    _preview_take(ctx, under=sp["out"])                         # 그 빌드로 미리 만들던 화면용 GLB 도 (끝나면 지움)
     shutil.rmtree(sp["out"], ignore_errors=True)
     for p in (sp["log"], sp["cfg"]):
         try:
             os.remove(p)
         except OSError:                                         # 없거나 (Windows) 죽인 프로세스가 아직 쥐고 있음 — 남겨 둠
             pass
+
+
+def _file_key(p):
+    """파일이 그대로인지 견줄 열쇠 (경로 · 크기 · mtime) — 없으면 None"""
+    try:
+        st = os.stat(p)
+        return os.path.abspath(p), st.st_size, st.st_mtime_ns
+    except OSError:
+        return None
+
+
+def _preview_start(ctx, usd_mesh, folder):
+    """화면용 GLB(preview.glb)를 묶음 단계보다 **먼저**, 뒤 스레드에서 만들어 둠 (experiments/engine_speed 6 장, 12/11 — 묶음 단계 11~14 s 가 이것 하나였음).
+    USD 가 생기는 자리마다 부름 (_built · 미리 만드는 보정 빌드). 묶음 단계(_preview_take)는 그때의 USD 파일(경로 · 크기 · mtime)과 같은 것만 쓰고 나머지는 지움 —
+    보정 · 판 더하기로 USD 가 바뀌면 전처럼 그 자리에서 새로 만듦. 같은 함수(preview.write) · 같은 입력이라 파일은 같음. S2S_PREVIEW_EARLY=0 이면 안 함"""
+    key = _file_key(usd_mesh)
+    if key is None or os.environ.get("S2S_PREVIEW_EARLY", "1") == "0":
+        return
+    lst = ctx.setdefault("_previews", [])
+    if any(e["key"] == key for e in lst):
+        return
+    ctx["_preview_n"] = n = ctx.get("_preview_n", 0) + 1
+    dst = os.path.join(folder, f"preview_{n}.glb")           # 항목마다 다른 이름 — 같은 폴더에 USD 가 다시 생겨도(판 더하기) 서로 지우지 않게
+    from concurrent.futures import ThreadPoolExecutor
+    from . import preview
+    ex = ThreadPoolExecutor(1, thread_name_prefix="s2s-preview")
+    lst.append(dict(key=key, fut=ex.submit(preview.write, usd_mesh, dst), dst=dst))
+    ex.shutdown(wait=False)
+
+
+def _preview_discard(e):
+    """미리 만들던 화면용 GLB 를 안 씀 — 끝나면(또는 이미 끝났으면) 파일을 지움"""
+    def rm(_=None):
+        for p in (e["dst"], e["dst"] + ".tmp"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    e["fut"].add_done_callback(rm)
+
+
+def _preview_take(ctx, under=None):
+    """지금 USD(ctx["usd_mesh"])와 같은 파일로 미리 만든 화면용 GLB 항목 → 그 항목 (없으면 None). 다른 항목은 지움.
+    under 를 주면 그 폴더 안의 것만 지우고 아무것도 돌려주지 않음 (_spec_drop · 보고서 단계)"""
+    lst, keep, hit = ctx.get("_previews") or [], [], None
+    cur = None if under else _file_key(ctx.get("usd_mesh", ""))
+    for e in lst:
+        if under:
+            if os.path.abspath(e["dst"]).startswith(os.path.abspath(under)):
+                _preview_discard(e)
+            else:
+                keep.append(e)
+        elif hit is None and cur is not None and e["key"] == cur:
+            hit = e
+        else:
+            _preview_discard(e)
+    ctx["_previews"] = keep
+    return hit
+
+
+def _preview_result(e, dst):
+    """미리 만든 화면용 GLB 를 기다려 dst 로 옮기고 preview.write 의 요약 dict (+ premade) → 실패면 None (부른 쪽이 그 자리에서 새로 만듦)"""
+    try:
+        d = e["fut"].result()
+        os.replace(e["dst"], dst)
+        d["premade"] = True
+        return d
+    except Exception:
+        _preview_discard(e)
+        return None
 
 
 def s_convert(ctx):
@@ -300,6 +372,8 @@ def _built(ctx, out, rc):
     u = rep["usd"]
     ctx["usd_scene"], ctx["usd_mesh"], ctx["build"] = u["scene"], u["mesh"], out
     ctx["prims"] = {k.split("/")[-1]: v for k, v in u["prims"].items()}
+    if not u.get("problems"):
+        _preview_start(ctx, u["mesh"], out)                   # 화면용 GLB 를 지금부터 뒤에서 (묶음 단계가 USD 가 그대로면 씀)
     r = Result(PASS, f"USD {u['mesh_mb']} MB · prim {len(ctx['prims'])}개", metrics=dict(mesh_mb=u["mesh_mb"], prims=ctx["prims"], collision=rep.get("collision") or rep.get("collider"), clean=rep.get("clean")))
     for p in u.get("problems") or []:
         r.fail("USD 규격: " + p)
@@ -908,11 +982,16 @@ def s_bundle(ctx):
     b = os.path.dirname(ctx["nav2"]["dir"].rstrip("/\\"))
     from concurrent.futures import ThreadPoolExecutor
     ex = ThreadPoolExecutor(1, thread_name_prefix="s2s-preview")
-    try:                                                        # 화면용 GLB: 엔진이 줄여서 써 두고 서버는 주기만 함 (D 11.24). 못 만들어도 묶음은 그대로.
+    pre = _preview_take(ctx)                                    # USD 가 생길 때 뒤에서 미리 만들어 둔 것 (_preview_start) — USD 가 그대로면 그것
+
+    def make():                                                 # 화면용 GLB: 엔진이 줄여서 써 두고 서버는 주기만 함 (D 11.24). 못 만들어도 묶음은 그대로.
+        if pre is not None:
+            d = _preview_result(pre, ctx.path("preview.glb"))
+            if d is not None:
+                return d
         from . import preview                                   # USD 복사 · 씬 루트 쓰기와 겹쳐 뒤 스레드에서 (experiments/engine_speed 5 장)
-        pv = ex.submit(preview.write, ctx["usd_mesh"], ctx.path("preview.glb"))
-    except Exception as e:
-        pv = ex.submit(lambda: (_ for _ in ()).throw(e))
+        return preview.write(ctx["usd_mesh"], ctx.path("preview.glb"))
+    pv = ex.submit(make)
     ex.shutdown(wait=False)
     xy, d = _free_xy(ctx, ROBOT_RADIUS_M)
     k = int(np.argmax(d))                                       # 가장 넓은 자리에서 출발
@@ -1024,6 +1103,8 @@ over "World"
         r.warn(f"가장 넓은 자리의 여유가 {d[k]:.2f} m 뿐임 — 로봇이 다니기 좁음")
     try:
         r.metrics["preview"] = pv.result()
+        if r.metrics["preview"].get("premade"):
+            r.messages.append("화면용 파일(preview.glb)은 USD 가 생길 때 뒤에서 미리 만들어 둔 것을 씀")
     except Exception as e:
         r.metrics["preview"] = dict(error=f"{type(e).__name__}: {e}")
         r.messages.append(f"화면용 파일(preview.glb)을 만들지 못함: {type(e).__name__}: {e}")
@@ -1038,6 +1119,7 @@ def s_verify(ctx):
 def s_report(ctx):
     """단계별 판정을 한 장으로."""
     _spec_drop(ctx)                                             # 앞 단계가 실패해 보정까지 못 갔으면 미리 만들던 보정 빌드를 세움
+    _preview_take(ctx, under=ctx["out"])                        # 묶음까지 못 갔으면 미리 만들던 화면용 GLB 도
     res = ctx.get("results", [])
     worst = FAIL if any(d["status"] == FAIL for d in res) else WARN if any(d["status"] == WARN for d in res) else PASS
     unusable = ctx.get("unusable") or []                        # 단계는 끝까지 돌았지만(묶음 · 화면용 파일은 나옴) 이 맵으로는 주행할 수 없는 경우 — 진단이 남김

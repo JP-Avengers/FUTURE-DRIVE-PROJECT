@@ -47,9 +47,10 @@ def write(usd_mesh, dst, max_tris=300_000, max_tex=2048):
     """USD 메쉬 파일 → 화면용 GLB. → dict(prims, triangles, triangles_in, mb, seconds, cell_m)"""
     import trimesh
     from PIL import Image
-    from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
+    from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
     t0 = time.time()
-    st = Usd.Stage.Open(usd_mesh)
+    # 파일을 새로 읽음 (익명 층): 같은 프로세스가 같은 경로를 전에 열었으면 Usd.Stage.Open 은 캐시된 옛 내용을 줌 — 엔진이 판을 더해 다시 쓴 USD 를 뒤 스레드에서 미리 줄일 때 (stages._preview_start, 12/11)
+    st = Usd.Stage.Open(Sdf.Layer.OpenAsAnonymous(usd_mesh))
     parts = []                                                  # (이름, v, f, 정점 색 또는 None, uv 또는 None, 텍스처 경로 또는 None)
     for p in st.Traverse():
         if not p.IsA(UsdGeom.Mesh) or p.HasAPI(UsdPhysics.CollisionAPI) or UsdGeom.Imageable(p).ComputeVisibility() == "invisible":

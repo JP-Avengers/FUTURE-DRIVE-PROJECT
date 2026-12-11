@@ -1149,5 +1149,6 @@ D 에게: 서버가 끝난 작업을 정리할 때 `input_map/keyframes/full/` �
 - `web/server.py --parallel N` (기본 1): worker 스레드 N 개. health 에 `running_count` · `parallel` 칸 더함 (CONTRACT 4-1 · health 줄). `deploy/start.sh` 가 `S2S_PARALLEL` 을 넘김, `deploy/README.md` 표에 줄 더함. 시험 `tests/parallel.py` (run.sh --quick 에도 들어감, 약 1 분). `tests/e2e.start_server(extra=…)`.
   - D 에게: 서버는 `~/scan2sim_run/settings.env` 에 `S2S_PARALLEL=2` 를 적고 다시 켜면 됨 (긴 단계가 한 스레드라 두 건이 거의 안 부딪힘 · 램 62 GB 중 9 GB 사용). 한 건의 시간은 안 줆.
 - `stages.s_convert`: 미리 만드는 보정 빌드(`_speculate`)를 변환 뒤가 아니라 변환 시작 때 띄움 (`S2S_SPECULATE_EARLY=0` 이면 전처럼). 인문대 4 층 30 fps 결과 파일 전부 해시 동일, 보정 단계가 빌드를 기다리던 30 s 가 사라짐. 본 변환이 실패하면 미리 만들던 것도 세움.
+- `stages._preview_start`: 화면용 GLB(preview.glb, 묶음 단계 11 ~ 14 s 전부)를 USD 가 생길 때 뒤 스레드로 미리 만들고 묶음 단계는 USD 파일이 그대로일 때만 씀 (`S2S_PREVIEW_EARLY=0` 이면 전처럼). 같은 함수 · 같은 입력이라 파일 같음. 보정 빌드를 충돌만 다시 만드는 것은 기다림이 이미 0 s 라 안 함.
 - 해 봤다가 뺀 것: TSDF 합치기를 Open3D 텐서 API 로 (8 코어에서 1.3 배뿐, 복원 정확도 중앙 1.55 → 1.95 cm 로 나빠짐). 측정 스크립트만 `experiments/engine_speed/tsdf_tensor_bench.py` 에 남김. GPU TSDF 도 같은 구현이라 접음.
 
