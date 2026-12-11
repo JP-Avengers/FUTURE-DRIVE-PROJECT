@@ -1143,3 +1143,11 @@ D 에게: 서버가 끝난 작업을 정리할 때 `input_map/keyframes/full/` �
   - 측정 (이 PC): 촬영본 9 개 옛 엔진 대비 1.8 ~ 3.2 배 (두 번째 판보다 평균 12 % 더 줄음). 서버 수치는 D 쪽 ThinkPad 측정 요청 (12/10 낮).
 - (12/10 저녁 더함, E) 미리 만든 보정 빌드가 끝나면 그 Nav2 지도도 미리 만들어(`build/corrected/nav2/`) 보정 단계는 판만 더하고 지도를 `bundle/nav2/` 로 옮김 — 판은 지도에 영향 없어 지도 파일 동일. `glb_to_usd` 의 visual.ply 쓰기를 USD 쓰기와 겹침. 보정이 도는 촬영본 5 개 + 강의실 결과 동일(해시), 보정 단계 25 ~ 32 s → 16 ~ 26 s, 옛 엔진 대비 2.0 ~ 2.8 배 (README 4-4 표). 서버에서 더 볼 것: 프로세스 풀 상한 8(`stray_fix.PROCS` · `stray_revisit.PROCS`)은 이 PC 코어 수 — 서버 코어가 더 많으면 올릴 것 (결과 같음). NVDEC · GPU TSDF 는 결과가 달라지므로 서버 수치 보고 결정.
 - (12/10 저녁, D 측정) 서버(ThinkPad)에서 옛 엔진 → 세 번째 판: 강의실 1.6 배 · 인문대 4 층 30 fps 2.0 배 · 복지관 3 층 1.9 배 (README 4-4 서버 표). 서버가 이 PC 보다 빠르지 않음. nvidia-smi 가 드라이버 불일치로 실패 (D) — GPU 를 쓰려면 드라이버부터. zip 풀기는 서버에서 스레드 1 개가 가장 빨라 `stray.UNZIP_THREADS` 기본을 Windows 8 · 그 밖 1 로 (결과 같음). 서버에 `pyfqmr==0.5.0` 설치됨 (D).
+
+## 12/11 서버 자원 쓰기 (E — bc 허락으로 B · C · D 파일을 고침. 조사 · 측정: `experiments/engine_speed/README.md` 4-4 서버 조사 · 6 장)
+- D 의 서버 조사 회신 반영 (ThinkPad P16v Gen 3 · 265H 16 코어 · 62 GB · balanced 전원). 서버 최종 엔진 강의실 1 분 3 초 · 인문대 4 층 30 fps 3 분 19 초 · 복지관 3 층 2 분 55 초 (옛 대비 1.7 ~ 2.1 배). 서버가 이 PC 보다 1.5 배 느린 원인은 한 스레드 단계(USD 변환 53 vs 26 s)의 코어 한 개 속도 — 같은 PC 의 WSL(서버와 같은 패키지 버전)에서 변환이 Windows 보다 빨라(25 vs 29 s) 소프트웨어 탓은 아님. 서버 전원 · 코어 배치 쪽으로 좁힘 (D 에게 P 코어 taskset · performance 프로파일 실험 요청).
+- `web/server.py --parallel N` (기본 1): worker 스레드 N 개. health 에 `running_count` · `parallel` 칸 더함 (CONTRACT 4-1 · health 줄). `deploy/start.sh` 가 `S2S_PARALLEL` 을 넘김, `deploy/README.md` 표에 줄 더함. 시험 `tests/parallel.py` (run.sh --quick 에도 들어감, 약 1 분). `tests/e2e.start_server(extra=…)`.
+  - D 에게: 서버는 `~/scan2sim_run/settings.env` 에 `S2S_PARALLEL=2` 를 적고 다시 켜면 됨 (긴 단계가 한 스레드라 두 건이 거의 안 부딪힘 · 램 62 GB 중 9 GB 사용). 한 건의 시간은 안 줆.
+- `stages.s_convert`: 미리 만드는 보정 빌드(`_speculate`)를 변환 뒤가 아니라 변환 시작 때 띄움 (`S2S_SPECULATE_EARLY=0` 이면 전처럼). 인문대 4 층 30 fps 결과 파일 전부 해시 동일, 보정 단계가 빌드를 기다리던 30 s 가 사라짐. 본 변환이 실패하면 미리 만들던 것도 세움.
+- 해 봤다가 뺀 것: TSDF 합치기를 Open3D 텐서 API 로 (8 코어에서 1.3 배뿐, 복원 정확도 중앙 1.55 → 1.95 cm 로 나빠짐). 측정 스크립트만 `experiments/engine_speed/tsdf_tensor_bench.py` 에 남김. GPU TSDF 도 같은 구현이라 접음.
+

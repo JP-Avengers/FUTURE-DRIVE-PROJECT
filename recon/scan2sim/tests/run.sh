@@ -34,6 +34,9 @@ run e2e_glb $PY -m scan2sim.tests.e2e "$D/room/room.glb" --truth "$D/room/room_t
 step "접속 코드 틀린 횟수 제한 (엔진 없이, 몇 초)"
 run code_tries $PY -m scan2sim.tests.code_tries
 
+step "같이 돌리기: --parallel 2 로 예시 GLB 두 건이 같이 돌고 둘 다 끝나는지 (약 1분)"
+run parallel $PY -m scan2sim.tests.parallel "$D/room/room.glb" --json "$D/parallel.json"
+
 step "GLB: 같은 입력 두 번"
 run repeat_glb $PY -m scan2sim.tests.repeat "$D/room/room.glb" --json "$D/repeat_glb.json"
 

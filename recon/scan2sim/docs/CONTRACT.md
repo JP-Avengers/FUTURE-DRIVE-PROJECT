@@ -527,7 +527,7 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 |---|---|---|---|
 | `GET /` | — | `index.html` | — |
 | `GET /api/info` | — | `{"ok": true, "stages": [{"name", "label"} ×8], "accept": [".zip", ".glb"], "max_bytes": 4294967296, "samples": <예시 파일 수>}` (`:252-254`) | 401 |
-| `GET /api/health` | — | `{"ok": true, "queue_length": <기다리는 작업 수>, "running": 참거짓, "free_gb": <작업 폴더 디스크 여유, GiB, 소수 1자리>, "addr_header": <헤더 이름 또는 null>}` (`health`, D `9b2c95f` · `addr_header` 는 11/27 D `b93e0c2`). `queue_length` 는 `queued` 만 센다 — 처리 중인 것을 세는 `queue_ahead` (4-3)와 다르다. `addr_header` = 터널이 방문자 주소를 적어 준 헤더의 **이름**(지금은 `"CF-Connecting-IP"` 하나만 봄, 주소 값은 돌려주지 않음). `null` 이면 터널로 온 요청이 아직 없거나 터널이 주소를 안 적어 준 것 — 그러면 접속 코드 틀린 횟수를 터널로 온 모두와 이 컴퓨터 화면이 한 주소로 센다 (4-1). `deploy/status.sh` 가 "방문자 주소 … 로 구분" / "구분 안 됨" 으로 보인다. 화면은 이 칸을 쓰지 않는다 | 401 |
+| `GET /api/health` | — | `{"ok": true, "queue_length": <기다리는 작업 수>, "running": 참거짓, "running_count": <돌고 있는 작업 수>, "parallel": <같이 돌리는 상한, --parallel>, "free_gb": <작업 폴더 디스크 여유, GiB, 소수 1자리>, "addr_header": <헤더 이름 또는 null>}` (`health`, D `9b2c95f` · `addr_header` 는 11/27 D `b93e0c2` · `running_count` · `parallel` 은 12/11 E — 더한 칸, 화면은 쓰지 않음). `queue_length` 는 `queued` 만 센다 — 처리 중인 것을 세는 `queue_ahead` (4-3)와 다르다. `addr_header` = 터널이 방문자 주소를 적어 준 헤더의 **이름**(지금은 `"CF-Connecting-IP"` 하나만 봄, 주소 값은 돌려주지 않음). `null` 이면 터널로 온 요청이 아직 없거나 터널이 주소를 안 적어 준 것 — 그러면 접속 코드 틀린 횟수를 터널로 온 모두와 이 컴퓨터 화면이 한 주소로 센다 (4-1). `deploy/status.sh` 가 "방문자 주소 … 로 구분" / "구분 안 됨" 으로 보인다. 화면은 이 칸을 쓰지 않는다 | 401 |
 | `GET /api/samples` | — | **JSON 배열** `[{"name": 파일 이름, "label": 이름표, "size": 바이트}, …]` (`:264-266`, `samples` `:224-238`). 아래 "예시 파일" | 401 |
 | `POST /api/samples/<name>/jobs` | 본문 없음. `<name>` = 목록의 `name` | `{"id": "<12자리>"}` (`:269-291`). 올리기 없이 입력 검사 → 줄에 넣음. 상태는 바로 `queued` | 404 (목록에 없는 이름, HTML) · 429 · 507 · 400 `{"error": <입력 검사 문장>, "id": …}` (작업은 `failed` 로 남음) · 401 |
 | `POST /api/jobs` | JSON `{"name": 파일 이름, "size": 바이트}` (`Content-Type` 은 안 봄) | `{"id": "<12자리>"}` (`:294-315`) | 400 `{"error": "name · size 를 읽을 수 없음"}` (`size` 가 정수로 안 바뀜) · 400 `{"error": "받는 파일은 .zip · .glb 임"}` (확장자, 대소문자 무시) · 400 `{"error": "파일 크기가 0 이거나 4 GB 를 넘음"}` · **429 · 507** (아래) · 401 |
@@ -642,7 +642,7 @@ python -m scan2sim <입력> --out <출력 폴더> [--force] [--resume]
 |---|---|
 | `uploading` | 자리를 만들고 조각을 받는 중 |
 | `queued` | 줄에 들어감 (입력 검사를 통과함). 예시 파일 작업은 만들자마자 이 상태 |
-| `running` | 엔진이 돌고 있음 (한 번에 한 건) |
+| `running` | 엔진이 돌고 있음 (한 번에 `--parallel` 건, 기본 1 — 12/11 E, 서버는 `S2S_PARALLEL`) |
 | `done` | 엔진이 끝났고, `out/report.md` 가 있고, **종료 코드가 0 이고, 단계 파일에 `fail` 이 없음** (`web/server.py:405-407`, D `98da703`). `verdict` 는 대개 `pass` 또는 `warn` 이지만, 진단이 "주행할 수 없음" 이유를 남기면 `fail` 이다 (3-4, C `105591c`) |
 | `failed` | 그 밖의 끝남. ① 단계가 하나라도 `fail` — 엔진 종료 코드 1, `verdict` `fail`, `report.md` · 결함 목록은 있음. 단계 안의 `SystemExit` 도 11/25 (C `6ec3237`) 부터 여기 든다. ② 엔진 프로세스가 중간에 죽음 — `report.md` 없음. ③ 엔진을 못 띄움 (`error`). ④ 서버가 다시 켜졌는데 그 작업을 이미 한 번 다시 돌렸음 (`error`, 아래). ⑤ **입력 검사에 걸림** (`error`, 엔진을 돌리지 않음 — `started` · `exit_code` 없음, 단계 8개 모두 `pending`, 4-2). ⑥ **처리 제한 시간을 넘음** (`timed_out` · `error` · `exit_code: null`, 4-2). ②~⑥ 은 `verdict` 가 `"pending"` |
 

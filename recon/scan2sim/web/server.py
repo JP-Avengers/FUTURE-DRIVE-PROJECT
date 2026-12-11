@@ -2,10 +2,11 @@
 
     cd recon
     python -m scan2sim.web.server [--port 8000] [--jobs <작업 폴더>] [--host 127.0.0.1] [--code <접속 코드>] [--keep 5]
-                                  [--samples <예시 파일 폴더>] [--timeout-min 20] [--max-wait 5] [--min-free-gb 20] [--ttl-hours 24] [--dev]
+                                  [--samples <예시 파일 폴더>] [--timeout-min 20] [--max-wait 5] [--min-free-gb 20] [--ttl-hours 24] [--parallel 1] [--dev]
 
 받는 파일: 아이폰 LiDAR 원본 zip (Stray Scanner) · GLB (스캔 앱 결과) · 맵 폴더를 묶은 zip
-한 번에 한 건만 처리하고 나머지는 줄을 세운다. 작업마다 <jobs>/<작업 번호>/ 에 올린 파일(input/)과 결과(out/)를 둔다.
+한 번에 --parallel 건(기본 1)만 처리하고 나머지는 줄을 세운다. 작업마다 <jobs>/<작업 번호>/ 에 올린 파일(input/)과 결과(out/)를 둔다.
+    (엔진의 긴 단계가 한 스레드라 코어가 많은 컴퓨터에서는 2 ~ 3 건을 같이 돌려도 서로 거의 안 느려짐 — experiments/engine_speed/README.md 4-4 서버 조사. 한 건의 시간은 안 줄고 처리량만 늚)
 --host 0.0.0.0 이나 터널로 밖에 열 때는 --code 를 줄 것 — 링크를 아는 누구나 파일을 올려 이 컴퓨터에서 처리를 돌릴 수 있기 때문.
 
 밖에 열어도 버티게 하는 것 (값은 위 선택 사항으로 바꿈, 0 이면 그 검사를 끔)
@@ -24,7 +25,7 @@ API (모두 JSON)
     GET  /api/jobs/<id>/preview.glb | map.png | report.md | bundle.zip
     GET  /api/samples                      → [{name, label, size}] 서버에 준비된 예시 파일 (--samples 폴더)
     POST /api/samples/<name>/jobs          → {id}                 예시 파일로 작업 만들기 (올리기 없이 바로 줄에 들어감)
-    GET  /api/health                       → {ok, queue_length, running, free_gb, addr_header}
+    GET  /api/health                       → {ok, queue_length, running, running_count, parallel, free_gb, addr_header}
 """
 import argparse
 import glob
@@ -55,7 +56,7 @@ ZIP_MAX_FILES, ZIP_MAX_BYTES = 100_000, 6 * 1024 ** 3          # stray.py 의 ZI
 SAMPLE_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}"
 
 app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
-CFG = dict(jobs=os.path.expanduser("~/scan2sim_jobs"), code=None, keep=5, samples=None, timeout_min=20.0, max_wait=5, min_free_gb=20.0, ttl_hours=24.0, code_tries=30)
+CFG = dict(jobs=os.path.expanduser("~/scan2sim_jobs"), code=None, keep=5, samples=None, timeout_min=20.0, max_wait=5, min_free_gb=20.0, ttl_hours=24.0, code_tries=30, parallel=1)
 JOBS, LOCK, Q = {}, threading.Lock(), queue.Queue()
 PREVIEW_LOCK = threading.Lock()
 BUNDLE_LOCK = threading.Lock()
@@ -302,9 +303,9 @@ def info():
 @app.get("/api/health")
 def health():
     with LOCK:
-        running = any(o["status"] == "running" for o in JOBS.values())
+        running = sum(1 for o in JOBS.values() if o["status"] == "running")
     # addr_header: 터널이 방문자 주소를 적어 준 헤더 이름. null 이면 아직 터널로 온 요청이 없거나 터널이 주소를 안 적어 줌(그러면 모두 한 주소로 셈)
-    return jsonify(ok=True, queue_length=waiting(), running=running, free_gb=round(free_bytes() / 1024 ** 3, 1), addr_header=VIA["header"])
+    return jsonify(ok=True, queue_length=waiting(), running=running > 0, running_count=running, parallel=CFG["parallel"], free_gb=round(free_bytes() / 1024 ** 3, 1), addr_header=VIA["header"])
 
 
 @app.get("/api/samples")
@@ -427,6 +428,7 @@ def kill_tree(p):
 
 
 def worker():
+    """줄에서 작업을 하나씩 꺼내 엔진을 돌림 — --parallel 개의 스레드가 같은 줄을 봄 (각 작업은 따로 띄운 엔진 프로세스라 서로 안 섞임)"""
     while True:
         jid = Q.get()
         with LOCK:
@@ -611,10 +613,11 @@ def main():
     ap.add_argument("--min-free-gb", type=float, default=CFG["min_free_gb"], help="올릴 파일을 받고 나면 작업 폴더 디스크 여유가 이 값(GB) 아래가 되는 경우 507 로 거절 (0 이면 안 봄)")
     ap.add_argument("--ttl-hours", type=float, default=CFG["ttl_hours"], help="끝난 지 이 시간이 지난 작업 폴더와 그만큼 멈춰 있는 올리다 만 작업을 통째로 지움 (0 이면 지우지 않음)")
     ap.add_argument("--code-tries", type=int, default=CFG["code_tries"], help="같은 주소에서 10분 안에 접속 코드를 이만큼 틀리면 그 주소를 5분 동안 429 로 막음 (0 이면 안 셈)")
+    ap.add_argument("--parallel", type=int, default=CFG["parallel"], help="같이 돌릴 작업 수 (기본 1 — 차례로). 코어가 많은 서버에서 2 ~ 3. 작업마다 엔진이 램을 수 GB 씀")
     ap.add_argument("--dev", action="store_true", help="waitress 가 있어도 Flask 내장 서버로 켬")
     a = ap.parse_args()
     CFG.update(jobs=os.path.abspath(os.path.expanduser(a.jobs)), code=a.code, keep=a.keep, samples=os.path.abspath(os.path.expanduser(a.samples)) if a.samples else None,
-               timeout_min=a.timeout_min, max_wait=a.max_wait, min_free_gb=a.min_free_gb, ttl_hours=a.ttl_hours, code_tries=a.code_tries)
+               timeout_min=a.timeout_min, max_wait=a.max_wait, min_free_gb=a.min_free_gb, ttl_hours=a.ttl_hours, code_tries=a.code_tries, parallel=max(1, a.parallel))
     os.makedirs(CFG["jobs"], exist_ok=True)
     if CFG["samples"]:
         print(f"예시 파일 {len(samples())}개 ({CFG['samples']})", flush=True)
@@ -624,7 +627,8 @@ def main():
     gone = purge(CFG["ttl_hours"])
     if gone:
         print(f"오래된 작업 {len(gone)}건을 지움", flush=True)
-    threading.Thread(target=worker, daemon=True).start()
+    for i in range(CFG["parallel"]):
+        threading.Thread(target=worker, name=f"s2s-worker-{i + 1}", daemon=True).start()
     threading.Thread(target=sweeper, daemon=True).start()
     serve = None
     if not a.dev:
@@ -632,8 +636,8 @@ def main():
             from waitress import serve
         except ImportError:
             print("waitress 가 없어 Flask 내장 서버로 켬 (pip install -r recon/requirements.txt)", flush=True)
-    print(f"scan2sim 웹 화면: http://{a.host}:{a.port}  (작업 폴더 {CFG['jobs']} · {'waitress' if serve else 'Flask 내장 서버'})", flush=True)
-    if serve:                                                   # 처리는 worker 한 줄이 차례로 함. 여기 스레드는 요청 받기(올리기 · 상태 · 내려받기)만
+    print(f"scan2sim 웹 화면: http://{a.host}:{a.port}  (작업 폴더 {CFG['jobs']} · {'waitress' if serve else 'Flask 내장 서버'}" + (f" · 같이 {CFG['parallel']}건" if CFG["parallel"] > 1 else "") + ")", flush=True)
+    if serve:                                                   # 처리는 worker 스레드(--parallel 개)가 줄에서 꺼내 함. 여기 스레드는 요청 받기(올리기 · 상태 · 내려받기)만
         serve(app, host=a.host, port=a.port, threads=16, max_request_body_size=MAX_BYTES, channel_timeout=300, ident="scan2sim")
     else:
         app.run(host=a.host, port=a.port, threaded=True)        # Flask 내장 서버 — 혼자 돌려 볼 때

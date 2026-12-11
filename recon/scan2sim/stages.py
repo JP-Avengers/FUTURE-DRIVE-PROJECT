@@ -175,8 +175,10 @@ FIX_COLLISION_LINES = ["collision:", "  low_h_m: 0.05", "  min_cluster_tris_afte
 
 
 def _speculate(ctx):
-    """두 겹 바닥 보정 빌드를 진단과 **겹쳐 미리** 만듦 (experiments/engine_speed 5 장 — 분기 예측처럼: 촬영본 9 개 중 6 개가 이 보정을 받았고, 설정은 늘 같은 줄).
-    변환 직후 build/corrected 에 glb_to_usd 를 따로 띄워 두고, 보정 단계가 두 겹 바닥을 고치기로 하면 그 결과를 그대로 씀 (변환 25~40 s 를 기다리지 않음).
+    """두 겹 바닥 보정 빌드를 변환 · 진단과 **겹쳐 미리** 만듦 (experiments/engine_speed 5 장 — 분기 예측처럼: 촬영본 9 개 중 6 개가 이 보정을 받았고, 설정은 늘 같은 줄).
+    build/corrected 에 glb_to_usd 를 따로 띄워 두고, 보정 단계가 두 겹 바닥을 고치기로 하면 그 결과를 그대로 씀 (변환 25~50 s 를 기다리지 않음).
+    띄우는 때: 기본은 **변환과 같이** (S2S_SPECULATE_EARLY, 12/11 — 보정 설정은 본 설정을 base 로 물려받고 입력(mesh_raw.ply)만 읽지 본 빌드의 산출물은 안 읽으므로
+    변환이 끝나기를 기다릴 까닭이 없음. 코어가 남는 서버에서 보정 단계가 빌드를 40 s 기다리던 것이 없어짐). S2S_SPECULATE_EARLY=0 이면 전처럼 변환 뒤에.
     안 쓰게 되면 (보정 없음 · 판만) 지움 — 남는 코어로 한 일이라 시간은 안 늘고, 디스크 쓰기만 헛일. 기본이 이미 5 cm 넘게 지우는 설정(stuck)이면 띄우지 않음"""
     if ctx.get("corrected") or ctx.get("diagnose_only") or ctx["kind"] != "glb" or os.environ.get("S2S_SPECULATE", "1") == "0":
         return
@@ -277,10 +279,15 @@ def s_convert(ctx):
             return Result(FAIL, "입력 점검에서 오류", metrics=dict(check_input=ci.get("summary", ci)), messages=["자세한 내용: build/check_input.json · log.txt"])
         rc = _call([py, os.path.join(PIPE, "run.py"), "--config", ctx["config"], "--from", "tsdf", "--no-preview"], log)
     else:
+        early = not ctx.get("corrected") and os.environ.get("S2S_SPECULATE_EARLY", "1") != "0"
+        if early:
+            _speculate(ctx)                                     # 두 겹 바닥 보정 빌드를 변환과 같이 띄움 (낮은 우선순위 — 본 변환이 먼저)
         rc = _call([py, os.path.join(PIPE, "glb_to_usd.py"), "--config", ctx["config"]], log)
+        if early and rc:
+            _spec_drop(ctx)                                     # 본 변환이 실패하면 미리 만들던 것도 세움
     r = _built(ctx, out, rc)
-    if r.status != FAIL and not ctx.get("corrected"):
-        _speculate(ctx)                                         # 두 겹 바닥 보정 빌드를 진단과 겹쳐 미리 (아이폰 원본 · GLB)
+    if r.status != FAIL and not ctx.get("corrected") and "_spec" not in ctx:
+        _speculate(ctx)                                         # 변환 뒤에 띄우는 길 (S2S_SPECULATE_EARLY=0 · --resume · 맵 폴더) — 진단과 겹침
     return r
 
 
