@@ -63,6 +63,9 @@ print('  ', r['summary'])
 sys.exit(0 if r['verdict'] == 'pass' else 1)
 " "$D/repeat_stray/run0"
 
+    step "Stray: 영상 나눠 읽기 — 차례로 읽은 것과 키프레임 색 · 요약이 같고, 시각표가 틀리면 차례로 다시 읽는지 (가상 촬영본, 서버 없이, 약 1분)"
+    run decode_chunks $PY -m scan2sim.tests.decode_chunks "$D/room/synth_room_s0.zip" --work "$D/decode_chunks" --json "$D/decode_chunks.json"
+
     step "Stray: 되돌아온 자리 어긋남 — 두 바퀴 가상 촬영본에 알려진 틀어짐을 넣고 되찾는지 · 결과 폴더 꼴 · 다시 지나간 곳 없음 (서버 없이)"
     # 50 초 · 10 장/초 가상 촬영본은 처음 한 번만 만듦 ($D/revisit, 약 40초) — 시험은 약 10초
     run revisit $PY -m scan2sim.tests.revisit --fixtures "$D/revisit" --room "$D/room" --work "$D/revisit_work" --json "$D/revisit.json"

@@ -98,6 +98,8 @@ FLOOR_ALONG_PARTS, FLOOR_ALONG_NEAR_M, FLOOR_ALONG_MIN_PX, FLOOR_DRIFT_M = 10, 0
                                                                      # (12/2 촬영본 여덟 건: 그렇게 찍힌 세 건 28 · 28 · 38 cm, 나머지 다섯 건 3.5 ~ 9.7 cm — 잠정값)
 WORKERS = os.cpu_count() or 4                                   # 키프레임마다 하는 일(깊이 고르기 · 줄이기 · jpg/png 인코딩)을 디코딩과 겹쳐 돌릴 스레드 수
 DECODE_QUEUE = 3 * WORKERS                                      # 디코딩 스레드가 앞서 꺼내 둘 수 있는 장 수 (1920×1440 한 장 8.3 MB → 24장 ≈ 200 MB)
+DECODE_CHUNKS = int(os.environ.get("S2S_DECODE_CHUNKS", "1"))      # 영상을 앞뒤 구간으로 나눠 디코더 여럿이 동시에 읽는 수 — 기본 1 (차례로): 색 꺼내기만 1.8 배 빨라지나 엔진에서는 메쉬 만들기(더 긴 쪽)에 가려 이득이 없음 (experiments/engine_speed 7 장). 켜면 자리는 mp4 의 프레임 시각표로 잡음 (_decode_range)
+DECODE_MIN_FRAMES = int(os.environ.get("S2S_DECODE_MIN_FRAMES", "1500"))   # 이보다 짧은 영상은 나누지 않음 (구간마다 디코더를 여는 값이 이득보다 큼)
 COLOR_THREADS = int(os.environ.get("S2S_COLOR_THREADS", WORKERS))   # 색 단계(프로세스)의 인코딩 스레드 수 — 메쉬 단계와 겹칠 때 코어를 나누려고 줄일 수 있음
 FULL_QUALITY = 95                                               # 원래 크기 키프레임(keyframes/full) jpg 품질 — 텍스처용, 영상을 다시 풀지 않게 (S2S_KEEP_FULL=0 이면 안 씀)
 UNZIP_THREADS = int(os.environ.get("S2S_UNZIP_THREADS", "8" if os.name == "nt" else "1"))                   # zip 풀기 — 저장 방식(압축 없음)이라 디스크 쓰기가 바닥. Windows 에서 1 → 8 스레드로 9.3 → 1.8 ms/파일, 리눅스 서버는 반대로 1 개가 가장 빠름 (0.8 · 8 개 3.1 s — engine_speed/README.md 4-4)
@@ -543,6 +545,81 @@ def _open_video(path):
     return cv2.VideoCapture(path), "cpu"
 
 
+def _video_table(path):
+    """mp4 의 프레임 시각표 (표시 순서, 첫 장 0 · ms) — moov 의 stts(길이) · ctts(표시 차례) 만 읽음 (디코딩 없이 수십 ms). 못 읽으면 None.
+    나눠 읽을 때 구간의 디코더가 실제로 어느 장에 섰는지 알아내는 열쇠: OpenCV 가 grab 뒤에 주는 POS_MSEC 과 같은 값 (인문대 4 층 30 fps 4,313 장 · 가변 간격 시험 영상 모두 0.000 ms 차이)"""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+
+            def boxes(a, b):
+                while a + 8 <= b:
+                    f.seek(a)
+                    n, typ = struct.unpack(">I4s", f.read(8))
+                    hdr = 8
+                    if n == 1:
+                        n, hdr = struct.unpack(">Q", f.read(8))[0], 16
+                    elif n == 0:
+                        n = b - a
+                    if n < hdr:
+                        return
+                    yield typ, a + hdr, a + n
+                    a += n
+
+            def table(a, b):
+                return np.frombuffer(f.read(b - a), dtype=">u4")
+
+            for typ, a, b in boxes(0, size):
+                if typ != b"moov":
+                    continue
+                for t2, a2, b2 in boxes(a, b):
+                    if t2 != b"trak":
+                        continue
+                    found = {}
+
+                    def walk(a, b):
+                        for t3, a3, b3 in boxes(a, b):
+                            if t3 in (b"mdia", b"minf", b"stbl"):
+                                walk(a3, b3)
+                            elif t3 in (b"hdlr", b"mdhd", b"stts", b"ctts"):
+                                found[t3] = (a3, b3)
+                    walk(a2, b2)
+                    if b"hdlr" not in found or b"mdhd" not in found or b"stts" not in found:
+                        continue
+                    f.seek(found[b"hdlr"][0] + 8)
+                    if f.read(4) != b"vide":
+                        continue
+                    a3, _ = found[b"mdhd"]
+                    f.seek(a3)
+                    ver = f.read(1)[0]
+                    f.seek(a3 + (20 if ver == 1 else 12))
+                    timescale = struct.unpack(">I", f.read(4))[0]
+                    a3, b3 = found[b"stts"]
+                    f.seek(a3 + 4)
+                    cnt = struct.unpack(">I", f.read(4))[0]
+                    ent = table(a3 + 8, min(b3, a3 + 8 + 8 * cnt)).reshape(-1, 2).astype(np.int64)
+                    dur = np.repeat(ent[:, 1], ent[:, 0])
+                    pts = np.concatenate([[0], np.cumsum(dur)[:-1]])
+                    if b"ctts" in found:                           # B 프레임: 표시 차례가 디코딩 차례와 다름 → 표시 시각으로 바꿔 정렬
+                        a3, b3 = found[b"ctts"]
+                        f.seek(a3 + 4)
+                        cnt = struct.unpack(">I", f.read(4))[0]
+                        ent = table(a3 + 8, min(b3, a3 + 8 + 8 * cnt)).reshape(-1, 2)
+                        off = np.repeat(ent[:, 1].astype(np.int32).astype(np.int64), ent[:, 0].astype(np.int64))
+                        pts = np.sort(pts + off[:len(pts)])
+                    if len(pts) < 2 or timescale <= 0:
+                        return None
+                    return (pts - pts[0]) * (1000.0 / timescale)
+    except (OSError, ValueError, struct.error):
+        return None
+    return None
+
+
+class DecodeMisaligned(CaptureError):
+    """영상을 나눠 읽은 구간이 시각표와 다른 자리에 섰거나(찾아가기 · 디코더가 장을 건너뜀) 경계 프레임이 안 맞음 — 부른 쪽이 차례로(구간 1) 다시 돌림 (결과는 같음)"""
+
+
 class ColorMissing(CaptureError):
     """Converter 가 번호를 매긴 키프레임에 영상 색이 없음 (영상이 자세 줄보다 짧음 · 디코딩 실패). 차례로 돌 때는 그 장을 조용히 뺐지만,
     메쉬 단계가 번호를 이미 쓰는 중이면 뺄 수 없음 → 부른 쪽이 convert() 로 차례로 다시 돌림 (결과는 같음)"""
@@ -553,10 +630,15 @@ def convert(src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_spe
     """촬영 폴더 src → 맵 폴더 out. → 요약 dict (stray_meta.json 과 같음). 자료가 잘못됐으면 CaptureError (무엇이 잘못됐는지 한국어로)
     conf_rule = 깊이 고르기 (머리말): "hf" (기본 — max_depth_m · near_conf1_m · floor_margin_m) · "min" (예전 — 신뢰도 min_conf 이상)
     = Converter 의 depth() → start_color() → finish() 를 차례로 (엔진은 색 꺼내기와 메쉬 만들기를 겹치려고 셋을 따로 부름)"""
-    cv = Converter(src, out, width, min_conf, move_m, turn_deg, max_speed, max_depth_m, skip_s, log, max_keyframes, conf_rule, near_conf1_m, floor_margin_m)
-    cv.depth()
-    cv.start_color()
-    return cv.finish()
+    for seq in (False, True):
+        cv = Converter(src, out, width, min_conf, move_m, turn_deg, max_speed, max_depth_m, skip_s, log, max_keyframes, conf_rule, near_conf1_m, floor_margin_m, sequential=seq)
+        try:
+            cv.depth()
+            cv.start_color()
+            return cv.finish()
+        except DecodeMisaligned as e:                              # 드묾: 나눠 읽은 자리가 어긋남 → 차례로 다시 (결과는 같음)
+            log(f"[stray] 영상을 나눠 읽은 자리가 어긋나 차례로 다시 읽음 — {e}")
+            cv.abort()
 
 
 class Converter:
@@ -569,8 +651,9 @@ class Converter:
     다시 매겨 같은 결과를 내고, strict=True (엔진 — 메쉬 단계가 번호를 이미 씀) 는 ColorMissing 을 내서 부른 쪽이 차례로 다시 돌리게 함"""
 
     def __init__(self, src, out, width=None, min_conf=1, move_m=0.05, turn_deg=5.0, max_speed=1.5, max_depth_m=5.0, skip_s=1.0, log=print,
-                 max_keyframes=None, conf_rule="hf", near_conf1_m=3.0, floor_margin_m=0.10):
+                 max_keyframes=None, conf_rule="hf", near_conf1_m=3.0, floor_margin_m=0.10, sequential=False):
         self.src, self.out, self.width, self.min_conf, self.move_m, self.turn_deg = src, out, width, min_conf, move_m, turn_deg
+        self.seq = sequential                                      # True 면 영상을 나누지 않고 차례로 (나눠 읽기가 어긋났을 때 다시 돌리는 길)
         self.max_speed, self.max_depth_m, self.skip_s, self.log, self.max_keyframes = max_speed, max_depth_m, skip_s, log, max_keyframes
         self.conf_rule, self.near_conf1_m, self.floor_margin_m = conf_rule, near_conf1_m, floor_margin_m
         self.keep_full = os.environ.get("S2S_KEEP_FULL", "1") != "0"   # 원래 크기 키프레임도 남김 (텍스처 단계가 영상을 다시 풀지 않게)
@@ -578,7 +661,7 @@ class Converter:
         self.rows, self.kid_of, self.stats, self.unread, self.warns = [], {}, [], [], []
         self._color_done, self._cv, self._err, self._color_finished, self._thread = set(), threading.Condition(), None, False, None
         self._stop, self.dec, self.full_rows, self.frames_read, self.edge_ok = threading.Event(), dict(i=0, err=None, edge={}, skipped=[]), {}, 0, None
-        self._mq, self._proc, self.chunks = None, None, 1
+        self._mq, self._proc, self.chunks, self.landed = None, None, 1, {}
 
     # ── 1 단계: 깊이 · 자세 ─────────────────────────────────────────
     def depth(self):
@@ -746,7 +829,7 @@ class Converter:
                     + "".join(" ".join(f"{v:.6f}" for v in r[:8]) + f" {r[8]}" + chr(10) for r in self.rows))
 
     # ── 2 단계: 영상 색 (뒤 프로세스) ────────────────────────────────
-    STATE = ("src", "out", "kf", "keep_set", "kid_of", "size", "MID", "keep_full", "shift", "n_od", "decode")   # 색 프로세스에 넘기는 것
+    STATE = ("src", "out", "kf", "keep_set", "kid_of", "size", "MID", "keep_full", "shift", "n_od", "decode", "seq")   # 색 프로세스에 넘기는 것
 
     def start_color(self):
         """영상 디코딩 + 장마다 jpg 쓰기를 뒤에서 시작 — 기본은 **따로 띄운 프로세스** (S2S_COLOR_PROC=0 이면 이 프로세스의 스레드).
@@ -791,8 +874,9 @@ class Converter:
                     self._cv.notify_all()
             if end is not None:
                 self.frames_read, self.edge_ok, self.full_rows, self.chunks, self.decode = end["frames_read"], end["edge_ok"], end["full_rows"], end["chunks"], end["decode"]
+                self.landed = end.get("landed", {})
                 if end["err"] is not None:
-                    self._err = CaptureError(end["err"])
+                    self._err = DecodeMisaligned(end["err"]) if end.get("misaligned") else CaptureError(end["err"])
         finally:
             with self._cv:
                 self._color_finished = True
@@ -824,11 +908,38 @@ class Converter:
         if self._mq is not None:                                   # 색 프로세스 안 — 주 프로세스에 알림
             self._mq.put(kid)
 
+    def _land(self, cap_, want, tag):
+        """구간 시작: 프레임 want 로 찾아가 실제로 어느 장에 섰는지 시각표로 알아냄 → (선 장 번호, 그 장은 이미 grab 됨). 프레임이 빠진(가변 간격) 영상은 번호로
+        찾아가면 앞에 서므로(12/10 인문대 2 층: 19 장 앞 → 키프레임 1,101 장의 색이 다른 장) 선 자리부터 want 까지는 그냥 읽어 넘김. 뒤에 섰으면 더 앞으로 다시 (4 번까지)"""
+        import cv2
+        dec = self.dec
+        table, tol = dec["table"], dec["tol"]
+        if not dec["off_ev"].wait(300) or self._stop.is_set():
+            raise DecodeMisaligned("구간 0 이 첫 장을 읽지 못함")
+        off, back = dec["off"], 0
+        for _ in range(4):
+            cap_.set(cv2.CAP_PROP_POS_FRAMES, max(0, want - back))
+            if not cap_.grab():
+                raise DecodeMisaligned(f"{want} 프레임 근처를 읽지 못함")
+            p = cap_.get(cv2.CAP_PROP_POS_MSEC) - off
+            j = int(np.searchsorted(table, p))
+            cands = [c for c in (j - 1, j) if 0 <= c < len(table)]
+            j = min(cands, key=lambda c: abs(float(table[c]) - p)) if cands else None
+            if j is None or abs(float(table[j]) - p) > tol:
+                raise DecodeMisaligned(f"{want} 프레임으로 찾아간 자리의 시각 {p:.1f} ms 가 영상 시각표에 없음")
+            if j <= want:
+                dec["landed"][tag] = [int(want), int(j)]
+                return j
+            back = (j - want) + 30 * (1 + back // 30)             # 뒤에 섰음 (드묾) — 그만큼 + 1 초 앞으로
+        raise DecodeMisaligned(f"{want} 프레임으로 찾아갔는데 자꾸 뒤에 섬 ({j})")
+
     def _decode_range(self, cap_, a, b, tag, q):
         """영상 프레임 [a, b) 를 차례로 읽어(건너뛰어 읽으면 빈 장이 나옴) 고른 장만 줄에 넣음. 디코딩(ffmpeg · 하드웨어)은 GIL 을 놓아 풀과 겹침.
-        a > 0 이면 a-1 로 찾아가 시작 (앞 프레임이 색이 되므로). 구간의 마지막 프레임(b-1)은 늘 꺼내 edge 에 둠 — 다음 구간의 시작 프레임과 같은지 finish 가 비교 (나눠 읽기 확인)"""
+        a > 0 이면 a-1 로 찾아가 시작 (앞 프레임이 색이 되므로) — 실제로 선 자리는 _land 가 시각표로 잡음. 구간이 둘 이상이면 장마다 POS_MSEC 을 시각표와 견줘
+        (디코더가 장을 건너뛰면 번호가 밀리므로) 어긋나는 순간 DecodeMisaligned. 구간의 마지막 프레임(b-1)은 늘 꺼내 edge 에 둠 — 다음 구간의 시작 프레임과 같은지 _edge_check 가 비교"""
         import cv2
         keep_set, shift, stop, dec = self.keep_set, self.shift, self._stop, self.dec
+        table, tol = dec["table"], dec["tol"]
 
         def put(x):
             while not stop.is_set():                              # main 이 멈췄으면(오류) 꽉 찬 줄에서 영원히 기다리지 않게
@@ -837,14 +948,26 @@ class Converter:
                     return
                 except queue.Full:
                     pass
-        i, held, n = max(0, a - 1), None, 0                        # 앞 프레임부터 (색 · 경계 확인용)
+        i, held, n, grabbed = max(0, a - 1), None, 0, False        # 앞 프레임부터 (색 · 경계 확인용)
         try:
             if i > 0:
-                cap_.set(cv2.CAP_PROP_POS_FRAMES, i)
-                at = int(cap_.get(cv2.CAP_PROP_POS_FRAMES))
-                if at != i:
-                    raise CaptureError(f"영상을 {i} 프레임으로 찾아가지 못함 ({at})")
-            while not stop.is_set() and i < b and cap_.grab():
+                if table is None:
+                    cap_.set(cv2.CAP_PROP_POS_FRAMES, i)
+                    at = int(cap_.get(cv2.CAP_PROP_POS_FRAMES))
+                    if at != i:
+                        raise CaptureError(f"영상을 {i} 프레임으로 찾아가지 못함 ({at})")
+                else:
+                    i, grabbed = self._land(cap_, i, tag), True   # 선 자리 (i 이하) — 그 장은 이미 grab 됨
+            off = dec["off"]
+            while not stop.is_set() and i < b and (grabbed or cap_.grab()):
+                grabbed = False
+                if table is not None:
+                    p = cap_.get(cv2.CAP_PROP_POS_MSEC)
+                    if i == 0 and a == 0:                          # 구간 0 의 첫 장 = 영상의 시각 기준 (컨테이너 시작 시각이 0 이 아닐 수 있음)
+                        off = dec["off"] = p - float(table[0])
+                        dec["off_ev"].set()
+                    if i >= len(table) or abs(p - off - float(table[i])) > tol:
+                        raise DecodeMisaligned(f"구간 {tag} 의 {i} 번째 장 시각 {p - off:.1f} ms 가 시각표({float(table[i]) if i < len(table) else '끝'}) 와 다름 — 디코더가 장을 건너뛰었을 수 있음")
                 now, nxt = i >= a and i in keep_set, shift and (i + 1) in keep_set and i + 1 < b
                 last = i == b - 1 or (i == a - 1)
                 f = None
@@ -862,23 +985,38 @@ class Converter:
                     else:
                         dec["skipped"].append(i)                  # 꺼내지 못한 장 — 차례로 돌 때는 조용히 빠졌음 (finish 가 처리)
                 held = f if nxt else None
+                if i >= a:
+                    n += 1                                        # frames_read — 구간 앞의 한 장(a-1, 색 · 경계용)은 세지 않음 (차례로 읽을 때와 같은 수)
                 i += 1
-                n += 1
         except BaseException as e:                                # 디코딩 오류는 finish 가 다시 냄
             dec["err"] = e
+            stop.set()                                            # 다른 구간도 세움 (한 구간이 틀리면 전체를 다시 읽어야 함)
         finally:
             dec["i"] += n
-            put(None)
+            if a == 0 and dec.get("off_ev") is not None:
+                dec["off_ev"].set()                               # 첫 장을 못 읽었어도 다른 구간이 기다리다 멈추지 않게 (그쪽은 어긋남 오류로 끝남)
+            try:
+                q.put(None, timeout=0.2)                          # 끝 표시 — 오류로 멈춘 뒤에도 한 번은 넣음 (_color_loop 가 깨어나게. 줄이 꽉 찼으면 그쪽이 stop 을 보고 나감)
+            except queue.Full:
+                pass
 
     def _color_loop(self):
         """뒤 스레드: 디코딩 스레드(구간마다 하나)가 넣는 장을 풀에 맡김. 끝나면(오류여도) _color_finished"""
         import cv2  # noqa: F401 — 풀 스레드가 처음 부르기 전에 읽어 둠
         n_od, src = self.n_od, self.src
-        # 영상을 앞뒤 구간으로 나눠 디코더 여럿이 동시에 (S2S_DECODE_CHUNKS) — **기본 1**: 아이폰 영상은 프레임이 빠진 자리가 있어(가변 프레임 간격) 번호로 찾아가면
-        # 몇 장 어긋남 (인문대 2 층: 뒤 구간이 19 장 밀려 키프레임 1,101 장의 색이 다른 장이 됨, 12/10 밤). 연구실처럼 어긋나지 않는 영상도 54 s → 54 s 로 이득이 없었음
-        # (디코딩이 더는 바닥이 아님). 켜면 경계 프레임을 견줘(decode_edge_same) 어긋나면 주의를 남김
-        chunks = int(os.environ.get("S2S_DECODE_CHUNKS", "1")) if n_od >= 3000 else 1
-        chunks = self.chunks = max(1, min(chunks, 4))
+        # 영상을 앞뒤 구간으로 나눠 디코더 여럿이 동시에 (S2S_DECODE_CHUNKS, 기본 1 = 차례로) — 하드웨어 디코딩은 장을 꺼내는(retrieve) 20 ms 가, CPU 디코딩은 디코딩 자체가
+        # 구간마다 따로 돌아 인문대 30 fps 1,524 장 34.5 → 13.8 s (experiments/engine_speed 7 장). 번호로 찾아가면 프레임이 빠진 영상에서 앞에 서므로(12/10 인문대 2 층 19 장)
+        # 실제 자리는 mp4 의 시각표(_video_table)로 잡고(_land), 장마다 시각을 견주며(_decode_range), 경계 프레임도 견줌(_edge_check). 하나라도 어긋나면 DecodeMisaligned →
+        # 부른 쪽이 차례로 다시 읽음 (결과는 같음). 시각표를 못 읽는 영상은 차례로
+        chunks = DECODE_CHUNKS if n_od >= DECODE_MIN_FRAMES and not getattr(self, "seq", False) else 1
+        chunks = max(1, min(chunks, 4))
+        table = _video_table(os.path.join(src, "rgb.mp4")) if chunks > 1 else None
+        if chunks > 1 and table is None:
+            chunks = 1
+        self.chunks = chunks
+        self.dec.update(table=table, tol=None, off=0.0, off_ev=threading.Event(), landed={})
+        if table is not None:
+            self.dec["tol"] = max(0.5, 0.25 * float(np.median(np.diff(table))))   # 프레임 간격의 1/4 (30 fps 면 8 ms) — 같은 장이면 0.000 ms
         bounds = self.bounds = [int(round(n_od * k / chunks)) for k in range(chunks + 1)]
         q = queue.Queue(DECODE_QUEUE)
         caps = []
@@ -892,7 +1030,12 @@ class Converter:
             for th in ths:
                 th.start()
             while left:
-                item = q.get()
+                try:
+                    item = q.get(timeout=0.5)
+                except queue.Empty:
+                    if self._stop.is_set():                       # 구간이 오류로 멈춰(끝 표시를 못 넣었어도) 영원히 기다리지 않게
+                        break
+                    continue
                 if item is None:
                     left -= 1
                     continue
@@ -914,6 +1057,9 @@ class Converter:
                 c_.release()
             self.frames_read = self.dec["i"]
             self.edge_ok = self._edge_check()
+            self.landed = self.dec["landed"]
+            if self.edge_ok is False and self._err is None:
+                self._err = DecodeMisaligned(f"영상을 {self.chunks} 구간으로 나눠 읽은 경계 프레임이 차례로 읽은 것과 다름")
             with self._cv:
                 self._color_finished = True
                 self._cv.notify_all()
@@ -966,9 +1112,10 @@ class Converter:
             self._drop(missing)
             n = len(self.rows)
         edge_ok = self.edge_ok
-        if edge_ok is False:
-            self.warns.append(f"영상을 {self.chunks} 구간으로 나눠 읽은 경계 프레임이 차례로 읽은 것과 다름 — 색이 조금 다를 수 있음 (S2S_DECODE_CHUNKS=1 로 끄면 예전처럼)")
-            log(f"[stray] 주의: {self.warns[-1]}")
+        if self.chunks > 1:
+            moved = {k: v for k, v in self.landed.items() if v[0] != v[1]}
+            log(f"[stray] 영상을 {self.chunks} 구간으로 나눠 읽음" + (f" — 번호로 찾아간 자리가 앞에 선 구간 {len(moved)}개 (프레임이 빠진 영상): " +
+                ", ".join(f"{w} → {j} ({w - j}장 앞)" for w, j in moved.values()) + " — 시각표로 바로잡음" if moved else ""))
         (W, H), (W0, H0), (DW, DH), (fx, fy, cx, cy) = self.size, self.size0, self.depth_size, self.intr
         rule, od, keep_full, shift, warns = self.rule, self.od, self.keep_full, self.shift, self.warns
         if keep_full:
@@ -1000,7 +1147,7 @@ class Converter:
                     select=dict(move_m=move_m, turn_deg=turn_deg, max_speed_mps=self.max_speed, max_depth_m=self.max_depth_m, skip_s=self.skip_s,
                                 max_keyframes=self.cap_n, widen=round(widen, 3), move_m_used=round(move_m * widen, 4), turn_deg_used=round(turn_deg * widen, 2)),
                     full_frames=dict(dir="keyframes/full", quality=FULL_QUALITY, size=[W0, H0], index="keyframes/full/index.json") if keep_full else None,   # 원래 크기 키프레임 (텍스처용) — index.json 의 rows[kid-1] = 영상 장 번호
-                    video_decode=self.decode, color_shift=-1 if shift else 0, decode_chunks=self.chunks, decode_edge_same=edge_ok,   # "hw" · "cpu" — 결과는 같음 · 키프레임 색 = 영상 프레임 i + color_shift · 나눠 읽기 구간 수 · 경계 확인
+                    video_decode=self.decode, color_shift=-1 if shift else 0, decode_chunks=self.chunks, decode_edge_same=edge_ok, decode_landed=self.landed,   # "hw" · "cpu" — 결과는 같음 · 키프레임 색 = 영상 프레임 i + color_shift · 나눠 읽기 구간 수 · 경계 확인
                     checks=dict(warnings=warns, info=self.info))            # validate 결과 — 주의는 보고서에 띄울 수 있게
         _write_text(os.path.join(self.out, "stray_meta.json"), json.dumps(meta, ensure_ascii=False, indent=1))   # 맨 끝 — 이 파일이 있으면 변환을 마친 것
         max_depth_m, near_conf1_m, floor_margin_m = self.max_depth_m, self.near_conf1_m, self.floor_margin_m
@@ -1045,13 +1192,14 @@ def _color_child(state, q):
     cv = Converter.__new__(Converter)
     cv.__dict__.update(state)
     cv._cv, cv._color_done, cv._stop, cv._err, cv._thread, cv._proc = threading.Condition(), set(), threading.Event(), None, None, None
-    cv.dec, cv.full_rows, cv._color_finished, cv._mq, cv.frames_read, cv.edge_ok, cv.chunks = dict(i=0, err=None, edge={}, skipped=[]), {}, False, q, 0, None, 1
+    cv.dec, cv.full_rows, cv._color_finished, cv._mq, cv.frames_read, cv.edge_ok, cv.chunks, cv.landed = dict(i=0, err=None, edge={}, skipped=[]), {}, False, q, 0, None, 1, {}
     try:
         cv._color_loop()
         err = None if cv._err is None else f"{cv._err}" if isinstance(cv._err, CaptureError) else f"{type(cv._err).__name__}: {cv._err}"
     except BaseException as e:                                     # 여기까지 오면 안 되지만 — 주 프로세스가 멈추지 않게
         err = f"{type(e).__name__}: {e}"
-    q.put(("end", dict(frames_read=cv.frames_read, edge_ok=cv.edge_ok, full_rows=cv.full_rows, chunks=cv.chunks, decode=cv.decode, err=err)))
+    q.put(("end", dict(frames_read=cv.frames_read, edge_ok=cv.edge_ok, full_rows=cv.full_rows, chunks=cv.chunks, decode=cv.decode, err=err,
+                       misaligned=isinstance(cv._err, DecodeMisaligned), landed=cv.landed)))
     q.close()
     q.join_thread()
 

@@ -85,6 +85,14 @@ def s_input(ctx):
                         stray_mesh.build(mp, build, log=logf, capture=ctx.get("capture") or ctx["input"], extras=extras, color_ready=cv.wait_color if cv else None)
                         if cv is not None:
                             sm = cv.finish(strict=True)         # 색이 다 나왔는지 · stray_meta.json
+                    except stray.DecodeMisaligned as e:         # 드묾: 영상을 나눠 읽은 구간이 시각표와 다른 자리에 섬 → 색을 차례로(구간 1) 다시 꺼내고 메쉬도 다시 — 결과는 차례로 돌 때와 같음
+                        logf(f"[input] 영상을 나눠 읽은 자리가 어긋나 차례로 다시 읽고 메쉬를 다시 돌림 — {e}")
+                        cv.abort()
+                        cv = stray.Converter(ctx["capture"], mp, sequential=True)
+                        cv.depth()
+                        sm, cv = cv.finish(), None
+                        extras = {}
+                        stray_mesh.build(mp, build, log=logf, capture=ctx["capture"], extras=extras)
                     except stray.ColorMissing as e:             # 드묾 (영상 장 수가 어긋남): 색 없는 장을 빼고 번호를 다시 매긴 뒤(색 파일은 이미 다 있음) 메쉬만 다시 — 결과는 차례로 돌 때와 같음
                         logf(f"[input] 색이 없는 키프레임이 있어 번호를 다시 매기고 메쉬를 다시 돌림 — {e}")
                         sm = cv.finish(strict=False)            # _drop: 그 장의 파일을 지우고 번호 · 자세 다시 씀
