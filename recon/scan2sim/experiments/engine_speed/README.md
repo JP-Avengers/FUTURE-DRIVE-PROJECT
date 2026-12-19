@@ -207,7 +207,7 @@ trade-off (결과가 바뀌는 것):
 
 - "지도 미리"(85c5aab)는 서버에서 5 ~ 6 s 밖에 안 줄였다 (이 PC 는 인문대 30 fps 29 s). 보정 단계가 서버에서는 여전히 50 s — 미리 만드는 보정 빌드 자체가 50 s 걸려(이 PC 27 s) 보정 단계가 그 빌드를 40 s 기다린다. 아래 "서버 조사" 참고.
 - 서버가 이 PC 보다 **빠르지 않다** — 큰 촬영본 두 개는 1.5 ~ 1.6 배 느림. 코어 수(16)가 아니라 **코어 한 개 속도**가 결정하는 엔진이기 때문 (아래).
-- 영상 하드웨어 디코딩 없음 (nvidia-smi 가 "Driver/library version mismatch"). CPU 디코딩 약 920 fps 라 입력 단계엔 충분.
+- 영상 하드웨어 디코딩 없음 (nvidia-smi 가 "Driver/library version mismatch"). CPU 디코딩 약 920 fps 라 입력 단계엔 충분. → 12/19 재부팅 뒤 GPU 잡힘 (아래 "서버 재확인").
 - zip 풀기는 서버에서 스레드 1 개 0.8 s · 8 개 3.1 s · 32 개 5.4 s — Windows 와 반대로 스레드를 늘리면 느림. 엔진 기본(`UNZIP_THREADS`)을 Windows 8 · 그 밖 1 로 (12/10 저녁).
 
 #### 서버 조사 (12/11, D 의 회신 `s2s_survey_20261211.tar.gz` — 명령 출력 그대로. sudo 가 드는 것은 안 함)
@@ -222,7 +222,7 @@ trade-off (결과가 바뀌는 것):
 | 전원 | 어댑터 항상 연결(배터리 Not charging) · 덮개 닫음 · 거치대. `powerprofilesctl` **balanced** · 조절기 `powersave`(intel_pstate 기본) · 터보 켜짐 · 12/10 · 12/11 측정 모두 같은 상태 | 전원 연결 |
 | 열 | 쉴 때 CPU 43 °C · 인문대 60 초(메쉬 단계) 56 °C · 팬 0 RPM — 열 제한 아님 | |
 | 같이 도는 것 | cloudflared 터널뿐 (Isaac Sim · YOLO · ngrok 없음). 측정 중 서버 작업 0 건 | |
-| 띄우는 방법 | `deploy/start.sh` → `setsid nohup systemd-inhibit … bash -c 'while :; do python -m scan2sim.web.server …; sleep 2; done'` (systemd 서비스 · tmux · docker 아님). `S2S_TTL_HOURS=0` · `S2S_KEEP=-1`. OMP/MKL/OPENBLAS_NUM_THREADS 없음 (엔진이 스스로 1 로 둠, 2 판). 웹서버 프로세스의 cgroup 이 **Claude 데스크톱 앱 범위**(app-com.anthropic.Claude-….scope) 안 — 12/06 에 그 앱의 터미널에서 start.sh 를 돌려서. cpu.max 제한은 없음. 앱을 끄면 서버가 같이 꺼지는지는 확인 안 됨 | |
+| 띄우는 방법 | `deploy/start.sh` → `setsid nohup systemd-inhibit … bash -c 'while :; do python -m scan2sim.web.server …; sleep 2; done'` (systemd 서비스 · tmux · docker 아님). `S2S_TTL_HOURS=0` · `S2S_KEEP=-1`. OMP/MKL/OPENBLAS_NUM_THREADS 없음 (엔진이 스스로 1 로 둠, 2 판). 웹서버 프로세스의 cgroup 이 **데스크톱 앱 범위**(app-….scope) 안 — 12/06 에 그 앱의 터미널에서 start.sh 를 돌려서. cpu.max 제한은 없음. 앱을 끄면 서버가 같이 꺼지는지는 확인 안 됨 | |
 | 올리는 시간 | 폰 → 서버 1 GB 급: **잰 적 없음**. 올릴 때 망은 학교 와이파이 · 셀룰러 | PC 와이파이 11 ~ 13 MB/s (664117e) |
 
 **돌리는 동안 클럭** (인문대 30 fps 시작 60 초 뒤 = 메쉬(TSDF) 단계): 16 코어 중 **1 개만 4.69 GHz**, 나머지 0.4 ~ 1.8 GHz. `top` 전체 CPU 10 % · python 92 % — 그 순간 엔진은 한 스레드로 돈다 (open3d TSDF 합치기는 한 스레드).
@@ -245,8 +245,31 @@ trade-off (결과가 바뀌는 것):
 - 프로세스 풀 상한 8 → 16 (`stray_fix.PROCS` · `stray_revisit.PROCS`): 서버는 코어 16 이지만 E 코어 섞임 · 긴 단계가 한 스레드라 **지금은 이득이 작다** — 위 실험 뒤에.
 - 동시 2 건: 긴 단계가 한 스레드고 램 62 GB 에 9 GB 만 쓰므로 두 건이 거의 안 부딪힘 — `web/server.py` 한 건 제한을 2 로 (시연 때 여러 명이 올릴 때 효과). 결과 불변.
 - GPU: 재부팅 뒤 nvidia-smi 가 되면 NVDEC(키프레임 jpg 비트 달라짐) · GPU TSDF(메쉬 미세하게 달라짐) 는 결과가 바뀌는 선택 — 팀 결정.
-- 서버 프로세스를 Claude 앱 범위 밖에서 다시 띄울지(일반 터미널 · `systemd-run --user --scope`) — D 의 운영 몫, 앱 종료 때 서버가 같이 꺼질 위험.
+- 서버 프로세스를 데스크톱 앱 범위 밖에서 다시 띄울지(일반 터미널 · `systemd-run --user --scope`) — D 의 운영 몫, 앱 종료 때 서버가 같이 꺼질 위험. → 12/19 해결 (아래 "서버 재확인").
 - 폰 → 서버 올리는 시간은 아직 아무도 안 잼 — E 가 폰 시험 때 1 GB 급 한 번 재기.
+
+#### 서버 재확인 (12/19, D 의 회신 `s2s_exp_20261219.tar.gz` — 12/12 에 부탁한 재부팅 · 최신 main · 가르는 실험)
+
+| 항목 | 12/19 |
+|---|---|
+| GPU | 재부팅 뒤 `nvidia-smi` 됨 — RTX PRO 2000 Blackwell · 드라이버 595.112.07 · CUDA 13.2 · 8151 MiB. NVDEC · GPU TSDF 는 결과가 바뀌는 선택이라 여전히 팀 결정 |
+| 다시 뜨기 | 사용자 crontab 의 `@reboot` 줄(autostart.sh → `deploy/start.sh`)로 재부팅하면 서버가 저절로 뜸 — 이번 재부팅 뒤 실제로 떠 있었음 |
+| 앱과 분리 | 재부팅 뒤 cron 이 띄워 서버 cgroup 이 `/system.slice/cron.service` — 데스크톱 앱을 꺼도 유지 |
+| 전원 · 디스크 | balanced 그대로 · 남은 66 GB · `~/scan2sim_jobs` 28 GB |
+| 서버 코드 | **75b58dd (12/06) 그대로** — 최신 main(6ee3f07)을 받아 시험 묶음을 돌리자 patch_only 가 실패해 지시대로 되돌림. 가르는 실험 · 다른 촬영본 · 풀 16 · 동시 두 건 측정은 못 함 |
+
+**patch_only 실패 — 엔진 버그, 고침 (`f0b21f9`)**: 진단 단계가 `AttributeError: module 'pxr.Usd' has no attribute 'Stage'` (`tools/check_floor_layers.py` 의 `Usd.Stage.Open`).
+usd-core 26.8 은 두 스레드가 pxr 를 **처음 같이** import 하면 한쪽이 덜 만들어진 모듈을 받거나(`'NoneType' object has no attribute '__MFB_FULL_PACKAGE_NAME'` 도 남) 서로 기다리며 멈춘다.
+엔진에서는 `core.preload` 뒤 스레드(1 판, `9748e56`)의 `pxr.Usd` · 미리 만드는 화면용 GLB 스레드(6 장의 ④, `41b1a57`)가 주 스레드의 진단과 겹쳤다.
+
+| 확인 (이 PC 의 WSL — 서버와 같은 Python 3.12.3 · usd-core 26.8) | 결과 |
+|---|---|
+| 6ee3f07 patch_only 그대로 | 6 번 중 **4 번 실패** (서버와 같은 문구) |
+| 〃 preload 끔 (`S2S_PRELOAD=0`) · 화면용 GLB 미리 끔 (`S2S_PREVIEW_EARLY=0`) · 둘 다 끔 | 0/6 · 2/6 · 0/6 실패 → preload 가 주범, 화면용 GLB 스레드도 겹칠 수 있음 |
+| 두 스레드가 pxr 를 같이 처음 import 하는 최소 재현 | 리눅스 120 번 중 약 100 번 · Windows 20/20 깨짐 — 이 PC 의 엔진 시험이 통과한 것은 시각이 어긋난 운 |
+| 고친 뒤 (`core.load_usd_first` — 단계 전에 주 스레드에서 엔진이 쓰는 pxr 모듈을 한 번, 0.1 s · preload 목록에서 pxr 뺌) | patch_only 기본 · 화면용 GLB 미리 끔 · preload 끔 각 10 번 **모두 통과**, `run.sh` TESTS_OK (리눅스 282 s · Windows 351 s), 새 시험 `tests/pxr_threads.py` 고치기 전 실패(Windows 0/10 · 리눅스 멈춤) → 고친 뒤 10/10 |
+
+교훈: 겹쳐 도는 코드는 서버와 같은 운영체제에서 여러 번 돌려 본다 (이 PC 의 시험 한 번 통과로는 모름). 가르는 실험은 `f0b21f9` 로 D 에게 다시 부탁함 (12/19).
 
 ## 5. 누가 고치나 (원래 계획)
 
