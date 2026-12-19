@@ -31,6 +31,9 @@ step "시험 자료 (가상의 방)"
 step "GLB: 서버로 올려 끝까지 + 넣어 둔 결함 3개가 넣은 넓이에서 0.25 m 안에 잡히는지"
 run e2e_glb $PY -m scan2sim.tests.e2e "$D/room/room.glb" --truth "$D/room/room_truth.json" --json "$D/e2e_glb.json"
 
+step "pxr 를 두 스레드가 처음 같이 불러와도 엔진이 깨지지 않는지 (엔진 없이, 몇 초 — 12/19 서버 patch_only 실패)"
+run pxr_threads $PY -m scan2sim.tests.pxr_threads --json "$D/pxr_threads.json"
+
 step "접속 코드 틀린 횟수 제한 (엔진 없이, 몇 초)"
 run code_tries $PY -m scan2sim.tests.code_tries
 
