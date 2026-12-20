@@ -345,7 +345,7 @@ Kaggle 실측 [E2]: torch 2.11.0+cu130 · lightning 2.5.0.post0 · 스텝 시간
 
 | `method` | 내용 | 모델 · 설정 |
 | --- | --- | --- |
-| `xmobility_ft` | 본 과제 파인튜닝 동결 모델 | **동결 모델(납기 11.23, 기록 11.24)**: E6 `xm_ft_v1.5_aw30_exec_e6` — 데이터 v1.5 · aw30 · 실행 명령 입력 · 6 에폭, best 에폭 5, sha256 앞 12자 `551cee7beb5d`, 1,034,138,748 B, 노드 `prev_action_mode:=clamped` · `path_scale` 1. 60회 CSV 의 `model_version` 은 `xm_ft_v1.5_aw30_exec_e6` 로 제안(E 11.24, D 확인 전) [R4, C:d49cbe0]. 11.9 의 세 후보(v0.1 · aw30 · A `xm_ft_v0.1_aw30_p3`, 표 E-15c)는 모두 쓰지 않았다 — 11.11 이후 실행 명령 입력판이 개루프에서 앞섰고(표 E-14d), 폐루프 사전 시험은 실행 명령 입력판으로만 했다(표 E-17a). 그 뒤 후보(E7 · E9 · E11 등)는 미리 정한 기준을 넘지 못했다. 동결 기록 `results/xm_ft_v1.0/README.md` |
+| `xmobility_ft` | 본 과제 파인튜닝 동결 모델 | **동결 모델(납기 11.23, 기록 11.24)**: E6 `xm_ft_v1.5_aw30_exec_e6` — 데이터 v1.5 · aw30 · 실행 명령 입력 · 6 에폭, best 에폭 5, sha256 앞 12자 `551cee7beb5d`, 1,034,138,748 B, 노드 `prev_action_mode:=clamped` · `path_scale` 1. 60회 CSV 의 `model_version` 은 `xm_ft_v1.5_aw30_exec_e6` 로 제안했고(E 11.24), 실제 60회 CSV 의 파인튜닝 24행이 모두 이 값이다(`results/closed_loop_60/results_ft.csv`) [R4, C:d49cbe0]. 11.9 의 세 후보(v0.1 · aw30 · A `xm_ft_v0.1_aw30_p3`, 표 E-15c)는 모두 쓰지 않았다 — 11.11 이후 실행 명령 입력판이 개루프에서 앞섰고(표 E-14d), 폐루프 사전 시험은 실행 명령 입력판으로만 했다(표 E-17a). 그 뒤 후보(E7 · E9 · E11 등)는 미리 정한 기준을 넘지 못했다. 동결 기록 `results/xm_ft_v1.0/README.md` |
 | `xmobility_zeroshot` | 공개 사전학습 가중치 그대로 | `x_mobility-nav2-semantic_action_path.ckpt` |
 | `nav2` | 비교군, Nav2 + AMCL | NVIDIA carter_navigation 설정 바탕 DWB, v 0.8 · ω 0.7, 위치 추정 AMCL [R11] |
 
